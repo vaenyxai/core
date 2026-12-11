@@ -2,7 +2,9 @@
 // Only a dedicated, short-lived MessagePort stays open. Every server request
 // still consumes a fresh one-use offer bound to this local Owner and profile.
 export function startSeries({ peer, site, nonce, limit, call, el, say }) {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 32)
+  const timed = limit === "timed";
+  const count = () => (timed ? String(used) : used + " / " + limit);
+  if (!timed && (!Number.isInteger(limit) || limit < 1 || limit > 32))
     return say("Invalid request limit.");
   const profile = el("profile"),
     run = el("run"),
@@ -15,6 +17,12 @@ export function startSeries({ peer, site, nonce, limit, call, el, say }) {
     " text requests to your personal Codex for 45 minutes. Each answer returns to this site. No tools, files or paid fallback. Keep both windows open. Stop prevents the next call.";
   el("review").querySelector("details").hidden = true;
   run.textContent = "Allow Up To " + limit + " Calls";
+  if (timed) {
+    document.querySelector("h1").textContent = "Review A Timed Session";
+    el("review").querySelector("p").textContent =
+      "Allow this site to send text to your personal Codex for 45 minutes with no call limit. Each answer returns to this site. No tools, files or paid fallback. Keep both windows open. Stop prevents the next call.";
+    run.textContent = "Allow For 45 Minutes";
+  }
   let offer,
     chosen,
     port,
@@ -30,7 +38,7 @@ export function startSeries({ peer, site, nonce, limit, call, el, say }) {
     port?.postMessage({ type: "end", error });
     port?.close();
     el("review").hidden = el("login").hidden = true;
-    say((error || "Session finished") + " · " + used + " / " + limit);
+    say((error || "Session finished") + " · " + count());
     cancel.textContent = "Close";
     cancel.onclick = () => window.close();
   }
@@ -87,6 +95,7 @@ export function startSeries({ peer, site, nonce, limit, call, el, say }) {
         effort: chosen.effort,
         name: chosen.name,
         limit,
+        expiresAt: expiry,
       },
       site,
     );
@@ -109,7 +118,7 @@ export function startSeries({ peer, site, nonce, limit, call, el, say }) {
       if (data?.type === "end") return stop();
       if (
         busy ||
-        used >= limit ||
+        (!timed && used >= limit) ||
         peer.closed ||
         Date.now() >= expiry ||
         data?.seq !== used + 1 ||
@@ -136,7 +145,7 @@ export function startSeries({ peer, site, nonce, limit, call, el, say }) {
         )
           return stop("Profile changed or session expired");
         used++;
-        say("Running " + used + " / " + limit + " · " + chosen.model);
+        say("Running " + count() + " · " + chosen.model);
         const result = await call("run", {
           id: fresh.id,
           origin: site,
@@ -145,7 +154,7 @@ export function startSeries({ peer, site, nonce, limit, call, el, say }) {
         });
         if (finished) return;
         port.postMessage({ type: "result", seq: used, result });
-        say("Completed " + used + " / " + limit);
+        say("Completed " + count());
         if (used === limit) stop();
       } catch (e) {
         stop(e.message);

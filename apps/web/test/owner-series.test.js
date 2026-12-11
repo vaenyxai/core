@@ -56,6 +56,24 @@ async function setup(limit = 2) {
     runs: () => call.mock.calls.filter(([p]) => p === "run").length,
   };
 }
+it("timed sessions pass 32 calls and still stop on expiry or cancellation", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(100);
+  try {
+    const s = await setup("timed");
+    expect(s.el("run").textContent).toBe("Allow For 45 Minutes");
+    for (let i = 1; i <= 35; i++) await s.post(i);
+    expect(s.runs()).toBe(35);
+    now.mockReturnValue(100 + 45 * 60000);
+    await s.post(36);
+    expect(s.runs()).toBe(35);
+    const other = await setup("timed");
+    other.el("cancel").onclick();
+    await other.post(1);
+    expect(other.runs()).toBe(0);
+  } finally {
+    now.mockRestore();
+  }
+});
 it("binds one origin and caps calls", async () => {
   const s = await setup();
   await s.post(1);

@@ -776,7 +776,7 @@ Read this inside the app: **Settings → Manual**.
   three minutes. It needs no Tailscale and grants no ongoing access.
   The remote Model Key interface still requires your private network.
 
-- **Limited local sessions** — check the HTTPS site, selected App profile and call count before approving. The site may submit up to 32 text requests for 45 minutes while both windows are open. Stop blocks further requests. A running call may still finish. Each call uses your personal Codex without files, tools or paid fallback. No reusable key is shared.
+- **Local sessions** — check the HTTPS site, App profile and requested limits before approving. A session lasts up to 45 minutes while both windows are open. A timed session has no call count limit. A counted session allows up to 32 text requests. Stop prevents further calls. An active call may still finish. Each call uses your personal Codex without files, tools or paid fallback. No reusable key is shared.
 
 - **One fold per app** — the switch, address, limits and usage stay in
   sight; each app's key, logins and test results open under its own name.
@@ -1142,7 +1142,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.17-dev** · last updated 2026-12-11.
+Manual for **v0.4.14.18-dev** · last updated 2026-12-11.
 Keep this file up to date whenever a feature changes.
 
 

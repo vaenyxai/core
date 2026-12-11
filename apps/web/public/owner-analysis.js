@@ -126,7 +126,7 @@ if (valid && params.get("mode") === "series") {
     call,
     el,
     say,
-    limit: Number(params.get("limit")),
+    limit: params.get("limit") === "timed" ? "timed" : Number(params.get("limit")),
   });
 } else if (!valid)
   say("Start this request from a supported HTTPS app on this computer.");
