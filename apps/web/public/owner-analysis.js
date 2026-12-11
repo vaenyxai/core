@@ -117,7 +117,18 @@ el("cancel").onclick = () => {
   port?.postMessage({ error: "CANCELLED" });
   window.close();
 };
-if (!valid)
+if (valid && params.get("mode") === "series") {
+  const { startSeries } = await import("./owner-series.js");
+  startSeries({
+    peer,
+    site,
+    nonce,
+    call,
+    el,
+    say,
+    limit: Number(params.get("limit")),
+  });
+} else if (!valid)
   say("Start this request from a supported HTTPS app on this computer.");
 else {
   el("site").textContent = site;
