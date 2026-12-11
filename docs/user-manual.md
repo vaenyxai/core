@@ -768,6 +768,14 @@ Read this inside the app: **Settings → Manual**.
 
 ## 10. Subscription Door — lending your subscriptions to your own apps
 
+- **Review One Request on this computer** — a supported HTTPS app can open
+  a local Vaenyx window. Sign in as Owner in User Mode. Check the site's
+  exact address, review the text and select its matching Codex profile.
+  Approve once to send that text to Codex and return the answer to that
+  site. Cancel to decline. This uses your subscription and expires after
+  three minutes. It needs no Tailscale and grants no ongoing access.
+  The remote Model Key interface still requires your private network.
+
 - **One fold per app** — the switch, address, limits and usage stay in
   sight; each app's key, logins and test results open under its own name.
 - **What it is** — Settings → AI Settings → **Subscription Door**. Your other
@@ -1132,7 +1140,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.15-dev** · last updated 2026-11-03.
+Manual for **v0.4.14.16-dev** · last updated 2026-12-11.
 Keep this file up to date whenever a feature changes.
 
 

@@ -804,6 +804,7 @@ import { ocrEngineConnected } from "../core/ocr.js";
 
 import { registerRoutineShelfRoutes } from "./routine-shelf.js";
 import { registerRelayConnectRoutes } from "./relay-connect.js";
+import { registerOwnerAnalysis } from "./owner-analysis.js";
 import { registerLocalFileRoutes } from "./local-files.js";
 
 interface GatewayContext {
@@ -6615,6 +6616,7 @@ export async function registerGatewayRoutes(
   }
 
   registerRelayConnectRoutes(app, context, outsideTailnet);
+  registerOwnerAnalysis(app, context);
   const localFiles = registerLocalFileRoutes(app, context, outsideTailnet);
 
   // Who may knock (phase two, 2026-08-06): a RELAY key, nothing else. The

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Vaenyx · Local Analysis</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font: 16px/1.5 system-ui;
+      }
+      body {
+        margin: 0 auto;
+        padding: 24px;
+        max-width: 36rem;
+      }
+      h1 {
+        font-size: 1.5rem;
+        margin: 0.5rem 0;
+      }
+      strong {
+        overflow-wrap: anywhere;
+      }
+      select,
+      button {
+        font: inherit;
+        border: 1px solid #828b92;
+        border-radius: 10px;
+        min-height: 44px;
+        padding: 8px 14px;
+      }
+      select {
+        width: 100%;
+        margin: 0.4rem 0 1rem;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.55;
+      }
+      #run {
+        background: #126547;
+        color: white;
+        font-weight: 600;
+      }
+      pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font-size: 0.85rem;
+      }
+      details {
+        margin: 1rem 0;
+      }
+      small {
+        letter-spacing: 0.08em;
+      }
+      a {
+        color: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <small>VAENYX · THIS COMPUTER</small>
+    <h1>Review One Request</h1>
+    <p>Requesting site<br /><strong id="site"></strong></p>
+    <p id="status" role="status">Checking your local Owner session…</p>
+    <p id="login" hidden>
+      <a href="/" target="_blank" rel="noopener">Sign In To Vaenyx</a> ·
+      <button id="retry">Check Again</button>
+    </p>
+    <section id="review" hidden>
+      <label
+        >Use the matching App profile<select id="profile">
+          <option value="">Choose A Profile</option>
+        </select></label
+      >
+      <p>
+        This sends the text below to your personal Codex subscription and shares
+        the structured answer with the site above. One call only. No files,
+        tools or paid API fallback.
+      </p>
+      <details>
+        <summary>Review Text</summary>
+        <pre id="text"></pre>
+      </details>
+      <button id="run" disabled>Approve And Run Once</button>
+    </section>
+    <button id="cancel">Cancel</button>
+    <script src="/owner-analysis.js" type="module"></script>
+  </body>
+</html>
