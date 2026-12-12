@@ -93,6 +93,7 @@ try {
     (Join-Path $PSScriptRoot "vaenyx.iss")
   if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
   if (-not (Test-Path $exePath)) { throw "ISCC reported success but $exePath does not exist" }
+  & (Join-Path $PSScriptRoot 'Vaenyx-Check-InstallerIdentity.ps1') -Path $exePath -Version $Version
 
   # Explicit, local opt-in only. Do not export the private key or send the
   # artifact to a signing provider. Sign before calculating any release hash.

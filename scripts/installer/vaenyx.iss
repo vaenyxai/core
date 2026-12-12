@@ -159,6 +159,10 @@ english.LiteDone=Vaenyx Lite passed its startup check. Open it from the desktop.
 chinesesimplified.LiteDone=Vaenyx Lite 已通过启动检查。点击桌面图标即可打开，关闭 Lite 窗口即可停止。
 english.LiteFailed=Lite did not pass its startup check. Close Lite and run Setup again.
 english.LiteCodexFailed=The optional ChatGPT component could not be installed and verified. Check your network and run Setup again.
+english.LiteDownloading=Downloading and verifying the optional ChatGPT component. This may take a few minutes...
+chinesesimplified.LiteDownloading=正在下载并验证可选的 ChatGPT 组件，可能需要几分钟…
+english.LiteActivating=Preparing Vaenyx Lite...
+chinesesimplified.LiteActivating=正在准备 Vaenyx Lite…
 chinesesimplified.LiteCodexFailed=未能安装并验证可选的 ChatGPT 组件。请检查网络并重新运行安装程序。
 chinesesimplified.LiteFailed=Lite 未通过启动检查。请关闭 Lite 窗口后重装。
 english.WrongEdition=Choose a separate folder for each edition.
@@ -550,12 +554,14 @@ begin
   if CurStep = ssPostInstall then begin
     if IsLite() then begin
       if InstallLiteCodex() then begin
+        WizardForm.StatusLabel.Caption := CustomMessage('LiteDownloading');
         if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
           '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\runtime\Vaenyx-Get-LiteCodex.ps1') +
           '" -Tools "' + ExpandConstant('{app}\tools') + '"', ExpandConstant('{app}'),
           SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
           RaiseException(CustomMessage('LiteCodexFailed'));
       end;
+      WizardForm.StatusLabel.Caption := CustomMessage('LiteActivating');
       SetupRanClean := Exec(ExpandConstant('{app}\runtime\node.exe'),
         '"' + ExpandConstant('{app}\runtime\lite-manager.mjs') + '" activate {#AppVersion}',
         ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode)

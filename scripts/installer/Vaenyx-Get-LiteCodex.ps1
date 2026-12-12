@@ -27,7 +27,8 @@ try {
   & (Join-Path $PSScriptRoot 'Vaenyx-Verify-WindowsSignatures.ps1') -Path $exe -ExpectedPublisher 'OpenAI OpCo, LLC'
   if (Test-Path -LiteralPath $target) {
     if ((Get-Item -LiteralPath $target).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected component link.' }
-    [IO.File]::Replace($exe, $target, $null)
+    # Windows PowerShell 5.1 coerces a null backup path to an invalid empty path.
+    [IO.File]::Replace($exe, $target, (Join-Path $work 'previous.exe'))
   } else {
     [IO.File]::Move($exe, $target)
   }

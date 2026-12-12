@@ -25,6 +25,7 @@ Copy-Item -LiteralPath $node -Destination (Join-Path $Runtime 'node.exe')
 Copy-Item -LiteralPath $NodeLicensePath -Destination (Join-Path $Runtime 'NODE-LICENSE.txt')
 Copy-Item -LiteralPath $verify -Destination $Runtime
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'lite-manager.mjs') -Destination $Runtime
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Vaenyx-Check-InstallerIdentity.ps1') -Destination $Runtime
 [IO.File]::WriteAllText((Join-Path $Runtime 'publisher.txt'), [string]$ExpectedPublisher)
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Vaenyx-Get-LiteCodex.ps1') -Destination $Runtime
 & $node (Join-Path $Repository 'lite\build.mjs')

@@ -247,11 +247,11 @@ async function checkUpdate(current, action) {
   writeFileSync(path, data, { flag: "wx" });
   ps(
     "& $env:VX_CHECK -Path $env:VX_PACKAGE -ExpectedPublisher $env:VX_PUBLISHER; " +
-      "if ((Get-Item -LiteralPath $env:VX_PACKAGE).VersionInfo.ProductName -cne 'Vaenyx' -or " +
-      "(Get-Item -LiteralPath $env:VX_PACKAGE).VersionInfo.ProductVersion -cne $env:VX_VERSION) {throw 'Product mismatch'}; " +
+      "& $env:VX_IDENTITY -Path $env:VX_PACKAGE -Version $env:VX_VERSION; " +
       "Start-Process -FilePath $env:VX_PACKAGE -ArgumentList $env:VX_EDITION",
     {
       VX_CHECK: join(runtime, "Vaenyx-Verify-WindowsSignatures.ps1"),
+      VX_IDENTITY: join(runtime, "Vaenyx-Check-InstallerIdentity.ps1"),
       VX_PACKAGE: path,
       VX_PUBLISHER: publisher,
       VX_VERSION: version,
