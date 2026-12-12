@@ -1,0 +1,101 @@
+body {
+  margin: 0;
+  background: #191917;
+}
+#lite {
+  --vf-brand: #efa892;
+  --vf-brand-ink: #291a16;
+  --vf-bg: #191917;
+  --vf-line: #423d39;
+  --vf-muted: #b2afa8;
+  --vf-surface: #242320;
+  --vf-text: #f3f1eb;
+  color-scheme: dark;
+  min-height: 100vh;
+  background: var(--vf-bg);
+  container: vf-app / inline-size;
+}
+#console {
+  max-width: 720px;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+#login {
+  max-width: 420px;
+  margin: 9vh auto;
+  display: grid;
+  gap: 16px;
+}
+#login button {
+  min-height: 48px;
+}
+#status {
+  position: sticky;
+  top: 0;
+  background: var(--vf-bg);
+  z-index: 1;
+  color: var(--vf-brand);
+  padding: 8px;
+}
+#status:empty {
+  padding: 0;
+}
+#list,
+article,
+details[open] > *,
+.vf-source-group {
+  margin-top: 16px;
+}
+#list > p,
+.notice,
+article > p,
+details p {
+  color: var(--vf-muted);
+  font-size: 14px;
+  margin-top: 8px;
+}
+#list > article > strong {
+  display: block;
+  margin-top: 12px;
+  color: var(--vf-brand);
+}
+#assign {
+  margin-top: 20px;
+}
+details summary {
+  cursor: pointer;
+  min-height: 44px;
+  line-height: 44px;
+  font-weight: 600;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+#console .vf-input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+#console .vf-panel {
+  min-width: 0;
+}
+#console details button,
+.notice + div button {
+  display: block;
+  margin: 12px 0 0 auto;
+}
+button:active:not(:disabled) {
+  transform: scale(0.975);
+}
+@media (max-width: 420px) {
+  #assign .vf-panel {
+    padding: 12px;
+  }
+  .vf-footer-end {
+    flex-wrap: wrap;
+  }
+}

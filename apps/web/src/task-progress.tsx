@@ -22,7 +22,7 @@ export function acceptTaskProgressUpdate(
   return next.startedAt >= current.startedAt ? next : current;
 }
 
-function stateLabel(state: TaskRunProgress["state"], zh: boolean): string {
+export function stateLabel(state: TaskRunProgress["state"], zh: boolean): string {
   const labels: Record<TaskRunProgress["state"], [string, string]> = {
     queued: ["Queued", "等待开始"],
     running: ["Running", "进行中"],
@@ -42,9 +42,11 @@ function progressTime(value: string, zh: boolean): string {
   }).format(new Date(value));
 }
 
-function displayProgressText(text: string, zh: boolean): string {
+export function displayProgressText(text: string, zh: boolean): string {
   if (!zh) return text;
+  if (/^Search events: \d+$/.test(text)) return text.replace("Search events: ", "搜索记录次数 · ");
   const known: Record<string, string> = {
+    "Research in progress.": "正在查找资料。",
     "Queued to start.": "已排队，等待开始。",
     "Task is running.": "任务正在进行。",
     "The first attempt could not continue. Retrying once.":

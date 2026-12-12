@@ -227,7 +227,7 @@ Read this inside the app: **Settings → Manual**.
   Schedule, the confirmation says so and Archive pauses future runs at once
   without losing the cadence, time or timezone. Restore brings the
   Conversation back but leaves that Schedule paused; press **Resume** on the
-  task or the **Scheduled** screen when you want it running again.
+  task or **Activity → Scheduled** when you want it running again.
 - **Permanent delete starts in Archived.** Before anything is removed, choose
   either **Delete Conversations only** (keep approved Memory) or **Delete and
   forget identifiable Memory**. Neither is preselected. The preview names what
@@ -509,12 +509,24 @@ Read this inside the app: **Settings → Manual**.
 ## 8. Tasks and schedules
 
 - **One-off task** — ask for something to be done and Vaenyx files it as a task.
-- **Scheduled task** — the **Scheduled** screen. Set it to run daily, weekly, or
-  on a pattern.
+- **Activity** shows tasks for the current Mode. Questions come first, then interrupted
+  or failed runs, active work and recent results. Open a card to answer or review it.
+  Archived conversations stay out of this list.
+- **Activity → Goals** keeps a checklist in this Mode. Add a date or link a task,
+  tick each completed step and archive the finished goal. Linking opens the task
+  on demand. Dates do not start work or schedule reminders.
+- A task waiting for your answer keeps its question. Scheduled runs wait until you reply.
+- **Scheduled** filters Activity to repeating tasks. Pause keeps the original timing.
+  Set or remove the schedule inside the task.
+- **Research progress** counts Codex search events. A search does not prove a page was read.
+  A search event or new answer text renews the three-minute idle window for Codex research
+  tasks, up to ten minutes per turn. Retry starts a new attempt.
+- **Restart** from Settings waits for you to try again when tasks are running.
+  A staged update stays ready. A saved question does not prevent restart.
 - **Paused Schedules stay visible.** Their saved timing is shown with one
   **Resume** button; restoring an archived Conversation never presses it for
   you.
-- **See what ran** — the same screen: each run, its result, and how long it took.
+- **See what ran** — open the task for its run history and results.
 - **Cancel or retry** — buttons on the run itself.
 - **Follow long work without keeping the screen open** — the task Conversation
   has one progress card. It shows queued, running, waiting for you, completed,
@@ -894,6 +906,10 @@ Read this inside the app: **Settings → Manual**.
 
 ## 11. Using it away from the computer
 
+- **Mobile companion** — Scan the Phone Access QR, check the computer address,
+  then open the sign-in page in your browser. Forgetting an address does not sign you out.
+  The Lite desktop connector works on the same computer only. Its one-time code
+  is for approving local apps, not for phone access.
 - **The guided way** — Settings → **Phone Access** (the end of the first run
   offers the same step). Three lights — _Tailscale installed_, _Signed in_,
   _Phone channel on_ — each with a button that fixes it: Vaenyx installs the
@@ -1142,7 +1158,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.18-dev** · last updated 2026-12-11.
+Manual for **v0.4.14.19-dev** · last updated 2026-12-12.
 Keep this file up to date whenever a feature changes.
 
 

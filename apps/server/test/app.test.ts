@@ -203,7 +203,14 @@ lines.on("line", (line) => {
 
 describe("Vaenyx Gateway foundation", () => {
   it("reports that the process is healthy", async () => {
-    const app = await buildApp(createTestConfig());
+    const config = createTestConfig();
+    const app = await buildApp(config);
+    const identity = await app.inject({ method: "GET", url: "/v1/companion" });
+    expect(identity.statusCode).toBe(200);
+    expect(identity.headers["cache-control"]).toContain("no-store");
+    expect(identity.json()).toEqual({
+      product: "Vaenyx", edition: "core", version: config.version,
+    });
 
     const response = await app.inject({
       method: "GET",
@@ -252,6 +259,56 @@ describe("Vaenyx Gateway foundation", () => {
     sqlite.close();
 
     expect(migratedTable).toBeDefined();
+  });
+
+  it("only accepts owner goals in the session scope and rejects stale edits", async () => {
+    const app = await buildApp(createTestConfig());
+    const payload = { title: "Trip", steps: [{ title: "Choose date", done: false }] };
+    const url = "/v1/task-goals";
+    try {
+      const headers = { cookie: await createOwnerAndSession(app) };
+      expect((await app.inject({ method: "GET", url })).statusCode).toBe(401);
+      expect((await app.inject({ method: "PUT", url, payload })).statusCode).toBe(401);
+      const put = (body: object) => app.inject({ method: "PUT", url, payload: body, headers });
+      expect((await put({ ...payload, modeId: "other" })).statusCode).toBe(400);
+      const saved = await put(payload);
+      expect(saved.statusCode).toBe(200);
+      const list = await app.inject({ method: "GET", url, headers });
+      expect(list.headers["cache-control"]).toContain("no-store");
+      expect(list.json()).toEqual([saved.json()]);
+      const edit = { ...payload, id: saved.json().id, version: 1 };
+      expect((await put(edit)).statusCode).toBe(200);
+      expect((await put(edit)).statusCode).toBe(409);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("protects working tasks from restart but permits a saved question", async () => {
+    const config = createTestConfig();
+    const app = await buildApp(config);
+    const cookie = await createOwnerAndSession(app);
+    const restart = (authorized: boolean) => app.inject({
+      method: "POST", url: "/v1/system/restart",
+      headers: authorized ? { cookie } : {}, payload: {},
+    });
+    const db = new DatabaseSync(config.databasePath);
+    try {
+      db.exec(`
+        INSERT INTO projects (id, name, description) VALUES ('restart-proj', 'Restart', '');
+        INSERT INTO tasks (id, title, request, result, status, source, project_id, provider, harness, agent)
+          VALUES ('restart-task', 'Example', 'Check', '', 'running', 'owner', 'restart-proj', 'codex', 'codex-harness', 'Vaenyx');
+        INSERT INTO task_runs (id, task_id, status, result, trigger, started_at, progress_state)
+          VALUES ('restart-run', 'restart-task', 'running', '', 'manual', '2026-12-12T01:00:00.000Z', 'running');
+      `);
+      expect((await restart(false)).statusCode).toBe(401);
+      expect((await restart(true)).statusCode).toBe(409);
+      db.exec("UPDATE task_runs SET status='completed', progress_state='waiting_for_owner' WHERE id='restart-run'");
+      expect((await restart(true)).statusCode).toBe(200);
+    } finally {
+      db.close();
+      await app.close();
+    }
   });
 
   it("lets the Owner stop the local server from Settings", async () => {

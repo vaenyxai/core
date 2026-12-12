@@ -1,0 +1,499 @@
+import { createView, setSlot, onAction } from "./views.mjs";
+const { document, Option, fetch, confirm, alert } = globalThis;
+const zh = globalThis.navigator.language.startsWith("zh");
+const t = (en, cn) => (zh ? cn : en);
+document.documentElement.lang = zh ? "zh" : "en";
+const info = await (await fetch("/v1/companion")).json();
+const shell = createView("shell", "lite", {
+  appName: "Vaenyx Lite",
+  version: "v" + info.version,
+  navigation: false,
+  accountControls: false,
+});
+const main = document.querySelector("#console");
+setSlot(shell, "content", main);
+document.body.append(shell);
+const $ = (selector) => main.querySelector(selector);
+const status = $("#status"),
+  code = $("#code"),
+  inbox = $("#inbox"),
+  list = $("#list");
+let secret = "",
+  busy = false,
+  selected = "",
+  timer;
+onAction(shell, "version", () =>
+  alert(
+    t(
+      "Text and web search with short-lived app access.",
+      "新增文字和联网搜索，按应用限时授权。",
+    ),
+  ),
+);
+function el(tag, text, style) {
+  const n = document.createElement(tag);
+  if (text) n.textContent = text;
+  if (style) n.className = style;
+  return n;
+}
+function button(label, fn, primary = false) {
+  const b = el(
+    "button",
+    label,
+    "vf-button" + (primary ? " vf-button-primary" : ""),
+  );
+  b.type = "button";
+  b.onclick = fn;
+  return b;
+}
+function field(parent, label, type = "text") {
+  const wrap = el("label", null, "vf-field");
+  wrap.append(el("span", label, "vf-label"));
+  const element = el(type === "select" ? "select" : "input", null, "vf-input");
+  if (type !== "select") {
+    element.type = type;
+    element.autocomplete = "off";
+  }
+  wrap.append(element);
+  parent.append(wrap);
+  return element;
+}
+$("#welcome").textContent = t("Open Your Connections", "管理你的连接");
+$("#lead").textContent = t(
+  "Enter the latest 8 digits in your Lite window. Keep that window open.",
+  "输入 Lite 启动窗口最新显示的 8 位配对码。使用期间保持窗口开启。",
+);
+$("#unlock").textContent = t("Unlock", "解锁");
+code.placeholder = t("8-digit code", "8 位配对码");
+$("#title").textContent = t("App Requests", "应用请求");
+$("#refresh").textContent = t("Refresh", "刷新");
+$("#refresh").onclick = () => call();
+$("#login").onsubmit = (e) => {
+  e.preventDefault();
+  void pair({ code: code.value.trim() });
+};
+async function pair(payload = { action: "ready" }) {
+  if (busy) return;
+  busy = true;
+  $("#unlock").disabled = true;
+  globalThis.clearTimeout(timer);
+  try {
+    const response = await fetch("/pair", {
+      method: "POST",
+      credentials: "omit",
+      redirect: "error",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const result = await response.json();
+    if (result.retryAfter) {
+      status.textContent = t(
+        "Too many attempts. Wait a minute for a new code.",
+        "尝试次数过多，一分钟后将显示新配对码。",
+      );
+      timer = globalThis.setTimeout(
+        () => void pair(),
+        result.retryAfter * 1000,
+      );
+      return;
+    }
+    if (!response.ok) throw Error(errors[result.error] || result.error);
+    if (result.token) {
+      secret = result.token;
+      code.value = "";
+      busy = false;
+      await call();
+    } else {
+      status.textContent = t(
+        "This code expires in three minutes.",
+        "配对码 3 分钟内有效。",
+      );
+      code.focus();
+    }
+  } catch (e) {
+    code.value = "";
+    code.focus();
+    status.textContent = e.message;
+  } finally {
+    busy = false;
+    $("#unlock").disabled = false;
+  }
+}
+const errors = {
+  new_code: t(
+    "Enter the new code shown in your console.",
+    "请查看启动窗口的新配对码。",
+  ),
+  incorrect_code: t(
+    "Incorrect code. Check the latest code.",
+    "配对码不正确，请查看最新配对码。",
+  ),
+  unauthorized: t("Check your console code.", "请检查启动窗口中的管理码。"),
+  expired: t(
+    "Expired. Request access again from your app.",
+    "请求已过期。请从应用重新申请。",
+  ),
+  invalid_request: t("Check the connection settings.", "请核对连接信息。"),
+  subscription_required: t(
+    "Select a subscription in Vaenyx first.",
+    "请先在 Vaenyx 选择订阅。",
+  ),
+  test_failed: t("The model did not pass this test.", "模型未通过这次测试。"),
+  RELAY_CAPABILITY_UNSUPPORTED: t(
+    "Search is unavailable here.",
+    "此连接不支持搜索。",
+  ),
+  unreachable: t(
+    "Model service unavailable. Check the address.",
+    "连不上模型服务，请检查地址。",
+  ),
+};
+async function call(body = { action: "list" }, note = "") {
+  if (busy) return;
+  busy = true;
+  globalThis.clearTimeout(timer);
+  for (const b of main.querySelectorAll("button,input,select"))
+    b.disabled = true;
+  status.textContent = t("Working…", "处理中…");
+  try {
+    const response = await fetch("/manage", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        authorization: "Bearer " + secret,
+      },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json();
+    if (response.status === 401) {
+      secret = "";
+      list.replaceChildren();
+      $("#login").hidden = false;
+      inbox.hidden = true;
+      busy = false;
+      await pair();
+      return;
+    }
+    if (!response.ok) throw Error(errors[data.error] || data.error);
+    code.value = "";
+    $("#login").hidden = true;
+    inbox.hidden = false;
+    status.textContent = note;
+    list.replaceChildren();
+    if (!data.items.length) {
+      list.append(
+        el(
+          "p",
+          t(
+            "Ready. Choose Lite in your app, then return here to approve.",
+            "已就绪。在你的应用中选择 Lite，然后回到这里批准连接。",
+          ),
+        ),
+      );
+    }
+    if (data.items.every((r) => r.connected))
+      timer = globalThis.setTimeout(() => call(), 3500);
+    for (const r of data.items) {
+      const row = el("article", null, "vf-panel");
+      row.append(
+        el("h2", r.origin),
+        el(
+          "p",
+          t("Request ", "请求 ") +
+            r.id.slice(0, 8) +
+            " · " +
+            (r.capability === "web_search"
+              ? t("Web Search", "联网搜索")
+              : t("Text", "文字")) +
+            " · " +
+            t("Until ", "截止 ") +
+            new Date(r.expires).toLocaleTimeString(),
+        ),
+      );
+      if (r.connected)
+        row.append(
+          el(
+            "strong",
+            t("Approved · ", "已批准 · ") + r.label + " · " + r.model,
+          ),
+        );
+      else if (selected === r.id) setup(row, r, data.options);
+      const actions = el("div", null, "actions");
+      actions.append(
+        button(r.connected ? t("Revoke", "撤销") : t("Decline", "拒绝"), () => {
+          if (
+            confirm(t("End access for ", "结束此应用的授权 ") + r.origin + "?")
+          )
+            call({ action: "revoke", id: r.id });
+        }),
+      );
+      if (!r.connected && selected !== r.id)
+        actions.append(
+          button(
+            t("Review", "查看"),
+            () => {
+              selected = r.id;
+              call();
+            },
+            true,
+          ),
+        );
+      row.append(actions);
+      list.append(row);
+    }
+    for (const s of data.saved) {
+      const row = el("article", null, "vf-panel");
+      row.append(
+        el("h2", s.origin),
+        el(
+          "p",
+          t(
+            "Remembered until exit · Approval required",
+            "本次已记住 · 下次需重新批准",
+          ),
+        ),
+        el(
+          "p",
+          (s.capability === "web_search"
+            ? t("Web Search", "联网搜索")
+            : t("Text", "文字")) +
+            " · " +
+            s.label +
+            " / " +
+            s.model,
+        ),
+        button(t("Forget", "忘记连接"), () => {
+          if (
+            confirm(
+              t("Forget connection for ", "忘记此应用的连接 ") + s.origin + "?",
+            )
+          )
+            call({ action: "revoke", id: s.id });
+        }),
+      );
+      list.append(row);
+    }
+  } catch (e) {
+    status.textContent =
+      e.message + " · " + t("Check before retrying.", "重试前请核查结果。");
+  } finally {
+    busy = false;
+    for (const b of main.querySelectorAll("button,input,select"))
+      if (!b.dataset.locked) b.disabled = false;
+  }
+}
+function setup(row, r, providers) {
+  const form = createView("ai-settings", "assign");
+  form.querySelector("h1").textContent = t("AI Settings", "AI 设置");
+  form.querySelector("#assign-assign-title").textContent = t(
+    "1 · Assign AI",
+    "1 · 分配 AI",
+  );
+  form.querySelector("#assign-connect-title").textContent = t(
+    "2 · Connect AI",
+    "2 · 连接 AI",
+  );
+  form.querySelector(".vf-label").textContent = t("Main Model", "主模型");
+  const model = form.querySelector("select");
+  model.add(
+    new Option(t("Connect and test below", "请先在下方连接并测试"), ""),
+  );
+  if (r.test?.ok) {
+    model.add(new Option(r.label + " / " + r.test.model, r.test.model));
+    model.value = r.test.model;
+  }
+  setSlot(
+    form,
+    "work-assignments",
+    el(
+      "p",
+      t(
+        "10 calls for 10 minutes. Remember this connection until exit. Each new request needs approval.",
+        "批准后 10 分钟内最多调用 10 次。退出前记住此连接，下次仍需批准。",
+      ),
+      "notice",
+    ),
+  );
+  const lock = (b) => {
+    b.disabled = true;
+    b.dataset.locked = "true";
+  };
+  const save = form.querySelector('[data-vf-action="save-ai"]');
+  save.textContent = t("Approve Access", "批准授权");
+  if (!r.test?.ok) lock(save);
+  model.onchange = () => {
+    save.disabled = !model.value || !r.test?.ok;
+    save.dataset.locked = save.disabled ? "true" : "";
+  };
+  onAction(form, "save-ai", () => {
+    if (!save.disabled && model.value && r.test?.ok)
+      call(
+        {
+          action: "approve",
+          id: r.id,
+          model: model.value,
+          testedAt: r.test.at,
+          proof: r.test.proof,
+        },
+        t(
+          "Approved. Return to the app within a minute.",
+          "已批准，请在一分钟内返回应用。",
+        ),
+      );
+  });
+  form.querySelector('[data-vf-action="cancel-ai"]').textContent = t(
+    "Cancel",
+    "取消",
+  );
+  onAction(form, "cancel-ai", () => {
+    selected = "";
+    call();
+  });
+  const notice = el(
+    "p",
+    t(
+      "Tests and calls can use quota or incur charges. Remote providers may store or train on inputs. Check their terms.",
+      "测试和调用可能消耗额度或收费。外部供应商可能留存输入或用于训练，请核对其政策。",
+    ),
+    "notice",
+  );
+  form.querySelector("#assign-connect-title").after(notice);
+  let modelArea = null;
+  function clearProof(changedSource = false) {
+    r.test = null;
+    model.options.length = 1;
+    model.value = "";
+    lock(save);
+    if (changedSource && modelArea) {
+      modelArea.remove();
+      modelArea = null;
+      status.textContent = t(
+        "Find and test the model again before approval.",
+        "请重新查找并测试型号，再批准连接。",
+      );
+    }
+  }
+  for (const [slot, name] of [
+    ["vaenyx", t("Vaenyx Subscription", "Vaenyx 订阅")],
+    ["api", "API"],
+    ["local", t("Local Models", "本机模型")],
+  ]) {
+    const group = form.querySelector('[data-ai-source="' + slot + '"]');
+    const details = el("details"),
+      summary = el("summary", name);
+    details.append(summary);
+    if (slot === "local" && r.capability === "web_search") {
+      details.append(el("p", errors.RELAY_CAPABILITY_UNSUPPORTED));
+    } else {
+      let provider, address, port;
+      if (slot === "vaenyx") {
+        details.append(
+          el(
+            "p",
+            t(
+              "Your own dedicated App on your private network only. Use the key issued for this exact site.",
+              "仅限本人私网。请使用专为上方应用签发的独立 App Key。",
+            ),
+          ),
+        );
+        address = field(
+          details,
+          t(
+            "Your Vaenyx HTTPS address (.ts.net)",
+            "Vaenyx HTTPS 地址（.ts.net）",
+          ),
+        );
+      }
+      if (slot === "api") {
+        provider = field(details, t("Provider", "供应商"), "select");
+        provider.add(new Option(t("Select…", "请选择…"), ""));
+        for (const p of providers) {
+          const opt = new Option(p.name, p.id);
+          opt.disabled = !p.capabilities.includes(r.capability);
+          provider.add(opt);
+        }
+      }
+      if (slot === "local") {
+        port = field(
+          details,
+          t("OpenAI-compatible port on 127.0.0.1", "本机 OpenAI 兼容端口"),
+          "number",
+        );
+        port.value = "11434";
+        port.min = "1024";
+        port.max = "65535";
+      }
+      const key = field(
+        details,
+        slot === "local"
+          ? t("API Key (optional)", "API Key（选填）")
+          : slot === "api"
+            ? "API Key"
+            : "Vaenyx App Key",
+        "password",
+      );
+      for (const control of [provider, address, port, key].filter(Boolean)) {
+        control.addEventListener("input", () => clearProof(true));
+        control.addEventListener("change", () => clearProof(true));
+      }
+      if (provider)
+        provider.onchange = () => {
+          key.value = "";
+        };
+      details.append(
+        button(t("Find Models", "找型号"), () => {
+          clearProof(true);
+          return call({
+            action: "connect",
+            id: r.id,
+            kind: slot === "vaenyx" ? "relay" : slot,
+            provider: provider?.value,
+            address: address?.value.trim(),
+            port: port?.valueAsNumber,
+            key: key.value.trim(),
+          });
+        }),
+      );
+    }
+    group.replaceChildren(details);
+  }
+  if (r.models) {
+    const box = el("div"),
+      candidate = field(box, r.label, "select");
+    candidate.add(new Option(t("Select a model", "选择模型"), ""));
+    for (const id of r.models) candidate.add(new Option(id, id));
+    if (r.test) candidate.value = r.test.model;
+    modelArea = box;
+    const test = button(t("Test", "测试"), () => {
+      if (candidate.value && modelArea) {
+        clearProof();
+        evidence.textContent = t("Retest required", "需要重测");
+        call(
+          { action: "test", id: r.id, model: candidate.value },
+          t("Test passed. Review and approve.", "测试通过，请核对后批准。"),
+        );
+      }
+    });
+    const evidence = el("p");
+    candidate.onchange = () => {
+      if (candidate.value !== r.test?.model) {
+        clearProof();
+      }
+      test.disabled = !candidate.value;
+      test.dataset.locked = test.disabled ? "true" : "";
+      evidence.textContent =
+        r.test?.model === candidate.value
+          ? (r.test.ok
+              ? t("Passed", "通过")
+              : t("Retest required", "需要重测")) +
+            " · " +
+            new Date(r.test.at).toLocaleTimeString()
+          : t("Not tested", "尚未测试");
+    };
+    candidate.onchange();
+    box.append(test, evidence);
+    notice.after(box);
+  }
+  row.append(form);
+}
+void pair();

@@ -1,0 +1,73 @@
+/* VAEF App Foundation 1.1.0. Opt in per existing control. */
+[data-vf-press] .vf-press-content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: inherit;
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-vf-press]:hover:not(:disabled):not([aria-disabled="true"]) {
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+}
+
+[data-vf-press]:active:not(:disabled):not([aria-disabled="true"]) {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+[data-vf-press]:active:not(:disabled):not([aria-disabled="true"]) .vf-press-content {
+  transform: translateY(1px) scale(.94);
+}
+
+[data-vf-press]:focus-visible {
+  outline: 2px solid var(--vf-brand, currentColor);
+  outline-offset: 3px;
+}
+
+[data-vf-reveal]:is(dialog[open], [popover]:popover-open),
+details[open] > [data-vf-reveal] {
+  animation: vf-reveal 160ms ease-out;
+}
+
+[data-vf-swap] {
+  animation: vf-state-appear 140ms ease-out;
+}
+
+[data-vf-state="pending"] .vf-progress-mark {
+  inline-size: 1em;
+  block-size: 1em;
+  flex: none;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: vf-progress .65s linear infinite;
+}
+
+@keyframes vf-reveal {
+  from { opacity: .55; translate: 0 4px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes vf-state-appear {
+  from { opacity: .55; }
+  to { opacity: 1; }
+}
+
+@keyframes vf-progress {
+  to { rotate: 1turn; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-vf-press]:active:not(:disabled):not([aria-disabled="true"]) .vf-press-content {
+    transform: none;
+  }
+
+  [data-vf-reveal]:is(dialog[open], [popover]:popover-open),
+  details[open] > [data-vf-reveal],
+  [data-vf-swap],
+  [data-vf-state="pending"] .vf-progress-mark {
+    animation: none;
+  }
+}

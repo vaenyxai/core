@@ -1,0 +1,22 @@
+{
+  "name": "@vaenyx/companion",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare:web": "node scripts/stage.mjs",
+    "sync:android": "npm run prepare:web && cap sync android",
+    "sync:ios": "npm run prepare:web && cap sync ios",
+    "test": "node --test test/*.mjs",
+    "licenses": "node scripts/licenses.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/barcode-scanner": "4.0.1",
+    "@capacitor/browser": "9.0.2",
+    "@capacitor/core": "9.2.0",
+    "@capacitor/ios": "9.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0"
+  }
+}

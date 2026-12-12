@@ -1130,6 +1130,16 @@ export const RejectVaenyxMeCandidateRequestSchema = Type.Object(
   { additionalProperties: false },
 );
 
+export const TaskRunProgressStateSchema = Type.Union([
+  Type.Literal("queued"),
+  Type.Literal("running"),
+  Type.Literal("waiting_for_owner"),
+  Type.Literal("completed"),
+  Type.Literal("failed"),
+  Type.Literal("cancelled"),
+  Type.Literal("interrupted"),
+]);
+
 export const TaskSchema = Type.Object(
   {
     id: Type.String(),
@@ -1185,19 +1195,21 @@ export const TaskSchema = Type.Object(
     // True when Archive, rather than the Owner, switched an enabled schedule
     // off. Restore keeps it true and paused until the Owner explicitly resumes.
     schedulePausedByArchive: Type.Boolean(),
+    // Optional for clients with an older workspace snapshot, absent before the first run.
+    activity: Type.Optional(
+      Type.Object(
+        {
+          state: TaskRunProgressStateSchema,
+          updatedAt: Type.String(),
+          currentStep: Type.Union([Type.String(), Type.Null()]),
+          outcomeMessageId: Type.Union([Type.String(), Type.Null()]),
+        },
+        { additionalProperties: false },
+      ),
+    ),
   },
   { additionalProperties: false },
 );
-
-export const TaskRunProgressStateSchema = Type.Union([
-  Type.Literal("queued"),
-  Type.Literal("running"),
-  Type.Literal("waiting_for_owner"),
-  Type.Literal("completed"),
-  Type.Literal("failed"),
-  Type.Literal("cancelled"),
-  Type.Literal("interrupted"),
-]);
 
 export const TaskRunProgressSchema = Type.Object(
   {

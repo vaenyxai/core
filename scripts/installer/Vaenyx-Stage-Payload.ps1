@@ -45,7 +45,9 @@ New-Item -ItemType Directory -Path $Destination -Force | Out-Null
 Push-Location $root
 try {
   $tarPath = Join-Path ([System.IO.Path]::GetTempPath()) ("vaenyx-payload-" + [guid]::NewGuid().ToString("N") + ".tar")
-  & git archive --format=tar --output="$tarPath" HEAD
+  # Companion projects ship separately. Keep the Core payload identical on
+  # first install and upgrade, without hiding sources in GitHub archives.
+  & git archive --format=tar --output="$tarPath" HEAD -- . ':(exclude)app' ':(exclude)lite'
   if ($LASTEXITCODE -ne 0) { throw "git archive failed (is this a git checkout?)" }
   & tar -xf "$tarPath" -C "$Destination"
   if ($LASTEXITCODE -ne 0) { throw "extracting the archive failed" }

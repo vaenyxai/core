@@ -1,0 +1,21 @@
+* { box-sizing: border-box }
+[hidden] { display:none !important }
+:root { color-scheme: dark; background:#1c1b19; color:#f2efe9; font:16px/1.5 system-ui,sans-serif; --warm:#edaa99; --soft:#c8c3bb }
+body { max-width:32rem; margin:auto; padding:max(12px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left)) }
+header { display:flex; gap:10px; align-items:baseline; padding:8px 0 }
+header strong { font-size:1.25rem; letter-spacing:-.04em }
+header details { font-size:.875rem }
+main { text-align:center; padding:clamp(8px,9vh,98px) 0 16px }
+h1 { font-size:clamp(1.6rem,6vw,2.2rem); line-height:1.2; letter-spacing:-.035em; margin:1rem 0 }
+p { color:var(--soft); margin:.5rem auto 1rem; max-width:34ch }
+section { margin-top:2rem; overflow-wrap:anywhere }
+summary { display:flex; min-height:44px; align-items:center; cursor:pointer; color:var(--soft); justify-content:center }
+button,input { display:block; width:100%; padding:.86rem 1rem; font:inherit; border-radius:16px; min-height:48px; margin:10px 0; border:1px solid #514942 }
+button { background:var(--warm); font-weight:650; border:none; color:#341e19; cursor:pointer }
+.secondary,input { background:#2b2926; color:#f2efe9 }
+button:disabled { opacity:.55; cursor:progress }
+button:active:not(:disabled) { transform:scale(.98) }
+:focus-visible { outline:3px solid var(--warm); outline-offset:3px }
+output { font-weight:600; font-size:1.125rem }
+#status { color:var(--warm); font-size:.95rem }
+@media (prefers-reduced-motion: no-preference) { button { transition: transform .12s ease-out } }

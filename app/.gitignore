@@ -1,0 +1,12 @@
+*.aab
+*.apk
+*.ipa
+*.jks
+*.keystore
+*.mobileprovision
+*.p12
+*.xcarchive/
+*.xcuserdata/
+*.properties.local
+local.properties
+DerivedData/

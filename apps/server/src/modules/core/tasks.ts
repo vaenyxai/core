@@ -41,6 +41,10 @@ import { ownerSafeErrorText } from "../../runtime/owner-safe-errors.js";
 const GENERAL_PROJECT_ID = "general";
 
 interface TaskRow {
+  latest_state: TaskRunProgress["state"] | null;
+  latest_step: string | null;
+  latest_updated: string | null;
+  latest_outcome: string | null;
   id: string;
   title: string;
   request: string;
@@ -423,6 +427,16 @@ function toTask(row: TaskRow): Task {
     nextRunAt: row.next_run_at,
     scheduleEnabled: row.schedule_enabled === 1,
     schedulePausedByArchive: row.schedule_paused_by_archive === 1,
+    ...(row.latest_state && row.latest_updated
+      ? {
+          activity: {
+            state: row.latest_state,
+            currentStep: row.latest_step,
+            updatedAt: row.latest_updated,
+            outcomeMessageId: row.latest_outcome,
+          },
+        }
+      : {}),
   };
 }
 
@@ -452,6 +466,10 @@ export function listTasks(
   const rows = database.sqlite
     .prepare(
       `SELECT tasks.*, projects.name AS project_name, skills.name AS skill_name,
+              latest.progress_state AS latest_state,
+              latest.progress_current_step AS latest_step,
+              COALESCE(latest.progress_updated_at, latest.started_at) AS latest_updated,
+              latest.progress_outcome_message_id AS latest_outcome,
               app_profiles.name AS source_app_name,
               task_threads.id AS thread_id,
               task_threads.status AS thread_status,
@@ -461,6 +479,10 @@ export function listTasks(
               source_chat.title AS source_chat_title
        FROM tasks
        JOIN projects ON projects.id = tasks.project_id
+       LEFT JOIN task_runs AS latest ON latest.id = (
+         SELECT r.id FROM task_runs AS r WHERE r.task_id = tasks.id
+         ORDER BY r.started_at DESC, r.id DESC LIMIT 1
+       )
        LEFT JOIN skills ON skills.id = tasks.skill_id
        LEFT JOIN app_profiles ON app_profiles.id = tasks.source_app_id
        LEFT JOIN vaenyx_threads AS task_threads
@@ -801,10 +823,11 @@ export function createResearchTask(
   ]
     .filter(Boolean)
     .join("\n\n");
-  void executeTaskRun(database, id, "manual", (signal) =>
+  void executeTaskRun(database, id, "manual", (signal, onTaskSearch) =>
     getDefaultProvider()
       .sendChat([{ content: request, role: "owner" }], context, {
         signal,
+        onTaskSearch,
       })
       .then((reply) => reply.answer),
   );
@@ -1001,7 +1024,7 @@ async function executeTaskRun(
   database: DatabaseHandle,
   id: string,
   trigger: "manual" | "schedule",
-  run: (signal: AbortSignal) => Promise<string>,
+  run: (signal: AbortSignal, onTaskSearch: () => void) => Promise<string>,
 ): Promise<void> {
   // Each execution is a durable run; the task keeps the latest result/status.
   const runId = randomUUID();
@@ -1041,10 +1064,27 @@ async function executeTaskRun(
   const controller = new AbortController();
   runningTasks.set(id, controller);
 
+  let revision = 2;
+  let searches = 0;
+  const onSearch = () => {
+    if (controller.signal.aborted || runningTasks.get(id) !== controller) return;
+    searches++;
+    if (revision >= TERMINAL_PROGRESS_REVISION - 2) return;
+    try {
+      advanceTaskRunProgress(database, runId, ++revision, {
+        state: "running",
+        currentStep: "Search events: " + searches,
+        completedSteps: ["Started"],
+        statusText: "Research in progress.",
+      });
+    } catch {
+      // A late event during database shutdown cannot change the outcome.
+    }
+  };
   let result: string;
   let status: "completed" | "failed";
   try {
-    result = await run(controller.signal);
+    result = await run(controller.signal, onSearch);
     status = "completed";
   } catch (error) {
     let failure: unknown = error;
@@ -1059,13 +1099,13 @@ async function executeTaskRun(
       !controller.signal.aborted
     ) {
       try {
-        advanceTaskRunProgress(database, runId, 3, {
+        advanceTaskRunProgress(database, runId, ++revision, {
           state: "running",
           currentStep: "Retrying the model request",
           completedSteps: ["Started", "Prepared a safe retry"],
           statusText: "The first attempt could not continue. Retrying once.",
         });
-        result = await run(controller.signal);
+        result = await run(controller.signal, onSearch);
         status = "completed";
         runningTasks.delete(id);
         return await finishTaskRun(
@@ -1713,7 +1753,7 @@ function runTaskById(
   if (!task) return false;
 
   const memories = listTaskProjectMemories(database, task.project_id);
-  let run: (signal: AbortSignal) => Promise<string>;
+  let run: (signal: AbortSignal, onTaskSearch: () => void) => Promise<string>;
   if (task.agent === "Forge") {
     const skill = task.skill_id
       ? (database.sqlite
@@ -1738,10 +1778,11 @@ function runTaskById(
     ]
       .filter(Boolean)
       .join("\n\n");
-    run = (signal) =>
+    run = (signal, onTaskSearch) =>
       getDefaultProvider()
         .sendChat([{ content: task.request, role: "owner" }], context, {
           signal,
+          onTaskSearch,
         })
         .then((reply) => reply.answer);
   }
@@ -1777,6 +1818,9 @@ export function runDueTasks(
        FROM tasks
        WHERE tasks.schedule_enabled = 1
          AND tasks.status != 'running'
+         AND COALESCE((SELECT progress_state FROM task_runs WHERE task_id = tasks.id
+                       ORDER BY started_at DESC, id DESC LIMIT 1), '')
+             NOT IN ('waiting_for_owner', 'queued', 'running')
          AND tasks.harness = 'codex-harness'
          AND tasks.next_run_at IS NOT NULL
          AND tasks.next_run_at <= ?
@@ -1819,6 +1863,9 @@ export function runDueTasks(
          WHERE id = ?
            AND schedule_enabled = 1
            AND status != 'running'
+           AND COALESCE((SELECT progress_state FROM task_runs WHERE task_id = tasks.id
+                         ORDER BY started_at DESC, id DESC LIMIT 1), '')
+               NOT IN ('waiting_for_owner', 'queued', 'running')
            AND harness = 'codex-harness'
            AND next_run_at = ?
            AND next_run_at <= ?

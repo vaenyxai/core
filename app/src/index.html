@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+    <title>Vaenyx</title>
+    <link rel="stylesheet" href="mobile.css">
+    <script type="module" src="mobile.mjs"></script>
+  </head>
+  <body>
+    <header><strong>Vaenyx</strong><details><summary id="version"></summary><p id="changes"></p></details></header>
+    <main>
+      <img src="mark.svg" width="80" height="80" alt="">
+      <h1 id="title"></h1>
+      <p id="instructions"></p>
+      <section id="pair">
+        <button id="scan" type="button"></button>
+        <details id="manual">
+          <summary id="enter"></summary>
+          <form id="form">
+            <input type="url" inputmode="url" id="address" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://computer.example.ts.net">
+            <button type="submit" id="check"></button>
+          </form>
+        </details>
+      </section>
+      <section id="connection" hidden>
+        <output id="host"></output>
+        <p id="edition"></p>
+        <button id="action" type="button"></button>
+        <button id="reset" type="button" class="secondary"></button>
+      </section>
+      <p id="status" role="status" aria-live="polite"></p>
+    </main>
+  </body>
+</html>

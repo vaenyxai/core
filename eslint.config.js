@@ -6,6 +6,8 @@ export default tseslint.config(
     ignores: [
       "**/dist/**",
       "**/node_modules/**",
+      "app/android/**",
+      "app/ios/**",
       "apps/server/drizzle/**",
       "coverage/**",
       "data/**",

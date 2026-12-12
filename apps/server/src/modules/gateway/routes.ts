@@ -666,6 +666,7 @@ import {
   setTaskSchedule,
   stampTaskMode,
 } from "../core/tasks.js";
+import { listGoals, saveGoal } from "../core/task-goals.js";
 import {
   listVaenyxThreads,
   markVaenyxThreadSeen,
@@ -1320,6 +1321,13 @@ export async function registerGatewayRoutes(
     async () => ({ status: "ok" as const }),
   );
 
+  // The mobile companion can identify its host before sign-in. No owner,
+  // pairing token, connection settings or model details belong in this reply.
+  app.get("/v1/companion", async (_request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    return { product: "Vaenyx", edition: "core", version: context.config.version };
+  });
+
   // The Owner sees this immediately before every Community install/update.
   // It is a read-only disclosure, not a grant: the global ceiling, Mode and
   // runtime enforcement remain exactly where they were.
@@ -1909,6 +1917,7 @@ export async function registerGatewayRoutes(
         response: {
           200: MessageResponseSchema,
           401: ErrorResponseSchema,
+          409: ErrorResponseSchema,
         },
       },
     },
@@ -1919,6 +1928,16 @@ export async function registerGatewayRoutes(
         return reply.code(401).send({ error: "Owner login required." });
       }
 
+      const active = context.database.sqlite.prepare(
+        "SELECT 1 FROM task_runs WHERE progress_state IN ('queued','running') AND (status = 'running' OR progress_revision > 0) LIMIT 1",
+      ).get();
+      if (active) {
+        return reply.code(409).send({
+          error: pushLanguage() === "zh"
+            ? "仍有任务在运行。请等任务完成后再重启，已下载的更新会保留。"
+            : "A task is still running. Restart after it finishes. Any staged update will be kept.",
+        });
+      }
       recordAudit(context.database, {
         actorType: "owner",
         actorId: owner.id,
@@ -5873,6 +5892,29 @@ export async function registerGatewayRoutes(
       }
     },
   );
+
+  app.get("/v1/task-goals", async (request, reply) => {
+    const owner = requireOwner(request);
+    if (!owner) return reply.code(401).send({ error: "Owner login required." });
+    return reply.header("Cache-Control", "no-store").send(listGoals(context.database, owner.modeId));
+  });
+
+  app.put("/v1/task-goals", { bodyLimit: 65536 }, async (request, reply) => {
+    const owner = requireOwner(request);
+    if (!owner) return reply.code(401).send({ error: "Owner login required." });
+    reply.header("Cache-Control", "no-store");
+    try {
+      return saveGoal(context.database, owner.modeId, request.body);
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      const status = {
+        GOAL_INVALID: 400, GOAL_NOT_FOUND: 404, GOAL_TASK_NOT_FOUND: 404,
+        GOAL_VERSION_CONFLICT: 409,
+      } as Record<string, number>;
+      if (!Object.hasOwn(status, error.message)) throw error;
+      return reply.code(status[error.message]!).send({ error: error.message + ": Goal could not be saved." });
+    }
+  });
 
   app.put<{ Params: { id: string }; Body: SetTaskScheduleRequest }>(
     "/v1/tasks/:id/schedule",

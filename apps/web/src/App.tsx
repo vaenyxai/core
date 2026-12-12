@@ -376,8 +376,12 @@ import {
 import { MarkdownMessage } from "./MarkdownMessage.js";
 import {
   acceptTaskProgressUpdate,
+  displayProgressText,
+  stateLabel,
   TaskProgressCard,
 } from "./task-progress.js";
+import { activityState, activityTime, scheduleChange, visibleActivity } from "./activity.js";
+import { TaskGoals } from "./TaskGoals.js";
 import {
   StructuredQuestionCard,
   questionPart,
@@ -630,6 +634,15 @@ function describeSchedule(task: {
   scheduleDayOfMonth: number | null;
 }): string {
   const time = task.scheduleTime ?? "09:00";
+  if (uiLocale() === "zh-CN") {
+    switch (task.scheduleCadence) {
+      case "hourly": return "每小时";
+      case "daily": return "每天 " + time;
+      case "weekly": return "每周" + "日一二三四五六"[task.scheduleDayOfWeek ?? 1] + " " + time;
+      case "monthly": return "每月 " + (task.scheduleDayOfMonth ?? 1) + " 日 " + time;
+      default: return "未设置定时";
+    }
+  }
   switch (task.scheduleCadence) {
     case "hourly":
       return "Every hour";
@@ -6478,7 +6491,7 @@ function goTargetLabel(target: string, zh: boolean): string {
   const labels: Record<string, [string, string]> = {
     settings: ["Settings", "设置"],
     projects: ["Settings · Organization", "设置 · 整理"],
-    scheduled: ["Scheduled", "定时任务"],
+    scheduled: ["Activity", "任务动态"],
     library: ["Library", "资源库"],
     "library-methods": ["Library · Methods", "资源库 · Methods"],
     "library-tokens": ["Library · Tokens", "资源库 · Tokens"],
@@ -25277,67 +25290,84 @@ function looksLikeMedicationTask(title: string): boolean {
   );
 }
 
-// The Scheduled center: every Scheduled task in one place — what it's called,
-// when it runs, and on/off — so the Owner finds and manages them at a glance.
-function ScheduledPanel({
-  tasks,
-  onOpenTask,
-  onResume,
-  onTurnOff,
+function ActivityPanel({
+  tasks, onOpenTask, onToggle,
 }: {
   tasks: Task[];
-  onOpenTask: (taskId: string) => void;
-  onResume: (task: Task) => void;
-  onTurnOff: (taskId: string) => void;
+  onOpenTask: (task: Task) => void;
+  onToggle: (task: Task) => Promise<void>;
 }) {
-  const { t } = useI18n();
-  const scheduled = tasks.filter(
-    (task) => task.scheduleCadence && task.threadStatus !== "archived",
-  );
+  const { lang, t } = useI18n();
+  const zh = lang === "zh";
+  const [tab, setTab] = useState<"all" | "scheduled" | "goals">("all");
+  const scheduledOnly = tab === "scheduled";
+  const [pending, setPending] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const visible = visibleActivity(tasks, scheduledOnly);
+  async function toggle(task: Task) {
+    if (pending) return;
+    setPending(task.id);
+    setError("");
+    try {
+      await onToggle(task);
+    } catch {
+      setError(zh ? "无法确认定时是否已更改，请刷新后检查。" : "Could not confirm the schedule change. Refresh to check.");
+    } finally {
+      setPending(null);
+    }
+  }
   return (
-    <div className="library-area">
-      <section className="library-intro">
-        <div className="library-intro-head">
-          <div>
-            <p className="eyebrow">Scheduled</p>
-            <h2>Scheduled tasks</h2>
-          </div>
-        </div>
-        <p>Tasks Vaenyx runs for you automatically.</p>
-      </section>
-      {scheduled.length === 0 ? (
+    <div className="library-area activity-area">
+      <div className="activity-filters" role="group" aria-label={t("title.scheduled")}>
+        <button type="button" aria-pressed={tab === "all"} onClick={() => setTab("all")}>
+          {zh ? "全部任务" : "All Tasks"}
+        </button>
+        <button type="button" aria-pressed={scheduledOnly} onClick={() => setTab("scheduled")}>
+          {zh ? "定时任务" : "Scheduled"}
+        </button>
+        <button type="button" aria-pressed={tab === "goals"} onClick={() => setTab("goals")}>
+          {zh ? "目标" : "Goals"}
+        </button>
+      </div>
+      {tab === "goals" ? <TaskGoals tasks={visible} zh={zh} onOpen={onOpenTask} /> : <>
+      {error ? <p role="alert">{error}</p> : null}
+      {!visible.length ? (
         <div className="empty-state">
-          <strong>Nothing scheduled</strong>
-          <p>Give a task a schedule and it shows up here.</p>
+          {scheduledOnly
+            ? zh ? "在任务中设置时间后，它会显示在这里。" : "Set a schedule on a task to see it here."
+            : zh ? "还没有任务。请在对话中创建一个任务。" : "Create a task in a conversation to see it here."}
         </div>
-      ) : (
-        <div className="scheduled-list">
-          {scheduled.map((task) => (
-            <div className="scheduled-card" key={task.id}>
+      ) : null}
+      <div className="scheduled-list">
+        {visible.map((task) => {
+          const state = activityState(task);
+          const step = task.activity?.currentStep;
+          const action = state === "waiting_for_owner" ? (zh ? "回答问题" : "Answer")
+            : state === "failed" || state === "interrupted" ? (zh ? "查看原因" : "Review")
+            : state === "completed" ? (zh ? "查看结果" : "View Result")
+            : zh ? "打开任务" : "Open Task";
+          return (
+            <article className="scheduled-card" key={task.id}>
               <div className="scheduled-card-head">
                 <strong>{task.title}</strong>
-                <span
-                  className={`schedule-pill ${
-                    task.scheduleEnabled ? "on" : "paused"
-                  }`}
-                >
-                  {task.scheduleEnabled ? "On" : t("schedule.paused")}
-                </span>
+                <span className="schedule-pill" data-state={state}>{stateLabel(state, zh)}</span>
               </div>
-              <div className="schedule-row">
-                <span className="label">Runs</span>
-                <span>{describeSchedule(task)}</span>
+              <div className="activity-time">
+                {step && state === "running" ? displayProgressText(step, zh) + " · " : null}
+                {formatTime(activityTime(task))}
               </div>
-              {task.scheduleEnabled && task.nextRunAt ? (
-                <div className="schedule-row">
-                  <span className="label">Next</span>
-                  <span>{formatTime(task.nextRunAt)}</span>
+              {task.scheduleCadence ? (
+                <div className="activity-schedule">
+                  {describeSchedule(task)}
+                  {task.scheduleEnabled && task.nextRunAt
+                    ? (zh ? " · 下次 " : " · Next ") + formatTime(task.nextRunAt)
+                    : !task.scheduleEnabled ? " · " + t("schedule.paused") : null}
                 </div>
               ) : null}
               {!task.scheduleEnabled && task.schedulePausedByArchive ? (
                 <p className="text-faint">{t("schedule.pausedByArchive")}</p>
               ) : null}
-              {looksLikeMedicationTask(task.title) ? (
+              {task.scheduleCadence && looksLikeMedicationTask(task.title) ? (
                 <>
                   <p className="context-disclaimer">
                     {t("legal.disclaimer.health.banner")}
@@ -25348,35 +25378,22 @@ function ScheduledPanel({
                 </>
               ) : null}
               <div className="scheduled-actions">
-                <button
-                  className="text-button"
-                  onClick={() => onOpenTask(task.id)}
-                  type="button"
-                >
-                  Open
+                <button className="text-button" type="button" onClick={() => onOpenTask(task)}>
+                  {action}
                 </button>
-                {task.scheduleEnabled ? (
-                  <button
-                    className="text-button"
-                    onClick={() => onTurnOff(task.id)}
-                    type="button"
-                  >
-                    Turn off
+                {task.scheduleCadence ? (
+                  <button className="text-button" disabled={pending !== null} type="button"
+                    onClick={() => void toggle(task)}>
+                    {pending === task.id ? (zh ? "保存中…" : "Saving…")
+                      : task.scheduleEnabled ? (zh ? "暂停定时" : "Pause Schedule") : t("schedule.resume")}
                   </button>
-                ) : (
-                  <button
-                    className="text-button"
-                    onClick={() => onResume(task)}
-                    type="button"
-                  >
-                    {t("schedule.resume")}
-                  </button>
-                )}
+                ) : null}
               </div>
-            </div>
-          ))}
-        </div>
-      )}
+            </article>
+          );
+        })}
+      </div>
+      </>}
     </div>
   );
 }
@@ -29102,37 +29119,10 @@ function VaenyxWorkspace({
     }
   }
 
-  async function turnOffSchedule(taskId: string): Promise<void> {
-    try {
-      await setTaskSchedule(taskId, { cadence: null, enabled: false });
-      await refreshWorkspace();
-    } catch {
-      // Best-effort; the Scheduled list refreshes on the next change.
-    }
-  }
-
-  async function resumeTaskSchedule(task: Task): Promise<void> {
+  async function toggleSchedule(task: Task): Promise<void> {
     if (!task.scheduleCadence) return;
-    try {
-      await setTaskSchedule(task.id, {
-        cadence: task.scheduleCadence,
-        enabled: true,
-        ...(task.scheduleTime ? { time: task.scheduleTime } : {}),
-        ...(task.scheduleDayOfWeek != null
-          ? { dayOfWeek: task.scheduleDayOfWeek }
-          : {}),
-        ...(task.scheduleDayOfMonth != null
-          ? { dayOfMonth: task.scheduleDayOfMonth }
-          : {}),
-      });
-      await refreshWorkspace();
-    } catch (nextError) {
-      setError(
-        nextError instanceof Error
-          ? nextError.message
-          : "Vaenyx could not resume the schedule.",
-      );
-    }
+    await setTaskSchedule(task.id, scheduleChange(task, !task.scheduleEnabled));
+    await refreshWorkspace();
   }
 
   // Navigation switches the screen FIRST and loads data behind it. These used
@@ -30105,16 +30095,12 @@ function VaenyxWorkspace({
             </p>
           </section>
         ) : screen === "scheduled" ? (
-          <ScheduledPanel
+          <ActivityPanel
+            key={workspace.mode?.id ?? "owner"}
             tasks={workspace.tasks}
-            onOpenTask={(taskId) => {
-              const thread = workspace.threads.find(
-                (candidate) => candidate.taskId === taskId,
-              );
-              if (thread) openThreadTask(taskId, thread.id);
-            }}
-            onResume={(task) => void resumeTaskSchedule(task)}
-            onTurnOff={(taskId) => void turnOffSchedule(taskId)}
+            onOpenTask={(task) => openThreadTask(task.id, task.threadId ?? undefined,
+              task.activity?.outcomeMessageId ?? undefined)}
+            onToggle={toggleSchedule}
           />
         ) : screen === "settings" && settings ? (
           <SettingsPanel

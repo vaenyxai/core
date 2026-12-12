@@ -28,7 +28,7 @@ const STRINGS: Record<Lang, Record<string, string>> = {
   en: {
     "title.ask-vaenyx": "Vaenyx Portal",
     "title.projects": "Projects",
-    "title.scheduled": "Scheduled",
+    "title.scheduled": "Activity",
     "title.library": "Library",
     "title.community": "Community",
     "community.intro":
@@ -469,9 +469,7 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     "question.error": "发送失败，请重试。",
     "title.ask-vaenyx": "Vaenyx 门户",
     "title.projects": "项目",
-    // Kept in English, like Vaenyx Me: the Chinese copy elsewhere already calls
-    // this page "Scheduled", and one page must not have two names.
-    "title.scheduled": "Scheduled",
+    "title.scheduled": "任务动态",
     "title.library": "资源库",
     "title.community": "社区",
     "community.intro":

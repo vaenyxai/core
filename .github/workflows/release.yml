@@ -315,6 +315,8 @@ jobs:
           # fixed-name outputs, never a second packager run, so a byte of
           # difference between the two names is impossible by construction.
           $version = $tag -replace '^v', ''
+          ./scripts/Vaenyx-Package-Lite.ps1 -ExpectedTag $tag
+          Copy-Item release/vaenyx-lite.zip "release/vaenyx-lite-$version.zip"
           Copy-Item release/vaenyx-setup.exe "release/vaenyx-setup-$version.exe"
           Copy-Item release/vaenyx-setup.zip "release/vaenyx-setup-$version.zip"
 
@@ -325,6 +327,7 @@ jobs:
           # exactly, and the gate below refuses to publish if they do not.
           foreach ($pair in @(
             @{ Fixed = "vaenyx-setup.exe"; Versioned = "vaenyx-setup-$version.exe" },
+            @{ Fixed = "vaenyx-lite.zip"; Versioned = "vaenyx-lite-$version.zip" },
             @{ Fixed = "vaenyx-setup.zip"; Versioned = "vaenyx-setup-$version.zip" }
           )) {
             $fixedHash = (Get-FileHash "release/$($pair.Fixed)" -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -340,6 +343,10 @@ jobs:
           }
 
           gh release create "$env:GITHUB_REF_NAME" `
+            release/vaenyx-lite.zip `
+            release/vaenyx-lite.zip.sha256 `
+            "release/vaenyx-lite-$version.zip" `
+            "release/vaenyx-lite-$version.zip.sha256" `
             release/vaenyx-setup.exe `
             release/vaenyx-setup.exe.sha256 `
             release/vaenyx-setup.zip `
@@ -363,6 +370,8 @@ jobs:
             release/vaenyx-setup-*.exe.sha256
             release/vaenyx-setup.zip
             release/vaenyx-setup.zip.sha256
+            release/vaenyx-lite*.zip
+            release/vaenyx-lite*.zip.sha256
             release/vaenyx-setup-*.zip
             release/vaenyx-setup-*.zip.sha256
           retention-days: 14

@@ -1,0 +1,12 @@
+{
+  "appId": "app.vaef.vaenyx",
+  "appName": "Vaenyx",
+  "webDir": "dist",
+  "loggingBehavior": "none",
+  "android": {
+    "allowMixedContent": false
+  },
+  "ios": {
+    "contentInset": "never"
+  }
+}

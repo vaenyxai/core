@@ -166,6 +166,24 @@ export class VaenyxRequestError extends Error {
   }
 }
 
+export interface TaskGoal {
+  id: string;
+  version: number;
+  title: string;
+  steps: { title: string; done: boolean }[];
+  taskId: string | null;
+  dueDate: string | null;
+  archived: boolean;
+  updatedAt: string;
+}
+
+export type GoalInput = Omit<TaskGoal, "updatedAt" | "id" | "version"> &
+  Partial<Pick<TaskGoal, "id" | "version">>;
+
+export const getGoals = () => requestJson<TaskGoal[]>("/v1/task-goals", { cache: "no-store" });
+export const putGoal = (input: GoalInput) =>
+  requestJson<TaskGoal>("/v1/task-goals", { method: "PUT", body: JSON.stringify(input) });
+
 async function requestJson<T>(
   path: string,
   options: RequestInit = {},

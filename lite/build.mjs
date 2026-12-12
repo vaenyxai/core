@@ -1,0 +1,78 @@
+import {
+  copyFileSync,
+  readFileSync,
+  mkdirSync,
+  writeFileSync,
+  existsSync,
+  readdirSync,
+  lstatSync,
+} from "node:fs";
+import { resolve } from "node:path";
+import { createHash } from "node:crypto";
+import process from "node:process";
+
+const root = resolve(import.meta.dirname, "..");
+const dist = resolve(root, "lite/dist");
+const version = readFileSync(
+  resolve(root, "apps/server/src/config.ts"),
+  "utf8",
+).match(/version:\s*"(\d+\.\d+\.\d+\.\d+(?:-dev)?)"/)?.[1];
+if (!version) throw Error("Unknown Core version");
+const files = [
+  "LICENSE",
+  "TRADEMARKS.md",
+  "lite/Vaenyx-Lite.cmd",
+  "lite/README.md",
+  ...["server", "pairing", "adapters", "sessions", "client"].map(
+    (name) => "lite/" + name + ".mjs",
+  ),
+  ...[
+    "app.mjs",
+    "foundation.css",
+    "theme.css",
+    "interactions.css",
+    "index.html",
+    "views.mjs",
+  ].map((name) => "lite/ui/" + name),
+  ...[
+    "client",
+    "direct",
+    "protocol",
+    "provider-definitions",
+    "provider-wire",
+    "providers",
+    "search",
+  ].map((name) => "packages/relay-client/" + name + ".mjs"),
+];
+const allowed = new Set([...files, "lite/version.json", "SHA256SUMS"]);
+function check(dir, prefix = "") {
+  if (!existsSync(dir)) return;
+  if (lstatSync(dir).isSymbolicLink())
+    throw Error("Linked destination refused");
+  for (const item of readdirSync(dir, { withFileTypes: true })) {
+    const name = prefix + item.name;
+    if (item.isDirectory()) check(resolve(dir, item.name), name + "/");
+    else if (!item.isFile() || !allowed.has(name))
+      throw Error("Unexpected file in Lite output");
+  }
+}
+check(dist);
+for (const name of files) {
+  const target = resolve(dist, name);
+  mkdirSync(resolve(target, ".."), { recursive: true });
+  copyFileSync(resolve(root, name), target);
+}
+writeFileSync(
+  resolve(dist, "lite/version.json"),
+  JSON.stringify({ version, edition: "lite" }),
+);
+const hashes = [...files, "lite/version.json"].map(
+  (name) =>
+    createHash("sha256")
+      .update(readFileSync(resolve(dist, name)))
+      .digest("hex") +
+    "  " +
+    name,
+);
+writeFileSync(resolve(dist, "SHA256SUMS"), hashes.join("\n") + "\n");
+process.stdout.write("Built Vaenyx Lite " + version + " in lite/dist\n");

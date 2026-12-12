@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { turnDeadline } from "./turn-deadline.js";
 import {
   copyFileSync,
   existsSync,
@@ -891,7 +892,8 @@ interface PendingAskVaenyxTurn {
   reject: (reason?: unknown) => void;
   resolve: (value: AskVaenyxResult) => void;
   safetyViolation: Error | undefined;
-  timeout: NodeJS.Timeout;
+  deadline: ReturnType<typeof turnDeadline>;
+  onSearch?: () => void;
   webSearchUsed: boolean;
 }
 
@@ -1715,6 +1717,7 @@ class CodexAskVaenyxSession {
     // The Owner's chosen model for this provider (Settings → Models), named
     // on this thread only; absent = the account's own default.
     model?: string,
+    onSearch?: () => void,
   ): Promise<AskVaenyxResult> {
     await this.#initialized;
 
@@ -1770,6 +1773,7 @@ class CodexAskVaenyxSession {
       onThinking,
       imagePaths,
       typeof threadModel === "string" ? threadModel : undefined,
+      onSearch,
     );
   }
 
@@ -1793,7 +1797,7 @@ class CodexAskVaenyxSession {
     this.#pendingRpc.clear();
 
     if (this.#turn) {
-      clearTimeout(this.#turn.timeout);
+      this.#turn.deadline.stop();
       const answer = this.#turn.finalAnswer.trim();
       // A late cancel (e.g. the streaming SSE connection dropped after the model
       // finished the answer but before turn/completed) should keep the finished
@@ -1817,7 +1821,7 @@ class CodexAskVaenyxSession {
     if (!turn) return;
 
     this.#turn = undefined;
-    clearTimeout(turn.timeout);
+    turn.deadline.stop();
 
     if (error) {
       turn.reject(error);
@@ -1854,6 +1858,7 @@ class CodexAskVaenyxSession {
 
     if (message.method === "item/agentMessage/delta") {
       const delta = (message.params as { delta?: unknown } | undefined)?.delta;
+      if (typeof delta === "string" && delta.trim()) this.#turn?.deadline.progress();
       if (this.#turn?.onDelta && typeof delta === "string") {
         this.#turn.onDelta(delta);
       }
@@ -1930,6 +1935,8 @@ class CodexAskVaenyxSession {
 
     if (item?.type === "webSearch" || item?.type === "web_search") {
       this.#turn.webSearchUsed = true;
+      this.#turn.deadline.progress();
+      this.#turn.onSearch?.();
       return;
     }
 
@@ -2013,6 +2020,7 @@ class CodexAskVaenyxSession {
     onThinking?: (text: string) => void,
     imagePaths: string[] = [],
     model?: string,
+    onSearch?: () => void,
   ): Promise<AskVaenyxResult> {
     if (this.#turn) throw new Error("CODEX_ASK_VAENYX_SESSION_BUSY");
 
@@ -2025,9 +2033,10 @@ class CodexAskVaenyxSession {
         reject,
         resolve,
         safetyViolation: undefined,
-        timeout: setTimeout(() => {
+        onSearch,
+        deadline: turnDeadline(() => {
           this.#close(new Error("CODEX_TASK_TIMED_OUT"));
-        }, 180_000),
+        }, !!onSearch),
         webSearchUsed: false,
       };
 
@@ -2058,6 +2067,8 @@ let askVaenyxSession: CodexAskVaenyxSession | null = null;
 let askVaenyxSessionQueue: Promise<void> = Promise.resolve();
 
 export interface RunAskVaenyxOptions {
+  // Internal task runner only. No model text, tool input or reasoning.
+  onTaskSearch?: () => void;
   onDelta?: (text: string) => void;
   // The model's own working notes (reasoning items/deltas), streamed live so
   // the Owner can watch the thinking and see it fold away when the reply
@@ -2178,6 +2189,7 @@ export async function runAskVaenyxChat(
       options?.imagePaths ??
         (options?.imagePath ? [options.imagePath] : []),
       options?.model?.trim() || undefined,
+      options?.onTaskSearch,
     );
   } finally {
     if (options?.signal && onAbort) {

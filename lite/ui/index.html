@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Vaenyx Lite</title>
+    <link rel="stylesheet" href="/foundation.css" />
+    <link rel="stylesheet" href="/interactions.css" />
+    <link rel="stylesheet" href="/theme.css" />
+    <script type="module" src="/app.mjs"></script>
+  </head>
+  <body>
+    <div id="console">
+      <form id="login" class="vf-panel" autocomplete="off">
+        <h1 id="welcome">Vaenyx Lite</h1>
+        <p id="lead"></p>
+        <input
+          id="code"
+          class="vf-input"
+          type="password"
+          inputmode="numeric"
+          pattern="[0-9]{8}"
+          minlength="8"
+          maxlength="8"
+          aria-labelledby="lead"
+          required
+          autocomplete="off"
+        />
+        <button
+          type="submit"
+          id="unlock"
+          class="vf-button vf-button-primary"
+        ></button>
+      </form>
+      <div role="status" id="status" aria-live="polite"></div>
+      <section hidden id="inbox">
+        <div class="vf-page-heading">
+          <h1 id="title"></h1>
+          <button class="vf-button" id="refresh"></button>
+        </div>
+        <div id="list"></div>
+      </section>
+    </div>
+  </body>
+</html>

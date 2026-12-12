@@ -10,6 +10,7 @@ import {
   cancelTask,
   getLatestTaskRunProgress,
   listTaskRuns,
+  listTasks,
   reconcileInterruptedTasks,
 } from "../src/modules/core/tasks.js";
 
@@ -104,6 +105,13 @@ describe("durable task progress", () => {
     expect(progress?.completedSteps).toHaveLength(12);
     expect(progress?.completedSteps[0]).toBe("Step 8");
     expect(progress?.statusText).toHaveLength(240);
+    expect(listTasks(database)[0]?.activity).toEqual({
+      state: "waiting_for_owner",
+      currentStep: progress?.currentStep,
+      updatedAt: progress?.updatedAt,
+      outcomeMessageId: null,
+    });
+    expect(listTasks(database, "mode-elsewhere")).toEqual([]);
     expect(listTaskRuns(database, "task-1", null)[0]?.progress).toEqual(
       progress,
     );
@@ -138,6 +146,12 @@ describe("durable task progress", () => {
       statusText: "Task was interrupted by a restart. Retry when ready.",
     });
     expect(progress?.finishedAt).not.toBeNull();
+    expect(listTasks(database)[0]?.activity?.state).toBe("interrupted");
+    database.sqlite.exec(`INSERT INTO task_runs
+      (id, task_id, status, result, trigger, started_at, progress_state)
+      VALUES ('run-2', 'task-1', 'running', '', 'manual',
+              '2026-09-03T01:00:00.000Z', 'running')`);
+    expect(listTasks(database).map((task) => task.activity?.state)).toEqual(["running"]);
   });
 
   it("records cancellation as its own terminal progress state", () => {

@@ -16,6 +16,7 @@ import {
 import {
   getLatestTaskRunProgress,
   reconcileInterruptedTasks,
+  runDueTasks,
   retryTask,
 } from "../src/modules/core/tasks.js";
 import { getModelRegistry } from "../src/modules/models/registry.js";
@@ -140,6 +141,25 @@ function openQuestionId(database: DatabaseHandle): string {
 }
 
 describe("a run waiting for the Owner", () => {
+  it("records search activity without copying tool data or counting sources", async () => {
+    const database = createTestDatabase();
+    seedTask(database, true);
+    let finish!: (text: string) => void;
+    const answer = new Promise<string>((resolve) => { finish = resolve; });
+    getModelRegistry().register({
+      id: "test-research", name: "Test", healthCheck: () => ({ok:true,detail:"test"}),
+      sendChat: async (_messages, _context, options) => {
+        options?.onTaskSearch?.();
+        options?.onTaskSearch?.();
+        return { answer: await answer, webSearchUsed: true };
+      },
+    }, true);
+    retryTask(database, "task-1");
+    expect((await runUntil(database, "running")).currentStep).toBe("Search events: 2");
+    finish("Report");
+    expect((await runUntil(database, "completed")).currentStep).toBeNull();
+  });
+
   it("waits on its question, survives a restart, resumes on the answer and settles on the reply", async () => {
     const database = createTestDatabase();
     seedTask(database, true);
@@ -198,6 +218,10 @@ describe("a run waiting for the Owner", () => {
     retryTask(database, "task-1");
     const waiting = await runUntil(database, "waiting_for_owner");
     const conversationId = conversationOf(database);
+    database.sqlite.exec(`UPDATE tasks SET schedule_enabled=1, schedule_cadence='daily',
+      schedule_time='08:00', next_run_at='2024-01-01T08:00:00.000Z' WHERE id='task-1'`);
+    expect(runDueTasks(database)).toBe(0);
+    expect(getLatestTaskRunProgress(database, "task-1", null)?.state).toBe("waiting_for_owner");
     expect(waiting.conversationId).toBe(conversationId);
     const messages = listAskVaenyxMessages(database, conversationId, "owner-1");
     expect(
