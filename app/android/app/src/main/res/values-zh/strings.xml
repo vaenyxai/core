@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="workspace_back">返回</string>
+    <string name="update_available">有新版本</string>
+    <string name="update_downloaded">更新已下载</string>
+    <string name="update_now">更新</string>
+    <string name="update_later">稍后</string>
+    <string name="update_install">安装并重启</string>
+    <string name="update_open_store">前往 Google Play 查看更新。</string>
+    <string name="update_view_store">打开 Google Play</string>
     <string name="workspace_reload">重试</string>
     <string name="workspace_offline">无法打开 Vaenyx。请检查连接后重试。</string>
     <string name="workspace_external_error">没有可用的浏览器打开此链接。</string>

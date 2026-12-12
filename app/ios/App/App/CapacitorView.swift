@@ -11,8 +11,27 @@ public struct CapacitorView: UIViewControllerRepresentable {
 }
 
 private final class CompanionController: CAPBridgeViewController {
+    private var updateBanner: UIView?
+
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(WorkspacePlugin())
+        bridge?.registerPluginInstance(AppUpdatesPlugin())
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if updateBanner == nil {
+            updateBanner = AppUpdates.shared.mount(in: view)
+            NotificationCenter.default.addObserver(self, selector: #selector(refreshUpdates),
+                name: UIApplication.didBecomeActiveNotification, object: nil)
+        }
+        refreshUpdates()
+    }
+
+    @objc private func refreshUpdates() {
+        if presentedViewController == nil, let updateBanner {
+            AppUpdates.shared.present(in: updateBanner)
+        }
     }
 }
 
@@ -52,6 +71,7 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
     private let retry = UIButton(type: .system)
     private var observation: NSKeyValueObservation?
     private var failed = false
+    private var updateBanner: UIView?
     private let background = UIColor(red: 28 / 255, green: 27 / 255, blue: 25 / 255, alpha: 1)
     private var chinese: Bool { Locale.preferredLanguages.first?.hasPrefix("zh") == true }
 
@@ -100,6 +120,9 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
         layout.axis = .vertical
         layout.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(layout)
+        updateBanner = AppUpdates.shared.mount(in: view, layout: layout)
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshUpdates),
+            name: UIApplication.didBecomeActiveNotification, object: nil)
         browser.translatesAutoresizingMaskIntoConstraints = false
         notice.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(browser)
@@ -126,6 +149,15 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
             self.progress.alpha = browser.estimatedProgress < 1 ? 1 : 0
         }
         loadWorkspace()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        refreshUpdates()
+    }
+
+    @objc private func refreshUpdates() {
+        if let updateBanner { AppUpdates.shared.present(in: updateBanner) }
     }
 
     private func matchesOrigin(_ url: URL) -> Bool {

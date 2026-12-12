@@ -1,6 +1,7 @@
 # Vaenyx Companion Dependencies
 
 Capacitor and its plugins are MIT licensed. The camera plugin uses the MIT licensed [iOS](https://github.com/OutSystems/OSBarcodeLib-iOS) and [Android](https://github.com/OutSystems/OSBarcodeLib-Android) libraries. See [Gradle](https://github.com/gradle/gradle/blob/master/LICENSE) for the Apache-2.0 wrapper license.
+Android uses Google Play In-App Updates 2.1.0 under the [Play Core SDK terms](https://developer.android.com/guide/playcore/in-app-updates#terms-of-service).
 
 The inventory covers this isolated npm lock, including development tools. Review final native dependency reports and include their notices before distributing binaries.
 

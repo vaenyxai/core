@@ -1,6 +1,13 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="workspace_back">Back</string>
+    <string name="update_available">A new version is available</string>
+    <string name="update_downloaded">Update downloaded</string>
+    <string name="update_now">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_install">Install And Restart</string>
+    <string name="update_open_store">Check for the update on Google Play.</string>
+    <string name="update_view_store">Open Google Play</string>
     <string name="workspace_reload">Retry</string>
     <string name="workspace_offline">Could not open Vaenyx. Check the connection and try again.</string>
     <string name="workspace_external_error">No browser is available to open this link.</string>

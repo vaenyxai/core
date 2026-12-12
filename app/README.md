@@ -6,6 +6,8 @@ For Lite, enable Connect My Phone on your personal tailnet, then scan the privat
 
 The Capacitor view runs packaged files. Full Vaenyx opens the confirmed HTTPS origin in a separate native web view without a Capacitor bridge. The workspace uses the host's own password form and cookies. External HTTPS links explicitly tapped by the user can open in the system browser. A QR supplies one HTTPS Tailscale origin with no path, query, credentials or fragment. The read-only check requests `/v1/companion` and falls back to `/health` only on HTTP 404. The phone stores the confirmed origin. Enable Phone Access on the computer before pairing.
 
+Phone updates are checked independently of the host version. On Google Play, **Update** begins the optional background download and **Install And Restart** completes it. On a public App Store build, **Update** opens the app's product page. TestFlight provides beta notifications and optional automatic updates. The version menu has a manual store entry. **Later** hides the same prompt for up to one day.
+
 ## Build
 
 Use Node 24 or newer and run these commands from `app/`.
@@ -21,3 +23,4 @@ Use Node 24 or newer and run these commands from `app/`.
 
 - Test scanning and manual entry across a new install and a relaunch. Verify Core, Lite and a legacy host, a denied camera request, a malformed QR, missing connectivity, reconnect and forgetting while a check is pending.
 - Confirm no scanner can silently open an address. Check the fullscreen sign-in, composer with the keyboard open, back, attachment picking and loss of connectivity. Verify that redirects to other origins stay out of the workspace and that tapped external links open separately. Confirm that the remote page has no Capacitor bridge. Inspect final merged permissions and dependency notices before store submission.
+- On Android, install an update-capable build from Google Play with a tester account, then make a higher build available to that account. Test Later, cancel, download, background and return, restart and the version after restart. Use a test account and the same signing key for both builds. On iOS verify the production storefront and TestFlight independently. Check that missing store data and offline mode keep the workspace usable.

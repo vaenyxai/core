@@ -17,7 +17,17 @@ const status = message => { $("status").textContent = message; };
 const lite=installPhone($,t,status,options=>plugins.CapacitorHttp.request(options));
 
 $("version").textContent = "v" + version;
-$("changes").textContent = t("Open your workspace in the app. See your chat without a browser toolbar.", "在 App 内打开工作区，全屏使用对话。");
+$("changes").textContent = t("Get phone app updates from your store.", "通过手机商店更新 Vaenyx。");
+$("store-update").hidden = !plugins?.VaenyxAppUpdates?.openStore;
+$("store-update").textContent = t("Check for Updates", "检查更新");
+$("store-update").onclick = async () => {
+  const button = $("store-update");
+  if (button.hidden || button.disabled) return;
+  button.disabled = true;
+  try { await plugins.VaenyxAppUpdates.openStore(); }
+  catch { status(t("Could not open the update page.", "无法打开更新页面。")); }
+  finally { button.disabled = false; }
+};
 $("scan").textContent = scan;
 $("scan").hidden = !canScan;
 $("enter").textContent = t("Enter Address", "手动输入地址");

@@ -947,6 +947,11 @@ Read this inside the app: **Settings → Manual**.
   phone within one minute. Only a local text model or your own supported API
   key can serve this connection. Leaving the phone app clears the session.
   Turn off phone access in Lite to revoke grants and stop its phone listener.
+- **Phone updates** — Tap the version for **Check for Updates**. On Android
+  the app can download an available Play update while you work. When it is
+  ready, choose **Install And Restart**. On iPhone an available App Store
+  update opens the App Store. TestFlight manages beta notifications and
+  automatic updates. **Later** hides the same prompt for up to one day.
 - **The guided way** — Settings → **Phone Access** (the end of the first run
   offers the same step). Three lights — _Tailscale installed_, _Signed in_,
   _Phone channel on_ — each with a button that fixes it: Vaenyx installs the
@@ -1195,7 +1200,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.22-dev** · last updated 2026-12-13.
+Manual for **v0.4.14.23-dev** · last updated 2026-12-13.
 Keep this file up to date whenever a feature changes.
 
 

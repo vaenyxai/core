@@ -140,6 +140,8 @@ public class WorkspaceActivity extends AppCompatActivity {
         view.setWebViewClient(workspaceClient());
         view.setWebChromeClient(workspaceChrome());
         layout.addView(view, new LinearLayout.LayoutParams(-1, 0, 1));
+        var updates = new PlayUpdates(this);
+        layout.addView(updates.banner(), new LinearLayout.LayoutParams(-1, -2));
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() { goBackOrClose(); }
         });

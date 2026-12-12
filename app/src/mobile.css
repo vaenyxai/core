@@ -6,7 +6,8 @@ header { display:flex; align-items:center; justify-content:space-between; min-he
 .wordmark { display:flex; align-items:center; gap:9px; min-height:44px }
 .wordmark strong { font-size:1.15rem; letter-spacing:-.035em }
 .app-info { position:relative; font-size:.8rem }
-.app-info p { position:absolute; z-index:1; right:0; top:100%; padding:12px 14px; width:min(17rem,76vw); border-radius:14px; background:var(--surface); border:1px solid #514942 }
+.version-menu { position:absolute; z-index:1; right:0; top:100%; padding:12px 14px; width:min(17rem,76vw); border-radius:14px; background:var(--surface); border:1px solid #514942 }
+.version-menu p { margin:0 }
 main { max-width:27rem; margin:auto; text-align:center; padding:clamp(28px,9dvh,96px) 0 16px }
 .hero-mark { display:block; margin:0 auto 22px }
 h1 { font-size:clamp(1.7rem,8vw,2.4rem); line-height:1.14; letter-spacing:-.04em; margin:0 }
