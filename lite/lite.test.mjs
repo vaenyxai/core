@@ -134,7 +134,7 @@ test("local Lite HTTP, one-time approval, scope and expiry", async (t) => {
     (await json("/v1/lite/claim", b, "", claim)).error,
     "unauthorized",
   );
-  const client = await pending.claim();
+  const client = await pending.waitForApproval();
   assert.equal(
     (await json("/v1/lite/claim", a, "", claim)).error,
     "unauthorized",

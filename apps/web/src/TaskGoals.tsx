@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
 import type { Task } from "@vaenyx/contracts";
 import { getGoals, putGoal, type GoalInput, type TaskGoal } from "./api.js";
+import { ReminderOptions, localMinute } from "./activity-spaces.js";
 
 function draft({
   id,
   version,
   title,
   dueDate,
+  remindAt,
   steps,
   taskId,
   archived,
 }: TaskGoal): GoalInput {
-  return { id, version, title, dueDate, steps, taskId, archived };
+  return { id, version, title, dueDate, remindAt, steps, taskId, archived };
 }
 
 export function TaskGoals({
@@ -79,6 +81,7 @@ export function TaskGoals({
     edit && setEdit({ ...edit, ...change });
   return (
     <div className="scheduled-list">
+      {!edit && <ReminderOptions zh={zh}/>}
       {error ? (
         <div role="alert">
           {error === "read"
@@ -117,6 +120,7 @@ export function TaskGoals({
                 title: "",
                 steps: [{ title: "", done: false }],
                 dueDate: null,
+                remindAt: null,
                 taskId: null,
                 archived: false,
               })
@@ -202,6 +206,12 @@ export function TaskGoals({
               disabled={busy}
               onChange={(e) => update({ dueDate: e.target.value || null })}
             />
+          </label>
+          <label>
+            {say("Remind Me Once (Device Time)", "单次提醒（当前设备时间）")}
+            <input type="datetime-local" step={60} disabled={busy}
+              value={edit.remindAt?localMinute(edit.remindAt):""}
+              onChange={e=>update({remindAt:e.target.value?new Date(e.target.value).toISOString():null})} />
           </label>
           <label>
             {say("Linked Task (Optional)", "关联任务（可选）")}
@@ -291,9 +301,13 @@ export function TaskGoals({
                       })
                     }
                   />
-                  {step.done ? <s>{step.title}</s> : step.title}
+                  {step.done ? <s>{step.title}</s> : i===goal.steps.findIndex(s=>!s.done)?<strong>{say("Next · ","下一步 · ")}{step.title}</strong>:step.title}
                 </label>
               ))}
+              {goal.remindAt && done<goal.steps.length && <time dateTime={goal.remindAt}>
+                {Date.parse(goal.remindAt)<=Date.now()?say("Reminder time reached · ","已到提醒时间 · "):say("Reminder · ","提醒 · ")}
+                {new Date(goal.remindAt).toLocaleString(zh?"zh-CN":"en")}
+              </time>}
               <div className="scheduled-actions">
                 {task && (
                   <button className="text-button" onClick={() => onOpen(task)}>

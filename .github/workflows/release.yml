@@ -69,7 +69,31 @@ jobs:
 
       - name: Build the installer exe
         shell: pwsh
-        run: ./scripts/installer/Vaenyx-Build-Installer.ps1
+        run: |
+          $nodeTag = node -v
+          if ($nodeTag -notmatch '^v24\.\d+\.\d+$') { throw 'Unexpected Node build.' }
+          $license = Join-Path $env:RUNNER_TEMP 'Node-LICENSE'
+          Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$nodeTag/LICENSE" -OutFile $license
+          ./scripts/installer/Vaenyx-Build-Installer.ps1 -NodeLicensePath $license
+          node --test scripts/installer/lite-manager.test.mjs
+          if ($LASTEXITCODE) { throw 'Lite rollback tests failed.' }
+          ./scripts/Vaenyx-Test-WindowsSignatures.ps1
+          ./scripts/Vaenyx-Package-Lite.ps1
+
+      - name: Verify isolated Lite installation and removal
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:ProgramFiles 'Vaenyx Lite'
+          if (Test-Path $dir) { throw 'Expected a clean runner.' }
+          $installer = Start-Process release/vaenyx-setup.exe -Wait -PassThru -ArgumentList '/VERYSILENT','/EDITION=lite','/SUPPRESSMSGBOXES','/NORESTART'
+          if ($installer.ExitCode -or (Test-Path "$dir/apps")) { throw 'Lite installation failed or installed full files.' }
+          $active = Get-Content "$dir/runtime/active.json" -Raw | ConvertFrom-Json
+          $version = (Get-Content lite/dist/lite/version.json -Raw | ConvertFrom-Json).version
+          if ($active.current -cne $version) { throw 'Lite version differs from package.' }
+          & "$dir/runtime/node.exe" "$dir/runtime/lite-manager.mjs" verify "$dir/versions/$version" $version
+          if ($LASTEXITCODE) { throw 'Installed Lite did not pass its health probe.' }
+          $remove = Start-Process "$dir/unins000.exe" -Wait -PassThru -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
+          if ($remove.ExitCode -or (Test-Path "$dir/runtime/node.exe") -or (Test-Path "$dir/runtime/active.json")) { throw 'Lite removal failed.' }
 
       # Prove the artefact is installable before anyone can download it:
       # extract the zip somewhere clean and run the real setup end to end,
@@ -269,14 +293,10 @@ jobs:
             $whatChanged = ""
           }
           $notes = @"
-          Two downloads, same result -- pick one:
+          **vaenyx-setup.exe** offers full Vaenyx or Lite.
+          The Windows installer is unsigned. Windows may block it.
 
-          **vaenyx-setup.exe** (recommended): a normal Windows installer.
-          If Windows shows a blue box saying "Windows protected your PC",
-          click **More info**, then **Run anyway** -- the download is new
-          and not yet signed; nothing is wrong. The wizard asks where to
-          install, sets everything up, and leaves a Vaenyx icon on the
-          desktop.
+          **vaenyx-lite.zip** is the portable Lite connector for Node.js 24+.
 
           **vaenyx-setup.zip**: the same install without a wizard. Unzip
           it, read ``Read-Me-First.txt``, then double-click
@@ -290,8 +310,7 @@ jobs:
 
           ## Code signing policy
 
-          Free code signing provided by [SignPath.io](https://signpath.io),
-          certificate by [SignPath Foundation](https://signpath.org).
+          This release does not include a verified publisher signature.
 
           **Roles:**
           - Committers and reviewers: [vaenyxai organisation members](https://github.com/orgs/vaenyxai/people)

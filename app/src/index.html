@@ -28,6 +28,17 @@
         <output id="host"></output>
         <p id="edition"></p>
         <button id="action" type="button"></button>
+        <div id="lite" hidden>
+          <select id="capability">
+            <option value="text_analysis" id="textMode"></option>
+            <option value="web_search" id="searchMode"></option>
+          </select>
+          <p id="details"></p>
+          <textarea id="message" rows="4" maxlength="20000" autocomplete="off" hidden></textarea>
+          <button type="button" id="run"></button>
+          <div id="answer" role="status"></div>
+          <button type="button" class="secondary" id="end" hidden></button>
+        </div>
         <button id="reset" type="button" class="secondary"></button>
       </section>
       <p id="status" role="status" aria-live="polite"></p>

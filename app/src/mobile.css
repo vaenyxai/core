@@ -17,5 +17,8 @@ button:disabled { opacity:.55; cursor:progress }
 button:active:not(:disabled) { transform:scale(.98) }
 :focus-visible { outline:3px solid var(--warm); outline-offset:3px }
 output { font-weight:600; font-size:1.125rem }
+[hidden] { display:none !important }
+#lite select, #message { padding: .8rem; border-radius:14px; font:inherit; width:100%; background:#2b2926; color:inherit; border:1px solid #514942 }
+#answer { white-space:pre-wrap; text-align:start; overflow-wrap:anywhere; max-height:52vh; overflow:auto }
 #status { color:var(--warm); font-size:.95rem }
 @media (prefers-reduced-motion: no-preference) { button { transition: transform .12s ease-out } }

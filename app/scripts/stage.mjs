@@ -23,10 +23,12 @@ const stamp = (path, changes) => {
   if (next !== previous) writeFileSync(path, next);
 };
 if (!process.argv.includes("--web-only")) {
-  stamp("android/app/build.gradle", [
-    [/versionCode \d+/, "versionCode " + build],
-    [/versionName "[^"]+"/, 'versionName "' + version + '"'],
-  ]);
+  if (!process.argv.includes("--ios-only")) {
+    stamp("android/app/build.gradle", [
+      [/versionCode \d+/, "versionCode " + build],
+      [/versionName "[^"]+"/, 'versionName "' + version + '"'],
+    ]);
+  }
   stamp("ios/App/App.xcodeproj/project.pbxproj", [
     [/MARKETING_VERSION = [\d.]+;/g, "MARKETING_VERSION = " + iosVersion + ";"],
     [
@@ -42,6 +44,7 @@ for (const name of [
   "index.html",
   "mobile.css",
   "mobile.mjs",
+  "phone.mjs",
   "connection.mjs",
 ]) {
   const content = readFileSync("src/" + name, "utf8");

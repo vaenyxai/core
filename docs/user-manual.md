@@ -20,6 +20,21 @@ Read this inside the app: **Settings → Manual**.
 
 ## 0. What the installer asks
 
+- **Choose your edition** in Windows Setup. Pick **Vaenyx** for conversations,
+  memory, tasks and Routines. Pick **Vaenyx Lite** to connect compatible apps or
+  ask a question. They install separately. Lite includes its own runtime.
+- **Lite** opens a local page. Enter the eight digits from its window. Select
+  text or web search, check the app and request number, select a model, test
+  it and approve. Tests and requests may cost money. A grant lasts up to ten
+  minutes or ten calls. Close Lite to disconnect. Local models support text.
+  Search requires a compatible provider. Optional ChatGPT sign-in uses a
+  separate Codex component for personal, non-commercial use on this computer.
+- **Lite updates** — installed formal builds check GitHub on startup. Choose
+  Check for Updates or Restore Previous Lite Version in Start. Review before
+  installing. Without a verified publisher, use the official release page.
+  Restore switches installed Lite code only. Install Full Vaenyx starts a
+  separate installation. The options below apply to the full edition.
+
 - **Choose what to download** — the install-location screen carries five plain
   one-line ticks, so you decide instead of waiting for a mystery download:
   your ChatGPT subscription, your Claude subscription, phone access (installs
@@ -514,7 +529,23 @@ Read this inside the app: **Settings → Manual**.
   Archived conversations stay out of this list.
 - **Activity → Goals** keeps a checklist in this Mode. Add a date or link a task,
   tick each completed step and archive the finished goal. Linking opens the task
-  on demand. Dates do not start work or schedule reminders.
+  on demand. Dates alone do not start work. Set a separate reminder time.
+  Choose explicit reminders, daily due-goal summaries from 9 am, or pause.
+  Quiet hours use the computer clock. Reminders require notifications and a
+  running host. A scheduled notification is not proof of delivery.
+- **Resume With Unverified Leads** runs the task again using available Codex
+  search leads after interruption. It uses model allowance. Review History
+  for partial results. **Notify Only on Changes** skips a repeat notification
+  when consecutive successful results match after normalizing whitespace.
+  History stays visible. Failures and questions still need attention.
+- **Routine Spaces** shows results from a linked Routine conversation in this
+  Mode. Preview the latest result, a gallery or a journal. Suggestions use
+  result counts and validation failures. Save or dismiss them yourself.
+- **App Actions** on the host in User Mode lists actions offered by connected
+  apps. Only send plain text to a trusted app. Check the app, declared read or
+  write access and exact text before each approval. A pending request can be
+  cancelled. After pickup, check the app if the outcome is unknown. Never
+  repeat a write on the assumption that it failed. History here is temporary.
 - A task waiting for your answer keeps its question. Scheduled runs wait until you reply.
 - **Scheduled** filters Activity to repeating tasks. Pause keeps the original timing.
   Set or remove the schedule inside the task.
@@ -908,8 +939,12 @@ Read this inside the app: **Settings → Manual**.
 
 - **Mobile companion** — Scan the Phone Access QR, check the computer address,
   then open the sign-in page in your browser. Forgetting an address does not sign you out.
-  The Lite desktop connector works on the same computer only. Its one-time code
-  is for approving local apps, not for phone access.
+  For Lite use **Connect My Phone** on your computer with your own HTTPS-enabled
+  Tailscale account on both devices. Scan the address, select an operation,
+  match the request number, test and approve in Lite. Check approval on your
+  phone within one minute. Only a local text model or your own supported API
+  key can serve this connection. Leaving the phone app clears the session.
+  Turn off phone access in Lite to revoke grants and stop its phone listener.
 - **The guided way** — Settings → **Phone Access** (the end of the first run
   offers the same step). Three lights — _Tailscale installed_, _Signed in_,
   _Phone channel on_ — each with a button that fixes it: Vaenyx installs the
@@ -1158,7 +1193,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.19-dev** · last updated 2026-12-12.
+Manual for **v0.4.14.20-dev** · last updated 2026-12-12.
 Keep this file up to date whenever a feature changes.
 
 

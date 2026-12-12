@@ -5,6 +5,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { runMigrations, type DatabaseHandle } from "../src/db/database.js";
 import { listGoals, saveGoal } from "../src/modules/core/task-goals.js";
+import {
+  activityPreferences,
+  changePreferences,
+  quiet,
+  runGoalReminders,
+  routineSpaces,
+  changeSpace,
+} from "../src/modules/core/activity-preferences.js";
 
 const draft = {
   title: "  Plan a trip  ",
@@ -32,6 +40,78 @@ beforeEach(() => {
 afterEach(() => db.close());
 
 describe("task goals", () => {
+  it("defers reminders during quiet hours and isolates daily, explicit and paused reminders", () => {
+    const now = new Date(2028, 2, 3, 10);
+    const options = { quietStart: "22:00", quietEnd: "08:00", level: "daily" };
+    expect(
+      changePreferences(db, "a", { ...options, quietEnd: "99:00" }),
+    ).toBeNull();
+    changePreferences(db, "a", options);
+    changePreferences(db, "b", { ...options, level: "paused" });
+    expect(activityPreferences(db, null).level).toBe("due");
+    expect(quiet(activityPreferences(db, "a"), new Date(2028, 2, 3, 23))).toBe(
+      true,
+    );
+    const remindAt = new Date(2028, 2, 3, 5).toISOString();
+    for (const mode of ["a", "b", null])
+      saveGoal(db, mode, { ...draft, remindAt });
+    const calls: unknown[] = [];
+    const emit: Parameters<typeof runGoalReminders>[2] = (
+      _db,
+      payload,
+      category,
+      scope,
+    ) => {
+      calls.push([scope, category]);
+      expect(JSON.stringify(payload)).not.toContain("Plan a trip");
+      expect(payload.url).toBe("/?view=scheduled&tab=goals");
+    };
+    runGoalReminders(db, new Date(2028, 2, 3, 7), emit);
+    expect(calls).toEqual([]);
+    runGoalReminders(db, now, emit);
+    runGoalReminders(db, now, emit);
+    expect(calls).toHaveLength(2);
+    expect(calls).toContainEqual([{ modeId: "a" }, "scheduled"]);
+    expect(calls).toContainEqual([{ modeId: null }, "scheduled"]);
+    runGoalReminders(db, new Date(2028, 2, 4, 10), emit);
+    expect(calls).toHaveLength(3);
+    expect(calls.at(-1)).toEqual([{ modeId: "a" }, "scheduled"]);
+  });
+  it("never alerts on a completed checklist or accepts a malformed reminder", () => {
+    expect(() =>
+      saveGoal(db, null, { ...draft, remindAt: "2028-02-31T01:00:00.000Z" }),
+    ).toThrow("GOAL_INVALID");
+    saveGoal(db, null, {
+      ...draft,
+      remindAt: "2028-02-29T01:00:00.000Z",
+      steps: [{ title: "Done", done: true }],
+    });
+    runGoalReminders(db, new Date(2028, 2, 3, 10), () => {
+      throw Error("unexpected reminder");
+    });
+  });
+  it("keeps suggestions, layouts and result counts inside the linked conversation and mode", () => {
+    db.sqlite
+      .exec(`INSERT INTO owners (id,name,password_hash) VALUES ('owner','Example','dummy');
+      INSERT INTO ask_vaenyx_conversations(id,mode_id,owner_id,title) VALUES ('chat','a','owner','Trips');
+      INSERT INTO vaenyx_threads(id,kind,title,mode_id,conversation_id,routine_id)
+      VALUES('space','chat','Trips','a','chat','trips');
+      INSERT INTO routine_gallery(id,routine_id,chat_id,output) VALUES
+      ('1','trips','chat','a'),('2','trips','chat','b'),('3','trips','chat','c'),('4','trips','other','d');`);
+    const a = { id: "owner", modeId: "a" },
+      b = { ...a, modeId: "b" };
+    const preview = { threadId: "space", layout: "latest", dismiss: true };
+    expect(routineSpaces(db, b)).toEqual([]);
+    expect(changeSpace(db, b, preview)).toBeNull();
+    expect(routineSpaces(db, a)[0]).toMatchObject({
+      results: 3,
+      suggestion: "gallery",
+    });
+    expect(changeSpace(db, a, preview)?.[0]?.suggestion).toBeNull();
+    expect(
+      changeSpace(db, a, { ...preview, layout: "journal" })?.[0]?.layout,
+    ).toBe("journal");
+  });
   it("persists an ordered checklist, detects stale changes and archives only completed goals", () => {
     const first = saveGoal(db, null, draft);
     expect(first.id).toBeTruthy();

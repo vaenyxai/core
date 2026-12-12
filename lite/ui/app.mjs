@@ -1,3 +1,4 @@
+import { refreshPhone } from "./phone-ui.mjs";
 import { createView, setSlot, onAction } from "./views.mjs";
 const { document, Option, fetch, confirm, alert } = globalThis;
 const zh = globalThis.navigator.language.startsWith("zh");
@@ -119,7 +120,67 @@ async function pair(payload = { action: "ready" }) {
     $("#unlock").disabled = false;
   }
 }
+const own = "vaenyx-lite:owner";
+$("#trial").append(
+  el("h2", t("Use Lite Here", "直接使用 Lite")),
+  el(
+    "p",
+    t(
+      "Choose a task to connect your model. For another app, request access in that app first.",
+      "选择任务，再连接模型。若要接入其他应用，请先在对方应用发起连接。",
+    ),
+    "notice",
+  ),
+  ...["text_analysis", "web_search"].map((capability) =>
+    button(
+      capability === "web_search"
+        ? t("Search the Web", "联网搜索")
+        : t("Ask a Question", "文字提问"),
+      () => call({ action: "own-start", capability }),
+    ),
+  ),
+);
 const errors = {
+  already_pending: t(
+    "This task is already listed below.",
+    "这项任务已经在下方列表中。",
+  ),
+  codex_account_required: t(
+    "Sign in to ChatGPT again.",
+    "请重新登录 ChatGPT。",
+  ),
+  codex_sign_in_pending: t(
+    "Finish sign-in on the OpenAI page first.",
+    "请先在 OpenAI 页面完成登录。",
+  ),
+  codex_missing: t(
+    "Install the official Codex CLI for Lite.",
+    "请为 Lite 安装官方 Codex CLI。",
+  ),
+  codex_incompatible: t(
+    "This Codex build cannot confirm isolation. Check the installation.",
+    "当前 Codex 版本无法确认隔离，请检查安装。",
+  ),
+  codex_unavailable: t(
+    "Codex is unavailable. Reconnect before trying again.",
+    "Codex 不可用，请重新连接。",
+  ),
+  codex_refused: t(
+    "Codex declined the request. Check your account and quota.",
+    "Codex 未能接受请求，请检查账号和额度。",
+  ),
+  codex_timeout: t(
+    "Codex timed out. Check before retrying.",
+    "Codex 超时，请核实结果后再重试。",
+  ),
+  codex_tool_blocked: t(
+    "An unsupported tool was blocked.",
+    "已阻止未获授权的工具。",
+  ),
+  RELAY_VERIFIABLE_SOURCES_REQUIRED: t(
+    "No verifiable web sources were returned.",
+    "没有可核实的网页来源。",
+  ),
   new_code: t(
     "Enter the new code shown in your console.",
     "请查看启动窗口的新配对码。",
@@ -148,6 +209,24 @@ const errors = {
     "连不上模型服务，请检查地址。",
   ),
 };
+async function manage(body) {
+  const response = await fetch("/manage", {
+    method: "POST",
+    credentials: "omit",
+    redirect: "error",
+    headers: {
+      "Content-Type": "application/json",
+      authorization: "Bearer " + secret,
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (!response.ok)
+    throw Object.assign(Error(errors[data.error] || data.error), {
+      status: response.status,
+    });
+  return data;
+}
 async function call(body = { action: "list" }, note = "") {
   if (busy) return;
   busy = true;
@@ -156,25 +235,11 @@ async function call(body = { action: "list" }, note = "") {
     b.disabled = true;
   status.textContent = t("Working…", "处理中…");
   try {
-    const response = await fetch("/manage", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        authorization: "Bearer " + secret,
-      },
-      body: JSON.stringify(body),
-    });
-    const data = await response.json();
-    if (response.status === 401) {
-      secret = "";
-      list.replaceChildren();
-      $("#login").hidden = false;
-      inbox.hidden = true;
-      busy = false;
-      await pair();
-      return;
-    }
-    if (!response.ok) throw Error(errors[data.error] || data.error);
+    const data = await manage(body);
+    if (data.selected) selected = data.selected;
+    if (!selected && data.items.filter((r) => !r.connected).length === 1)
+      selected = data.items.find((r) => !r.connected).id;
+    await refreshPhone({ root: $("#phone"), manage, t, refresh: () => call() });
     code.value = "";
     $("#login").hidden = true;
     inbox.hidden = false;
@@ -191,12 +256,19 @@ async function call(body = { action: "list" }, note = "") {
         ),
       );
     }
-    if (data.items.every((r) => r.connected))
+    if (data.items.every((r) => r.connected && r.origin !== own))
       timer = globalThis.setTimeout(() => call(), 3500);
     for (const r of data.items) {
       const row = el("article", null, "vf-panel");
       row.append(
-        el("h2", r.origin),
+        el(
+          "h2",
+          r.origin === own
+            ? t("On This Device", "在本机使用")
+            : r.origin.startsWith("phone|")
+              ? t("Phone · ", "手机 · ") + r.origin.split("|")[1]
+              : r.origin,
+        ),
         el(
           "p",
           t("Request ", "请求 ") +
@@ -217,7 +289,9 @@ async function call(body = { action: "list" }, note = "") {
             t("Approved · ", "已批准 · ") + r.label + " · " + r.model,
           ),
         );
-      else if (selected === r.id) setup(row, r, data.options);
+      if (r.connected && r.origin === own) ask(row, r);
+      else if (!r.connected && selected === r.id)
+        setup(row, r, data.options, data.codexAvailable);
       const actions = el("div", null, "actions");
       actions.append(
         button(r.connected ? t("Revoke", "撤销") : t("Decline", "拒绝"), () => {
@@ -244,7 +318,7 @@ async function call(body = { action: "list" }, note = "") {
     for (const s of data.saved) {
       const row = el("article", null, "vf-panel");
       row.append(
-        el("h2", s.origin),
+        el("h2", s.origin === own ? "Vaenyx Lite" : s.origin),
         el(
           "p",
           t(
@@ -274,6 +348,16 @@ async function call(body = { action: "list" }, note = "") {
       list.append(row);
     }
   } catch (e) {
+    if (e.status === 401) {
+      secret = "";
+      list.replaceChildren();
+      $("#phone").replaceChildren();
+      $("#login").hidden = false;
+      inbox.hidden = true;
+      busy = false;
+      await pair();
+      return;
+    }
     status.textContent =
       e.message + " · " + t("Check before retrying.", "重试前请核查结果。");
   } finally {
@@ -282,7 +366,47 @@ async function call(body = { action: "list" }, note = "") {
       if (!b.dataset.locked) b.disabled = false;
   }
 }
-function setup(row, r, providers) {
+function ask(row, r) {
+  const input = el("textarea", null, "vf-input");
+  input.placeholder = t("Ask a question…", "输入问题…");
+  input.maxLength = 20000;
+  const output = el("div");
+  const run = button(
+    t("Send", "发送"),
+    async () => {
+      if (!input.value.trim() || busy) return;
+      busy = true;
+      run.disabled = true;
+      run.textContent = t("Working…", "处理中…");
+      output.replaceChildren();
+      try {
+        const { answer } = await manage({
+          action: "own-run",
+          id: r.id,
+          input: input.value,
+        });
+        output.append(el("pre", answer.text));
+        for (const url of answer.citations || []) output.append(el("p", url));
+      } catch (e) {
+        output.append(
+          el(
+            "p",
+            e.message +
+              " · " +
+              t("Check before retrying.", "重试前请核查结果。"),
+          ),
+        );
+      } finally {
+        busy = false;
+        run.disabled = false;
+        run.textContent = t("Send", "发送");
+      }
+    },
+    true,
+  );
+  row.append(input, run, output);
+}
+function setup(row, r, providers, hasCodex) {
   const form = createView("ai-settings", "assign");
   form.querySelector("h1").textContent = t("AI Settings", "AI 设置");
   form.querySelector("#assign-assign-title").textContent = t(
@@ -308,8 +432,8 @@ function setup(row, r, providers) {
     el(
       "p",
       t(
-        "10 calls for 10 minutes. Remember this connection until exit. Each new request needs approval.",
-        "批准后 10 分钟内最多调用 10 次。退出前记住此连接，下次仍需批准。",
+        "10 calls for 10 minutes. Direct ChatGPT sign-in ends with access. Each new request needs approval.",
+        "批准后 10 分钟内最多调用 10 次。直连 ChatGPT 登录随授权结束。下次需重新批准。",
       ),
       "notice",
     ),
@@ -335,10 +459,12 @@ function setup(row, r, providers) {
           testedAt: r.test.at,
           proof: r.test.proof,
         },
-        t(
-          "Approved. Return to the app within a minute.",
-          "已批准，请在一分钟内返回应用。",
-        ),
+        r.origin === own
+          ? t("Ready. Enter your question.", "已就绪。请输入问题。")
+          : t(
+              "Approved. Return to the app within a minute.",
+              "已批准，请在一分钟内返回应用。",
+            ),
       );
   });
   form.querySelector('[data-vf-action="cancel-ai"]').textContent = t(
@@ -346,7 +472,7 @@ function setup(row, r, providers) {
     "取消",
   );
   onAction(form, "cancel-ai", () => {
-    selected = "";
+    selected = "closed";
     call();
   });
   const notice = el(
@@ -374,7 +500,7 @@ function setup(row, r, providers) {
     }
   }
   for (const [slot, name] of [
-    ["vaenyx", t("Vaenyx Subscription", "Vaenyx 订阅")],
+    ["vaenyx", t("Subscriptions", "订阅")],
     ["api", "API"],
     ["local", t("Local Models", "本机模型")],
   ]) {
@@ -382,12 +508,93 @@ function setup(row, r, providers) {
     const details = el("details"),
       summary = el("summary", name);
     details.append(summary);
-    if (slot === "local" && r.capability === "web_search") {
+    if (slot === "vaenyx" && r.origin.startsWith("phone|")) {
+      details.append(
+        el(
+          "p",
+          t(
+            "Personal subscriptions are unavailable on this channel.",
+            "此通道不提供个人订阅。",
+          ),
+        ),
+      );
+    } else if (slot === "local" && r.capability === "web_search") {
       details.append(el("p", errors.RELAY_CAPABILITY_UNSUPPORTED));
     } else {
       let provider, address, port;
       if (slot === "vaenyx") {
-        details.append(
+        details.open = !!r.login;
+        details.append(el("strong", "ChatGPT · Codex"));
+        if (r.login) {
+          const link = el("a", t("Sign In at OpenAI", "前往 OpenAI 登录"));
+          link.href = r.login.verificationUrl;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          details.append(
+            el(
+              "p",
+              t(
+                "Enter this private code only on OpenAI. Never send it to an app.",
+                "请仅在 OpenAI 页面输入此码，不要发给应用。",
+              ),
+            ),
+            el("code", r.login.userCode, "device"),
+            link,
+            button(
+              t("Signed In · Find Models", "已登录，查找模型"),
+              () => call({ action: "personal-models", id: r.id }),
+              true,
+            ),
+          );
+        } else {
+          const login = button(
+            t("Sign In With ChatGPT", "使用 ChatGPT 登录"),
+            () => {
+              if (
+                !confirm(
+                  t(
+                    "Only for my own local, non-commercial use. No shared access. Continue for ",
+                    "仅限我本人在本机非商业使用，不与他人共享。继续连接 ",
+                  ) +
+                    (r.origin === own ? "Vaenyx Lite" : r.origin) +
+                    "?",
+                )
+              )
+                return;
+              clearProof(true);
+              call({ action: "personal-login", personalUse: true, id: r.id });
+            },
+          );
+          const local =
+            r.origin === own || r.origin.startsWith("http://127.0.0.1:");
+          if (!hasCodex || !local) lock(login);
+          details.append(
+            login,
+            el(
+              "p",
+              !local
+                ? t(
+                    "Available only to local personal apps.",
+                    "仅向本机个人应用开放。",
+                  )
+                : !hasCodex
+                  ? errors.codex_missing
+                  : t(
+                      "Personal, non-commercial use only. Uses your own plan.",
+                      "仅供本人非商业使用，消耗个人订阅额度。",
+                    ),
+            ),
+          );
+        }
+        const relay = el("details");
+        relay.append(
+          el(
+            "summary",
+            t("Use Vaenyx on My Private Network", "从本人私网连接 Vaenyx"),
+          ),
+        );
+        details.append(relay);
+        relay.append(
           el(
             "p",
             t(
@@ -397,7 +604,7 @@ function setup(row, r, providers) {
           ),
         );
         address = field(
-          details,
+          relay,
           t(
             "Your Vaenyx HTTPS address (.ts.net)",
             "Vaenyx HTTPS 地址（.ts.net）",
@@ -423,8 +630,10 @@ function setup(row, r, providers) {
         port.min = "1024";
         port.max = "65535";
       }
+      const panel =
+        slot === "vaenyx" ? details.querySelector("details") : details;
       const key = field(
-        details,
+        panel,
         slot === "local"
           ? t("API Key (optional)", "API Key（选填）")
           : slot === "api"
@@ -440,7 +649,7 @@ function setup(row, r, providers) {
         provider.onchange = () => {
           key.value = "";
         };
-      details.append(
+      panel.append(
         button(t("Find Models", "找型号"), () => {
           clearProof(true);
           return call({

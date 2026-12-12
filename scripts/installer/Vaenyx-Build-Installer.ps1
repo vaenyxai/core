@@ -10,7 +10,10 @@
 [CmdletBinding()]
 param(
   [string]$OutputDirectory = "",
-  [string]$Version = ""
+  [string]$Version = "",
+  [string]$NodeLicensePath = "",
+  [string]$ExpectedPublisher = "",
+  [string]$SigningThumbprint = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -29,7 +32,13 @@ if (-not $Version) {
 # Windows VERSIONINFO wants plain numbers; a -dev suffix stays visible in
 # AppVersion but must be stripped here.
 $numericVersion = ($Version -replace "[-+].*$", "")
-if ($numericVersion -notmatch '^\d+\.\d+\.\d+$') { $numericVersion = "0.0.0" }
+if ($numericVersion -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw "Expected four version components." }
+if ($ExpectedPublisher -or $SigningThumbprint) {
+  if ([string]::IsNullOrWhiteSpace($ExpectedPublisher) -or $SigningThumbprint -notmatch '^[A-Fa-f0-9]{40}$') {
+    throw 'Signing requires both -ExpectedPublisher and -SigningThumbprint.'
+  }
+  if ($Version -notmatch '^\d+\.\d+\.\d+\.0$') { throw 'Only a formal build can be signed.' }
+}
 
 # Find the compiler: PATH first, then the per-user and per-machine defaults.
 $iscc = $null
@@ -58,6 +67,11 @@ Write-Host "  Compiler: $iscc"
 $staging = Join-Path ([System.IO.Path]::GetTempPath()) ("vaenyx-installer-" + [guid]::NewGuid().ToString("N"))
 $payload = Join-Path $staging "payload"
 try {
+  # Inno receives one audited tree per edition. Never stage a user's tools,
+  # configuration, package cache, or the developer's global Node installation.
+  $lite = Join-Path $staging "lite"
+  $runtime = Join-Path $staging "runtime"
+  & (Join-Path $PSScriptRoot "Vaenyx-Stage-Lite.ps1") -Repository $root -Version $Version -Lite $lite -Runtime $runtime -NodeLicensePath $NodeLicensePath -ExpectedPublisher $ExpectedPublisher
   # -WithDependencies: the exe carries node_modules and the built dist, so the
   # user's machine runs no npm and no compiler. The zip build calls the same
   # script without it and stays source-only.
@@ -73,10 +87,29 @@ try {
     "/DAppVersion=$Version" `
     "/DAppNumericVersion=$numericVersion" `
     "/DPayloadDir=$payload" `
+    "/DLiteDir=$lite" `
+    "/DRuntimeDir=$runtime" `
     "/O$OutputDirectory" `
     (Join-Path $PSScriptRoot "vaenyx.iss")
   if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
   if (-not (Test-Path $exePath)) { throw "ISCC reported success but $exePath does not exist" }
+
+  # Explicit, local opt-in only. Do not export the private key or send the
+  # artifact to a signing provider. Sign before calculating any release hash.
+  if ($SigningThumbprint) {
+    $cert = Get-Item -LiteralPath "Cert:\CurrentUser\My\$SigningThumbprint" -ErrorAction Stop
+    $purposes = $cert.Extensions | Where-Object { $_.Oid.Value -eq '2.5.29.37' } | ForEach-Object { $_.EnhancedKeyUsages.Value }
+    if (!$cert.HasPrivateKey -or
+        $cert.GetNameInfo([System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) -cne $ExpectedPublisher -or
+        $purposes -notcontains '1.3.6.1.5.5.7.3.3') {
+      throw 'Selected certificate does not match the expected code signing identity.'
+    }
+    $signed = Microsoft.PowerShell.Security\Set-AuthenticodeSignature -LiteralPath $exePath -Certificate $cert -HashAlgorithm SHA256
+    if ($signed.Status -ne 'Valid') { throw "Windows signing failed: $($signed.Status)" }
+    & (Join-Path $root 'scripts\Vaenyx-Verify-WindowsSignatures.ps1') -Path $exePath -ExpectedPublisher $ExpectedPublisher -ExpectedThumbprint $SigningThumbprint
+  } else {
+    Write-Warning "The Windows installer is unsigned. No automatic installer execution is enabled."
+  }
 
   $hash = (Get-FileHash -Path $exePath -Algorithm SHA256).Hash
   $sizeMb = [math]::Round((Get-Item $exePath).Length / 1MB, 2)

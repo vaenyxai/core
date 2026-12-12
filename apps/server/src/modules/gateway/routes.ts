@@ -667,6 +667,7 @@ import {
   stampTaskMode,
 } from "../core/tasks.js";
 import { listGoals, saveGoal } from "../core/task-goals.js";
+import { activityPreferences,changePreferences,routineSpaces,changeSpace } from "../core/activity-preferences.js";
 import {
   listVaenyxThreads,
   markVaenyxThreadSeen,
@@ -806,6 +807,7 @@ import { ocrEngineConnected } from "../core/ocr.js";
 import { registerRoutineShelfRoutes } from "./routine-shelf.js";
 import { registerRelayConnectRoutes } from "./relay-connect.js";
 import { registerOwnerAnalysis } from "./owner-analysis.js";
+import { createAppActions } from "../core/app-actions.js";
 import { registerLocalFileRoutes } from "./local-files.js";
 
 interface GatewayContext {
@@ -3784,7 +3786,7 @@ export async function registerGatewayRoutes(
       if (!owner) {
         return reply.code(401).send({ error: "Owner login required." });
       }
-      const thread = listVaenyxThreads(context.database, owner.id).find(
+      const thread = listVaenyxThreads(context.database, owner.id, owner.modeId).find(
         (candidate) => candidate.conversationId === request.params.id,
       );
       if (!thread) {
@@ -3843,7 +3845,7 @@ export async function registerGatewayRoutes(
         return reply.code(401).send({ error: "Owner login required." });
       }
 
-      const thread = listVaenyxThreads(context.database, owner.id).find(
+      const thread = listVaenyxThreads(context.database, owner.id, owner.modeId).find(
         (candidate) => candidate.conversationId === request.params.id,
       );
       if (!thread) {
@@ -5893,6 +5895,20 @@ export async function registerGatewayRoutes(
     },
   );
 
+  for(const target of ["goal-reminders","routine-spaces"]){
+    app.route({url:"/v1/"+target,method:["GET","PUT"],bodyLimit:4096,
+      handler:async (request,reply)=>{
+        const owner=requireOwner(request);
+        if(!owner)return reply.code(401).send({error:"Owner login required."});
+        reply.header("Cache-Control","no-store");
+        const write=request.method==="PUT";
+        const result=target==="goal-reminders"
+          ? write?changePreferences(context.database,owner.modeId,request.body):activityPreferences(context.database,owner.modeId)
+          : write?changeSpace(context.database,owner,request.body):routineSpaces(context.database,owner);
+        if(!result)return reply.code(400).send({error:"Invalid or unavailable settings."});
+        return result;
+      }});
+  }
   app.get("/v1/task-goals", async (request, reply) => {
     const owner = requireOwner(request);
     if (!owner) return reply.code(401).send({ error: "Owner login required." });
@@ -5940,6 +5956,7 @@ export async function registerGatewayRoutes(
           context.database,
           request.params.id,
           request.body,
+          owner.modeId ?? null,
         );
         recordAudit(context.database, {
           actorType: "owner",
@@ -6659,6 +6676,62 @@ export async function registerGatewayRoutes(
 
   registerRelayConnectRoutes(app, context, outsideTailnet);
   registerOwnerAnalysis(app, context);
+  const appActions = createAppActions(context.database);
+  app.addHook("onClose", async () => { appActions.close(); });
+  function actionError(reply: FastifyReply, error: unknown) {
+    const codes: Record<string, number> = {
+      ACTION_INVALID: 400, ACTION_NOT_FOUND: 404, ACTION_FORBIDDEN: 403,
+      ACTION_CONFLICT: 409, ACTION_LIMIT: 429,
+    };
+    if (!(error instanceof Error) || !Object.hasOwn(codes, error.message)) throw error;
+    return reply.code(codes[error.message]!).send({ error: error.message });
+  }
+  for (const operation of ["list", "approve", "cancel"] as const) {
+    const write = operation !== "list";
+    app.route({
+      method: write ? "POST" : "GET",
+      url: "/v1/app-actions" + (write ? "/" + operation : ""),
+      bodyLimit: 8192,
+      handler: async (request, reply) => {
+        reply.header("Cache-Control", "no-store");
+        const owner = requireOwner(request);
+        if (!owner) return reply.code(401).send({ error: "Owner login required." });
+        const site = request.headers["sec-fetch-site"];
+        if (owner.modeId !== null || request.headers["tailscale-user-login"] !== undefined || !isLocalDirectRequest(request) ||
+            (site && site !== "same-origin") || (write && request.headers["x-vaenyx-action"] !== "1")) {
+          return reply.code(403).send({ error: "ACTION_FORBIDDEN" });
+        }
+        try {
+          if (operation === "list") return appActions.list();
+          const result = appActions[operation](request.body);
+          recordAudit(context.database, {
+            actorType: "owner", actorId: owner.id, actorName: owner.name,
+            action: "app_action." + operation, decision: "allowed",
+            reason: "Owner selected an app action on this computer.",
+            resourceType: "app_action", resourceId: result.id,
+          });
+          return result;
+        } catch (error) { return actionError(reply, error); }
+      },
+    });
+  }
+  for (const operation of ["register", "claim", "complete"] as const) {
+    const path = "/v1/relay/actions/" + operation;
+    app.options(path, async (request, reply) => {
+      allowRelayOrigin(request, reply);
+      return reply.code(204).send();
+    });
+    app.post(path, {bodyLimit: 32768}, async (request, reply) => {
+      reply.header("Cache-Control", "no-store");
+      allowRelayOrigin(request, reply);
+      if (outsideTailnet(request)) return reply.code(403).send({error:"RELAY_OFF_TAILNET"});
+      const profile = knockingProfile(request);
+      if (profile === "wrong-kind") return reply.code(403).send({error:"RELAY_KEY_WRONG_KIND"});
+      if (!profile) return reply.code(401).send({error:"RELAY_PROFILE_REQUIRED"});
+      try { return appActions[operation](profile.id, request.body); }
+      catch (error) { return actionError(reply, error); }
+    });
+  }
   const localFiles = registerLocalFileRoutes(app, context, outsideTailnet);
 
   // Who may knock (phase two, 2026-08-06): a RELAY key, nothing else. The
@@ -7506,6 +7579,7 @@ export async function registerGatewayRoutes(
         profile.id,
         context.config.secretsDirectory,
       );
+      appActions.invalidate(profile.id);
       recordAudit(context.database, {
         actorType: "app",
         actorId: profile.id,
@@ -8392,6 +8466,7 @@ export async function registerGatewayRoutes(
 
       try {
         const profile = disableAppProfile(context.database, request.params.id);
+        appActions.invalidate(profile.id);
         recordAudit(context.database, {
           actorType: "owner",
           actorId: owner.id,
@@ -8487,6 +8562,7 @@ export async function registerGatewayRoutes(
       }
       try {
         deleteAppProfile(context.database, request.params.id);
+        appActions.invalidate(request.params.id);
         recordAudit(context.database, {
           actorType: "owner",
           actorId: owner.id,
@@ -10577,6 +10653,7 @@ export async function registerGatewayRoutes(
           request.params.id,
           context.config.secretsDirectory,
         );
+        appActions.invalidate(request.params.id);
         recordAudit(context.database, {
           actorType: "owner",
           actorId: owner.id,
@@ -10638,6 +10715,7 @@ export async function registerGatewayRoutes(
             routinesDirectory: context.config.routinesDirectory,
           },
         );
+        appActions.invalidate(profile.id);
         recordAudit(context.database, {
           actorType: "owner",
           actorId: owner.id,

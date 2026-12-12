@@ -37,10 +37,21 @@ import {
 } from "./structured-questions.js";
 import { ensureTaskThread } from "./threads.js";
 import { ownerSafeErrorText } from "../../runtime/owner-safe-errors.js";
+import {
+  checkpointForRetry,
+  collectDiscovery,
+  continuationContext,
+  MONITOR_INSTRUCTION,
+  partialResult,
+  unchangedMonitor,
+  type Discovery,
+} from "./task-continuity.js";
 
 const GENERAL_PROJECT_ID = "general";
 
 interface TaskRow {
+  notify_on_change: number;
+  can_resume: number;
   latest_state: TaskRunProgress["state"] | null;
   latest_step: string | null;
   latest_updated: string | null;
@@ -93,6 +104,9 @@ interface TaskConversationSeedRow {
 }
 
 interface TaskRunRow {
+  resumed_from?: string | null;
+  unchanged?: number;
+  partial?: number;
   id: string;
   task_id: string;
   status: "running" | "completed" | "failed";
@@ -270,7 +284,7 @@ function ensureTaskConversation(
          WHERE id = (
            SELECT id FROM task_runs
            WHERE task_id = ?
-           ORDER BY started_at DESC, id DESC LIMIT 1
+           ORDER BY started_at DESC, rowid DESC LIMIT 1
          )
            AND progress_conversation_id IS NULL`,
       )
@@ -347,7 +361,7 @@ function ensureTaskConversation(
        WHERE id = (
          SELECT id FROM task_runs
          WHERE task_id = ?
-         ORDER BY started_at DESC, id DESC LIMIT 1
+         ORDER BY started_at DESC, rowid DESC LIMIT 1
        )`,
     )
     .run(conversationId, assistantMessageId, now, task.id);
@@ -427,6 +441,8 @@ function toTask(row: TaskRow): Task {
     nextRunAt: row.next_run_at,
     scheduleEnabled: row.schedule_enabled === 1,
     schedulePausedByArchive: row.schedule_paused_by_archive === 1,
+    notifyOnChange: row.notify_on_change === 1,
+    canResume: row.can_resume === 1,
     ...(row.latest_state && row.latest_updated
       ? {
           activity: {
@@ -466,6 +482,12 @@ export function listTasks(
   const rows = database.sqlite
     .prepare(
       `SELECT tasks.*, projects.name AS project_name, skills.name AS skill_name,
+              (tasks.status = 'failed' AND tasks.source = 'owner'
+               AND tasks.agent = 'Vaenyx' AND latest.status = 'failed'
+               AND latest.progress_state IN ('failed','interrupted')
+               AND latest.discovery_json IS NOT NULL
+               AND latest.checkpoint_project = tasks.project_id
+               AND latest.checkpoint_mode IS tasks.mode_id) AS can_resume,
               latest.progress_state AS latest_state,
               latest.progress_current_step AS latest_step,
               COALESCE(latest.progress_updated_at, latest.started_at) AS latest_updated,
@@ -481,7 +503,7 @@ export function listTasks(
        JOIN projects ON projects.id = tasks.project_id
        LEFT JOIN task_runs AS latest ON latest.id = (
          SELECT r.id FROM task_runs AS r WHERE r.task_id = tasks.id
-         ORDER BY r.started_at DESC, r.id DESC LIMIT 1
+         ORDER BY r.started_at DESC, r.rowid DESC LIMIT 1
        )
        LEFT JOIN skills ON skills.id = tasks.skill_id
        LEFT JOIN app_profiles ON app_profiles.id = tasks.source_app_id
@@ -509,6 +531,11 @@ export function stampTaskMode(
   if (!modeId) return;
   database.sqlite
     .prepare("UPDATE tasks SET mode_id = ? WHERE id = ?")
+    .run(modeId, taskId);
+  database.sqlite
+    .prepare(
+      "UPDATE task_runs SET checkpoint_mode = ? WHERE task_id = ? AND status = 'running' AND checkpoint_mode IS NULL",
+    )
     .run(modeId, taskId);
   database.sqlite
     .prepare("UPDATE vaenyx_threads SET mode_id = ? WHERE task_id = ?")
@@ -959,7 +986,7 @@ export function getLatestTaskRunProgress(
               progress_status_text, progress_conversation_id,
               progress_outcome_message_id, progress_updated_at
        FROM task_runs WHERE task_id = ?
-       ORDER BY started_at DESC, id DESC LIMIT 1`,
+       ORDER BY started_at DESC, rowid DESC LIMIT 1`,
     )
     .get(taskId) as TaskRunRow | undefined;
   return row ? toTaskRunProgress(row) : null;
@@ -1024,7 +1051,11 @@ async function executeTaskRun(
   database: DatabaseHandle,
   id: string,
   trigger: "manual" | "schedule",
-  run: (signal: AbortSignal, onTaskSearch: () => void) => Promise<string>,
+  run: (
+    signal: AbortSignal,
+    onTaskSearch: (results?: unknown) => void,
+  ) => Promise<string>,
+  resume?: Discovery,
 ): Promise<void> {
   // Each execution is a durable run; the task keeps the latest result/status.
   const runId = randomUUID();
@@ -1037,10 +1068,13 @@ async function executeTaskRun(
            progress_version, progress_revision, progress_state,
            progress_current_step, progress_completed_steps_json,
            progress_status_text, progress_conversation_id,
-           progress_outcome_message_id, progress_updated_at
+           progress_outcome_message_id, progress_updated_at,
+           checkpoint_project, checkpoint_mode, discovery_json, resumed_from
          ) VALUES (
            ?, ?, 'running', '', ?, ?, NULL,
-           1, 1, 'queued', 'Preparing task', '[]', 'Queued to start.', ?, NULL, ?
+           1, 1, 'queued', 'Preparing task', '[]', 'Queued to start.', ?, NULL, ?,
+           (SELECT project_id FROM tasks WHERE id = ?),
+           (SELECT mode_id FROM tasks WHERE id = ?), ?, ?
          )`,
       )
       .run(
@@ -1050,15 +1084,42 @@ async function executeTaskRun(
         startedAt,
         taskConversationId(database, id),
         startedAt,
+        id,
+        id,
+        resume ? JSON.stringify(resume.leads) : null,
+        resume?.id ?? null,
       );
     advanceTaskRunProgress(database, runId, 2, {
       state: "running",
-      currentStep: "Working on your task",
+      currentStep: resume
+        ? "Continuing from saved search leads"
+        : "Working on your task",
       completedSteps: ["Started"],
       statusText: "Task is running.",
     });
   } catch {
-    // Database closed; nothing to record.
+    // Never dispatch untracked work when persistence has failed.
+    try {
+      const at = new Date().toISOString();
+      const failure =
+        "Task could not save its progress. No model call was made.";
+      database.sqlite
+        .prepare(
+          `UPDATE task_runs SET status = 'failed', result = ?, finished_at = ?,
+         progress_state = 'failed', progress_status_text = ?, progress_current_step = NULL,
+         progress_revision = progress_revision + 1, progress_updated_at = ?
+         WHERE id = ? AND status = 'running'`,
+        )
+        .run(failure, at, failure, at, runId);
+      database.sqlite
+        .prepare(
+          "UPDATE tasks SET status='failed', result=?, completed_at=? WHERE id=? AND status='running'",
+        )
+        .run(failure, at, id);
+    } catch {
+      // A closed database is reconciled on the next startup.
+    }
+    return;
   }
 
   const controller = new AbortController();
@@ -1066,11 +1127,22 @@ async function executeTaskRun(
 
   let revision = 2;
   let searches = 0;
-  const onSearch = () => {
-    if (controller.signal.aborted || runningTasks.get(id) !== controller) return;
+  let leads = resume?.leads ?? [];
+  const onSearch = (results?: unknown) => {
+    if (controller.signal.aborted || runningTasks.get(id) !== controller)
+      return;
     searches++;
-    if (revision >= TERMINAL_PROGRESS_REVISION - 2) return;
     try {
+      const next = collectDiscovery(leads, results);
+      if (next.length && JSON.stringify(next) !== JSON.stringify(leads)) {
+        database.sqlite
+          .prepare(
+            "UPDATE task_runs SET discovery_json = ? WHERE id = ? AND status = 'running'",
+          )
+          .run(JSON.stringify(next), runId);
+        leads = next;
+      }
+      if (revision >= TERMINAL_PROGRESS_REVISION - 2) return;
       advanceTaskRunProgress(database, runId, ++revision, {
         state: "running",
         currentStep: "Search events: " + searches,
@@ -1087,47 +1159,15 @@ async function executeTaskRun(
     result = await run(controller.signal, onSearch);
     status = "completed";
   } catch (error) {
-    let failure: unknown = error;
-    const code = error instanceof Error ? error.message : "CODEX_UNKNOWN_ERROR";
-    // A boundary trip is the model deciding, on this one turn, to reach for a
-    // tool it is not allowed. Nothing ran — the turn was refused — and the
-    // same prompt usually goes straight through on the next attempt. A daily
-    // 7am task whose whole value is being there at 7am should not be lost to
-    // one such decision, so it gets exactly one more go (2026-07-27).
-    if (
-      code.startsWith("CODEX_ASK_VAENYX_BOUNDARY_VIOLATION") &&
-      !controller.signal.aborted
-    ) {
-      try {
-        advanceTaskRunProgress(database, runId, ++revision, {
-          state: "running",
-          currentStep: "Retrying the model request",
-          completedSteps: ["Started", "Prepared a safe retry"],
-          statusText: "The first attempt could not continue. Retrying once.",
-        });
-        result = await run(controller.signal, onSearch);
-        status = "completed";
-        runningTasks.delete(id);
-        return await finishTaskRun(
-          database,
-          id,
-          runId,
-          trigger,
-          result,
-          status,
-        );
-      } catch (retryError) {
-        failure = retryError;
-      }
-    }
+    // An unexpected tool item may already have run. Never replay it.
     result = ownerSafeErrorText(
-      failure,
+      error,
       trigger === "schedule" ? "scheduled-run" : "model-response",
       pushLanguage(),
     ).text;
     status = "failed";
   } finally {
-    runningTasks.delete(id);
+    if (runningTasks.get(id) === controller) runningTasks.delete(id);
   }
 
   await finishTaskRun(database, id, runId, trigger, result, status);
@@ -1148,20 +1188,34 @@ function finishTaskRun(
   // plain options), and the run then waits for the Owner's answer.
   const question =
     status === "completed" ? extractStructuredQuestion(rawResult) : null;
-  const result = question?.draft ? question.content : rawResult;
+  let result = question?.draft ? question.content : rawResult;
   let waiting = false;
   try {
     const current = database.sqlite
       .prepare(
-        "SELECT progress_state, progress_revision FROM task_runs WHERE id = ?",
+        "SELECT progress_state, progress_revision, discovery_json FROM task_runs WHERE id = ? AND status = 'running'",
       )
       .get(runId) as
       | {
           progress_state: TaskRunProgress["state"];
           progress_revision: number;
+          discovery_json: string | null;
         }
       | undefined;
-    if (current?.progress_state === "cancelled") return Promise.resolve();
+    if (!current || current.progress_state === "cancelled")
+      return Promise.resolve();
+    if (status === "failed") {
+      result = partialResult(
+        rawResult,
+        current.discovery_json,
+        pushLanguage() === "zh",
+      );
+    }
+    const unchanged =
+      status === "completed" &&
+      trigger === "schedule" &&
+      !question?.draft &&
+      unchangedMonitor(database, id, runId, result);
     const terminalRevision = Math.max(
       TERMINAL_PROGRESS_REVISION,
       (current?.progress_revision ?? 0) + 1,
@@ -1172,8 +1226,9 @@ function finishTaskRun(
       status === "completed"
         ? ["Started", "Worked on task", "Result saved"]
         : ["Started"];
-    const statusText =
-      status === "completed"
+    const statusText = unchanged
+      ? "No change. Saved to history without a notification."
+      : status === "completed"
         ? "Task completed. The result is ready."
         : "Task failed. Review the safe error and retry when ready.";
 
@@ -1183,6 +1238,7 @@ function finishTaskRun(
         .prepare(
           `UPDATE task_runs
            SET status = ?, result = ?, finished_at = ?,
+               unchanged = ?, discovery_json = CASE WHEN ? = 'failed' THEN discovery_json ELSE NULL END,
                progress_revision = ?, progress_state = ?,
                progress_current_step = NULL,
                progress_completed_steps_json = ?,
@@ -1193,6 +1249,8 @@ function finishTaskRun(
           status,
           result,
           finishedAt,
+          unchanged ? 1 : 0,
+          status,
           terminalRevision,
           progressState,
           JSON.stringify(completedSteps),
@@ -1211,6 +1269,7 @@ function finishTaskRun(
       throw error;
     }
 
+    if (unchanged) return Promise.resolve();
     let outcome = appendRunResultToConversation(
       database,
       id,
@@ -1406,9 +1465,27 @@ export function reconcileInterruptedTasks(database: DatabaseHandle): number {
     pushLanguage(),
   ).text;
 
-  database.sqlite
-    .prepare(
-      `UPDATE task_runs
+  database.sqlite.exec("SAVEPOINT reconcile_task_checkpoints");
+  try {
+    const pending = database.sqlite
+      .prepare(
+        `SELECT id, discovery_json FROM task_runs
+       WHERE status = 'running' AND discovery_json IS NOT NULL`,
+      )
+      .all() as { id: string; discovery_json: string }[];
+    for (const row of pending) {
+      database.sqlite
+        .prepare(
+          "UPDATE task_runs SET result = ? WHERE id = ? AND status = 'running'",
+        )
+        .run(
+          partialResult(message, row.discovery_json, pushLanguage() === "zh"),
+          row.id,
+        );
+    }
+    database.sqlite
+      .prepare(
+        `UPDATE task_runs
        SET status = 'failed', finished_at = ?,
            result = CASE WHEN result = '' THEN ? ELSE result END,
            progress_revision = CASE
@@ -1418,25 +1495,37 @@ export function reconcileInterruptedTasks(database: DatabaseHandle): number {
            progress_status_text = 'Task was interrupted by a restart. Retry when ready.',
            progress_updated_at = ?
        WHERE status = 'running'`,
-    )
-    .run(
-      now,
-      message,
-      TERMINAL_PROGRESS_REVISION,
-      TERMINAL_PROGRESS_REVISION,
-      now,
-    );
+      )
+      .run(
+        now,
+        message,
+        TERMINAL_PROGRESS_REVISION,
+        TERMINAL_PROGRESS_REVISION,
+        now,
+      );
 
-  const result = database.sqlite
-    .prepare(
-      `UPDATE tasks
+    const result = database.sqlite
+      .prepare(
+        `UPDATE tasks
        SET status = 'failed',
            completed_at = ?,
-           result = CASE WHEN result = '' THEN ? ELSE result END
+           result = COALESCE((
+             SELECT result FROM task_runs
+             WHERE task_id = tasks.id AND progress_state = 'interrupted'
+               AND finished_at = ? AND discovery_json IS NOT NULL
+             ORDER BY started_at DESC, rowid DESC LIMIT 1
+           ), NULLIF(result, ''), ?)
        WHERE status = 'running'`,
-    )
-    .run(now, message);
-  return Number(result.changes ?? 0);
+      )
+      .run(now, now, message);
+    database.sqlite.exec("RELEASE reconcile_task_checkpoints");
+    return Number(result.changes ?? 0);
+  } catch (error) {
+    database.sqlite.exec(
+      "ROLLBACK TO reconcile_task_checkpoints; RELEASE reconcile_task_checkpoints",
+    );
+    throw error;
+  }
 }
 
 function buildForgePrompt(args: {
@@ -1541,10 +1630,14 @@ export function setTaskSchedule(
   database: DatabaseHandle,
   taskId: string,
   input: SetTaskScheduleRequest,
+  modeId?: string | null,
 ): Task {
+  if (modeId !== undefined) assertTaskInMode(database, taskId, modeId);
   const existing = database.sqlite
     .prepare(
       `SELECT tasks.id, tasks.mode_id,
+              tasks.schedule_cadence, tasks.schedule_time, tasks.schedule_day_of_week,
+              tasks.schedule_day_of_month, tasks.schedule_enabled,
               task_threads.status AS thread_status
        FROM tasks
        LEFT JOIN vaenyx_threads AS task_threads
@@ -1556,6 +1649,11 @@ export function setTaskSchedule(
     | {
         id: string;
         mode_id: string | null;
+        schedule_cadence: string | null;
+        schedule_time: string | null;
+        schedule_day_of_week: number | null;
+        schedule_day_of_month: number | null;
+        schedule_enabled: number;
         thread_status: "active" | "pinned" | "archived" | null;
       }
     | undefined;
@@ -1568,6 +1666,17 @@ export function setTaskSchedule(
   const time = input.time ?? null;
   const dayOfWeek = input.dayOfWeek ?? null;
   const dayOfMonth = input.dayOfMonth ?? null;
+  // A notification-only toggle must not move the next run or skip one
+  // already due. Archive pause state belongs to the schedule itself.
+  if (input.notifyOnChange !== undefined && existing.schedule_cadence === input.cadence &&
+      existing.schedule_time === time && existing.schedule_day_of_week === dayOfWeek &&
+      existing.schedule_day_of_month === dayOfMonth && existing.schedule_enabled === Number(enabled)) {
+    database.sqlite.prepare("UPDATE tasks SET notify_on_change = ? WHERE id = ?")
+      .run(Number(input.notifyOnChange), taskId);
+    const task = listTasks(database, existing.mode_id).find(row => row.id === taskId);
+    if (!task) throw new Error("TASK_NOT_FOUND");
+    return task;
+  }
   const nextRunAt =
     enabled && input.cadence
       ? computeNextRun(
@@ -1581,7 +1690,7 @@ export function setTaskSchedule(
       `UPDATE tasks
        SET schedule_cadence = ?, schedule_time = ?, schedule_day_of_week = ?,
            schedule_day_of_month = ?, schedule_enabled = ?, next_run_at = ?,
-           schedule_paused_by_archive = 0
+           notify_on_change = COALESCE(?, notify_on_change), schedule_paused_by_archive = 0
        WHERE id = ?`,
     )
     .run(
@@ -1591,6 +1700,7 @@ export function setTaskSchedule(
       dayOfMonth,
       enabled ? 1 : 0,
       nextRunAt,
+      input.notifyOnChange === undefined ? null : Number(input.notifyOnChange),
       taskId,
     );
 
@@ -1736,7 +1846,7 @@ function runTaskById(
   const task = database.sqlite
     .prepare(
       `SELECT tasks.id, tasks.request, tasks.skill_id, tasks.project_id,
-              tasks.agent
+              tasks.agent, tasks.notify_on_change
        FROM tasks
        WHERE tasks.id = ?
          AND tasks.harness = 'codex-harness'${scheduleFence}`,
@@ -1748,12 +1858,18 @@ function runTaskById(
         skill_id: string | null;
         project_id: string;
         agent: "Vaenyx" | "Forge";
+        notify_on_change: number;
       }
     | undefined;
   if (!task) return false;
 
   const memories = listTaskProjectMemories(database, task.project_id);
-  let run: (signal: AbortSignal, onTaskSearch: () => void) => Promise<string>;
+  const resume =
+    trigger === "manual" ? checkpointForRetry(database, taskId) : undefined;
+  let run: (
+    signal: AbortSignal,
+    onTaskSearch: (results?: unknown) => void,
+  ) => Promise<string>;
   if (task.agent === "Forge") {
     const skill = task.skill_id
       ? (database.sqlite
@@ -1771,7 +1887,10 @@ function runTaskById(
     const context = [
       buildResearchContext(memories),
       buildTaskConversationContext(database, task.id),
-      buildDeliveredContext(database, task.id),
+      task.notify_on_change && trigger === "schedule"
+        ? MONITOR_INSTRUCTION
+        : buildDeliveredContext(database, task.id),
+      continuationContext(resume),
       RUN_RESULT_INSTRUCTION,
       RUN_QUESTION_INSTRUCTION,
       STRUCTURED_QUESTION_PROTOCOL_INSTRUCTION,
@@ -1796,7 +1915,7 @@ function runTaskById(
     )
     .run(taskId);
   if (started.changes === 0) return false;
-  void executeTaskRun(database, taskId, trigger, run);
+  void executeTaskRun(database, taskId, trigger, run, resume);
   return true;
 }
 
@@ -1819,7 +1938,7 @@ export function runDueTasks(
        WHERE tasks.schedule_enabled = 1
          AND tasks.status != 'running'
          AND COALESCE((SELECT progress_state FROM task_runs WHERE task_id = tasks.id
-                       ORDER BY started_at DESC, id DESC LIMIT 1), '')
+                       ORDER BY started_at DESC, rowid DESC LIMIT 1), '')
              NOT IN ('waiting_for_owner', 'queued', 'running')
          AND tasks.harness = 'codex-harness'
          AND tasks.next_run_at IS NOT NULL
@@ -1864,7 +1983,7 @@ export function runDueTasks(
            AND schedule_enabled = 1
            AND status != 'running'
            AND COALESCE((SELECT progress_state FROM task_runs WHERE task_id = tasks.id
-                         ORDER BY started_at DESC, id DESC LIMIT 1), '')
+                         ORDER BY started_at DESC, rowid DESC LIMIT 1), '')
                NOT IN ('waiting_for_owner', 'queued', 'running')
            AND harness = 'codex-harness'
            AND next_run_at = ?
@@ -1902,7 +2021,9 @@ export function retryTask(
 
   runTaskById(database, taskId, "manual");
 
-  const updated = listTasks(database, modeId).find((task) => task.id === taskId);
+  const updated = listTasks(database, modeId).find(
+    (task) => task.id === taskId,
+  );
   if (!updated) throw new Error("TASK_NOT_FOUND");
   return updated;
 }
@@ -1922,12 +2043,13 @@ export function cancelTask(
     .prepare(
       `SELECT id, progress_revision FROM task_runs
        WHERE task_id = ? AND status = 'running'
-       ORDER BY started_at DESC, id DESC LIMIT 1`,
+       ORDER BY started_at DESC, rowid DESC LIMIT 1`,
     )
     .get(taskId) as { id: string; progress_revision: number } | undefined;
   database.sqlite
     .prepare(
       `UPDATE task_runs SET status = 'failed', finished_at = ?,
+           discovery_json = NULL,
            result = CASE WHEN result = '' THEN ? ELSE result END
        WHERE task_id = ? AND status = 'running'`,
     )
@@ -1952,7 +2074,9 @@ export function cancelTask(
     )
     .run(now, message, taskId);
 
-  const updated = listTasks(database, modeId).find((task) => task.id === taskId);
+  const updated = listTasks(database, modeId).find(
+    (task) => task.id === taskId,
+  );
   if (!updated) throw new Error("TASK_NOT_FOUND");
   return updated;
 }
@@ -1966,11 +2090,12 @@ export function listTaskRuns(
   const rows = database.sqlite
     .prepare(
       `SELECT id, task_id, status, result, trigger, started_at, finished_at,
+              resumed_from, unchanged, (status = 'failed' AND discovery_json IS NOT NULL) AS partial,
               progress_version, progress_revision, progress_state,
               progress_current_step, progress_completed_steps_json,
               progress_status_text, progress_conversation_id,
               progress_outcome_message_id, progress_updated_at
-       FROM task_runs WHERE task_id = ? ORDER BY started_at DESC`,
+       FROM task_runs WHERE task_id = ? ORDER BY started_at DESC, rowid DESC`,
     )
     .all(taskId) as unknown as TaskRunRow[];
 
@@ -1983,6 +2108,9 @@ export function listTaskRuns(
     startedAt: row.started_at,
     finishedAt: row.finished_at,
     progress: toTaskRunProgress(row),
+    ...(row.resumed_from ? { resumedFrom: row.resumed_from } : {}),
+    ...(row.partial ? { partial: true } : {}),
+    ...(row.unchanged ? { unchanged: true } : {}),
   }));
 }
 

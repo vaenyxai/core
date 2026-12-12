@@ -10,7 +10,15 @@ const version = readFileSync("apps/server/src/config.ts", "utf8").match(
 if (!version) throw Error("Missing Core version");
 const run = (args, cwd = ".") =>
   execFileSync(process.execPath, args, { stdio: "inherit", cwd });
-run(["--test", "lite/lite.test.mjs", "app/test/connection.test.mjs"]);
+run([
+  "--test",
+  "lite/lite.test.mjs",
+  "lite/personal.test.mjs",
+  "lite/phone.test.mjs",
+  "app/test/connection.test.mjs",
+  "app/scripts/ios-archive.test.mjs",
+  "scripts/installer/lite-manager.test.mjs",
+]);
 run(["lite/build.mjs"]);
 run(["scripts/stage.mjs", "--web-only"], "app");
 const lite = JSON.parse(readFileSync("lite/dist/lite/version.json", "utf8"));

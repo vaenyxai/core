@@ -5,7 +5,7 @@
   "scripts": {
     "prepare:web": "node scripts/stage.mjs",
     "sync:android": "npm run prepare:web && cap sync android",
-    "sync:ios": "npm run prepare:web && cap sync ios",
+    "sync:ios": "node scripts/stage.mjs --ios-only && cap sync ios",
     "test": "node --test test/*.mjs",
     "licenses": "node scripts/licenses.mjs"
   },

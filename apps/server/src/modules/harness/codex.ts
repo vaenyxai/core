@@ -893,7 +893,7 @@ interface PendingAskVaenyxTurn {
   resolve: (value: AskVaenyxResult) => void;
   safetyViolation: Error | undefined;
   deadline: ReturnType<typeof turnDeadline>;
-  onSearch?: () => void;
+  onSearch?: (results?: unknown) => void;
   webSearchUsed: boolean;
 }
 
@@ -1717,7 +1717,7 @@ class CodexAskVaenyxSession {
     // The Owner's chosen model for this provider (Settings → Models), named
     // on this thread only; absent = the account's own default.
     model?: string,
-    onSearch?: () => void,
+    onSearch?: (results?: unknown) => void,
   ): Promise<AskVaenyxResult> {
     await this.#initialized;
 
@@ -1936,7 +1936,21 @@ class CodexAskVaenyxSession {
     if (item?.type === "webSearch" || item?.type === "web_search") {
       this.#turn.webSearchUsed = true;
       this.#turn.deadline.progress();
-      this.#turn.onSearch?.();
+      // Count the event separately from the tool's own discovery records.
+      // Queries, model prose and reasoning never become source evidence.
+      const search = item as {
+        results?: unknown;
+        action?: { type?: string; url?: unknown; sources?: unknown };
+        status?: string;
+        error?: unknown;
+      };
+      const action = search.action;
+      // Codex also emits openPage/findInPage with a concrete target but
+      // no response body. Keep a lead only, never a successful-read claim.
+      const target = ["openPage", "findInPage", "open_page", "find_in_page"]
+        .includes(action?.type ?? "") ? { url: action?.url } : undefined;
+      const ok = !search.error && (search.status === undefined || search.status === "completed");
+      this.#turn.onSearch?.(ok ? search.results ?? action?.sources ?? target : undefined);
       return;
     }
 
@@ -2020,7 +2034,7 @@ class CodexAskVaenyxSession {
     onThinking?: (text: string) => void,
     imagePaths: string[] = [],
     model?: string,
-    onSearch?: () => void,
+    onSearch?: (results?: unknown) => void,
   ): Promise<AskVaenyxResult> {
     if (this.#turn) throw new Error("CODEX_ASK_VAENYX_SESSION_BUSY");
 
@@ -2068,7 +2082,7 @@ let askVaenyxSessionQueue: Promise<void> = Promise.resolve();
 
 export interface RunAskVaenyxOptions {
   // Internal task runner only. No model text, tool input or reasoning.
-  onTaskSearch?: () => void;
+  onTaskSearch?: (results?: unknown) => void;
   onDelta?: (text: string) => void;
   // The model's own working notes (reasoning items/deltas), streamed live so
   // the Owner can watch the thinking and see it fold away when the reply

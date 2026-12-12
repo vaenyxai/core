@@ -1195,6 +1195,8 @@ export const TaskSchema = Type.Object(
     // True when Archive, rather than the Owner, switched an enabled schedule
     // off. Restore keeps it true and paused until the Owner explicitly resumes.
     schedulePausedByArchive: Type.Boolean(),
+    notifyOnChange: Type.Optional(Type.Boolean()),
+    canResume: Type.Optional(Type.Boolean()),
     // Optional for clients with an older workspace snapshot, absent before the first run.
     activity: Type.Optional(
       Type.Object(
@@ -1244,6 +1246,9 @@ export const TaskRunSchema = Type.Object(
     startedAt: Type.String(),
     finishedAt: Type.Union([Type.String(), Type.Null()]),
     progress: TaskRunProgressSchema,
+    partial: Type.Optional(Type.Boolean()),
+    unchanged: Type.Optional(Type.Boolean()),
+    resumedFrom: Type.Optional(Type.String()),
   },
   { additionalProperties: false },
 );
@@ -1465,6 +1470,7 @@ export const SetTaskScheduleRequestSchema = Type.Object(
       Type.Null(),
     ]),
     enabled: Type.Boolean(),
+    notifyOnChange: Type.Optional(Type.Boolean()),
     // Precise schedule (optional; sensible defaults applied if omitted):
     // time "HH:MM" local; dayOfWeek 0-6 for weekly; dayOfMonth 1-31 for monthly.
     time: Type.Optional(Type.String({ minLength: 4, maxLength: 5 })),

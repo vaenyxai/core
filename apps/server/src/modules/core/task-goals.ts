@@ -7,6 +7,7 @@ export interface TaskGoal {
   version: number;
   title: string;
   dueDate: string | null;
+  remindAt: string | null;
   steps: { title: string; done: boolean }[];
   taskId: string | null;
   archived: boolean;
@@ -61,6 +62,7 @@ function parseGoal(input: unknown): TaskGoal {
     "version",
     "title",
     "dueDate",
+    "remindAt",
     "steps",
     "taskId",
     "archived",
@@ -96,8 +98,13 @@ function parseGoal(input: unknown): TaskGoal {
   ) {
     return invalid();
   }
+  const remindAt = data.remindAt ?? null;
+  if (remindAt !== null && (typeof remindAt !== "string" ||
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d:00\.000Z$/.test(remindAt) ||
+    !Number.isFinite(Date.parse(remindAt)) || new Date(remindAt).toISOString() !== remindAt)) invalid();
   return {
     id: creating ? randomUUID() : label(data.id, 128),
+    remindAt,
     version: typeof version === "number" ? version + 1 : 1,
     title: label(data.title, 160),
     dueDate: dateOnly(data.dueDate),
@@ -123,7 +130,7 @@ export function listGoals(
   const rows = database.sqlite
     .prepare(
       `SELECT g.id, g.version, g.title, g.due_date AS dueDate, g.steps_json,
-              t.id AS taskId, g.updated_at AS updatedAt
+              t.id AS taskId, g.updated_at AS updatedAt, g.remind_at AS remindAt
        FROM task_goals g
        LEFT JOIN tasks t ON t.id = g.task_id AND t.mode_id IS g.mode_id
          AND ${visibleTask}
@@ -182,18 +189,20 @@ export function saveGoal(
       sqlite
         .prepare(
           `INSERT INTO task_goals
-           (title, due_date, steps_json, task_id, updated_at, id, mode_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+           (remind_at, title, due_date, steps_json, task_id, updated_at, id, mode_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(...args);
+        .run(goal.remindAt, ...args);
     } else {
       sqlite
         .prepare(
           `UPDATE task_goals SET archived = ?, version = version + 1,
+             reminder_claimed = CASE WHEN remind_at IS ? THEN reminder_claimed ELSE 0 END,
+             remind_at = ?,
              title = ?, due_date = ?, steps_json = ?, task_id = ?, updated_at = ?
            WHERE id = ? AND mode_id IS ? AND archived = 0`,
         )
-        .run(Number(goal.archived), ...args);
+        .run(Number(goal.archived), goal.remindAt, goal.remindAt, ...args);
     }
     sqlite.exec("COMMIT");
     return goal;

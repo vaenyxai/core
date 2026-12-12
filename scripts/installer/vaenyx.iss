@@ -15,8 +15,8 @@
 ;   4. Finishes with "Vaenyx is running", an Open Vaenyx checkbox, and a note
 ;      that the desktop icon exists.
 ;
-; Upgrades: same AppId + UsePreviousAppDir means a reinstall lands in the same
-; folder. userdata\ and private\ are never in [Files], so user data, logs and
+; Upgrades: separate IDs. The wizard restores the previous full directory.
+; userdata\ and private\ are never in [Files], so user data, logs and
 ; sign-ins survive every reinstall untouched; the setup rerun re-locks the
 ; userdata ACL with the children-only /reset rule.
 ;
@@ -25,9 +25,7 @@
 ; default.
 ;
 ; Compile with scripts/installer/Vaenyx-Build-Installer.ps1, which stages the
-; payload and passes the defines below. The exe is intentionally unsigned
-; (no paid certificate); the website and Read-Me-First.txt walk users through
-; the SmartScreen "More info -> Run anyway" step.
+; payloads and passes the defines below. Signing is a separate release gate.
 #ifndef AppVersion
   #error Run scripts/installer/Vaenyx-Build-Installer.ps1 instead of compiling this file directly (it stages the payload and passes /DAppVersion)
 #endif
@@ -41,7 +39,7 @@
 [Setup]
 ; Never change this AppId: it is how Windows knows a later vaenyx-setup.exe is
 ; an upgrade of THIS install rather than a second program.
-AppId={{19467537-246D-4970-9F8B-C6C03E2904D7}
+AppId={code:EditionId}
 AppName=Vaenyx
 AppVersion={#AppVersion}
 AppVerName=Vaenyx {#AppVersion}
@@ -64,7 +62,14 @@ VersionInfoProductTextVersion={#AppVersion}
 ; C:\Vaenyx dodges the cloud-sync, path-length and spaces traps the path
 ; checks below exist for.
 DefaultDirName={sd}\Vaenyx
-UsePreviousAppDir=yes
+UsePreviousAppDir=no
+UsePreviousLanguage=no
+UsePreviousPrivileges=no
+UsePreviousGroup=no
+UsePreviousSetupType=no
+UsePreviousTasks=no
+UsePreviousUserInfo=no
+DisableDirPage=no
 DirExistsWarning=no
 DisableProgramGroupPage=yes
 ; Language -> install folder -> install -> finished. No ready page: the only
@@ -73,11 +78,12 @@ DisableReadyPage=yes
 ; Elevate once here; every later step (winget, schtasks, the ACL lock) rides
 ; on this single UAC approval.
 PrivilegesRequired=admin
+ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputBaseFilename=vaenyx-setup
 OutputDir=..\..\release
 SetupIconFile=vaenyx.ico
-UninstallDisplayName=Vaenyx
+UninstallDisplayName={code:EditionName}
 UninstallDisplayIcon={app}\vaenyx.ico
 WizardStyle=modern
 ; Room for the component ticks to share the install-location page. Measured:
@@ -95,24 +101,68 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
 
 [Files]
-Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: IsFull
+Source: "{#LiteDir}\*"; DestDir: "{app}\versions\{#AppVersion}"; Flags: recursesubdirs createallsubdirs ignoreversion; Check: IsLite
+Source: "{#RuntimeDir}\*"; DestDir: "{app}\runtime"; Flags: ignoreversion; Check: IsLite
 Source: "vaenyx.ico"; DestDir: "{app}"; Flags: ignoreversion
+
+[Dirs]
+Name: "{app}\tools"; Check: IsLite
+
+[UninstallDelete]
+Type: files; Name: "{app}\tools\codex.exe"; Check: IsLite
+Type: dirifempty; Name: "{app}\tools"; Check: IsLite
+Type: files; Name: "{app}\runtime\active.json"; Check: IsLite
+Type: files; Name: "{app}\runtime\active.next"; Check: IsLite
+Type: dirifempty; Name: "{app}\runtime"; Check: IsLite
 
 [Icons]
 ; Both icons do exactly what the desktop shortcut promises: run
 ; Vaenyx-Start.cmd in a visible window - clear the stop sentinel, start the
 ; server if nothing answers, open the browser at localhost:3000. One
 ; behaviour, one launcher, nothing hidden.
-Name: "{commondesktop}\Vaenyx"; Filename: "{app}\Vaenyx-Start.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\vaenyx.ico"; Comment: "{cm:ShortcutComment}"
-Name: "{commonprograms}\Vaenyx"; Filename: "{app}\Vaenyx-Start.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\vaenyx.ico"; Comment: "{cm:ShortcutComment}"
+Name: "{commondesktop}\Vaenyx"; Filename: "{app}\Vaenyx-Start.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\vaenyx.ico"; Comment: "{cm:ShortcutComment}"; Check: IsFull
+Name: "{commonprograms}\Vaenyx"; Filename: "{app}\Vaenyx-Start.cmd"; WorkingDir: "{app}"; IconFilename: "{app}\vaenyx.ico"; Comment: "{cm:ShortcutComment}"; Check: IsFull
+Name: "{commondesktop}\Vaenyx Lite"; Filename: "{app}\runtime\node.exe"; Parameters: """{app}\runtime\lite-manager.mjs"" launch"; WorkingDir: "{app}"; IconFilename: "{app}\vaenyx.ico"; Check: IsLite
+Name: "{commonprograms}\Vaenyx Lite\Vaenyx Lite"; Filename: "{app}\runtime\node.exe"; Parameters: """{app}\runtime\lite-manager.mjs"" launch"; WorkingDir: "{app}"; IconFilename: "{app}\vaenyx.ico"; Check: IsLite
+Name: "{commonprograms}\Vaenyx Lite\{cm:LiteUpdate}"; Filename: "{app}\runtime\node.exe"; Parameters: """{app}\runtime\lite-manager.mjs"" update"; WorkingDir: "{app}"; IconFilename: "{app}\vaenyx.ico"; Check: IsLite
+Name: "{commonprograms}\Vaenyx Lite\{cm:LiteRollback}"; Filename: "{app}\runtime\node.exe"; Parameters: """{app}\runtime\lite-manager.mjs"" rollback"; WorkingDir: "{app}"; IconFilename: "{app}\vaenyx.ico"; Check: IsLite
+Name: "{commonprograms}\Vaenyx Lite\{cm:LiteFull}"; Filename: "{app}\runtime\node.exe"; Parameters: """{app}\runtime\lite-manager.mjs"" full"; WorkingDir: "{app}"; IconFilename: "{app}\vaenyx.ico"; Check: IsLite
 
 [Run]
 ; The finish-page checkbox, checked by default. Vaenyx is already running at
 ; this point (the setup step started it), so Vaenyx-Start just opens the
 ; browser - same behaviour as the desktop icon, on purpose.
 Filename: "{app}\Vaenyx-Start.cmd"; Description: "{cm:OpenVaenyx}"; Flags: postinstall nowait shellexec skipifsilent; Check: SetupStepSucceeded
+Filename: "{app}\runtime\node.exe"; Parameters: """{app}\runtime\lite-manager.mjs"" launch"; Description: "{cm:OpenLite}"; Flags: postinstall nowait runasoriginaluser skipifsilent; Check: LiteReady
 
 [CustomMessages]
+english.Edition=Choose Your Edition
+chinesesimplified.Edition=选择适合你的版本
+english.EditionNote=You can install both editions separately. Their settings stay separate.
+chinesesimplified.EditionNote=两个版本可以分别安装，各自保留设置。
+english.FullChoice=Vaenyx    Personal assistant, chat, tasks and app connections
+chinesesimplified.FullChoice=完整版    个人助手、对话、任务和应用连接
+english.LiteChoice=Vaenyx Lite    Connect your apps to AI with a local connector
+chinesesimplified.LiteChoice=轻量版    只需把其他应用接入你的 AI
+english.LiteNote=Lite includes its own Node.js runtime and checks GitHub for updates when opened. Installation always needs your approval.
+chinesesimplified.LiteNote=Lite 自带运行环境，打开时会向 GitHub 检查更新。安装更新前始终征求你的同意。
+english.LiteUpdate=Check for Updates
+chinesesimplified.LiteUpdate=检查更新
+english.LiteRollback=Restore Previous Lite Version
+chinesesimplified.LiteRollback=恢复上一版 Lite
+english.LiteFull=Install Full Vaenyx
+chinesesimplified.LiteFull=安装 Vaenyx 完整版
+english.OpenLite=Open Vaenyx Lite
+chinesesimplified.OpenLite=打开 Vaenyx Lite
+english.LiteDone=Vaenyx Lite passed its startup check. Open it from the desktop. Close the Lite console to stop it.
+chinesesimplified.LiteDone=Vaenyx Lite 已通过启动检查。点击桌面图标即可打开，关闭 Lite 窗口即可停止。
+english.LiteFailed=Lite did not pass its startup check. Close Lite and run Setup again.
+english.LiteCodexFailed=The optional ChatGPT component could not be installed and verified. Check your network and run Setup again.
+chinesesimplified.LiteCodexFailed=未能安装并验证可选的 ChatGPT 组件。请检查网络并重新运行安装程序。
+chinesesimplified.LiteFailed=Lite 未通过启动检查。请关闭 Lite 窗口后重装。
+english.WrongEdition=Choose a separate folder for each edition.
+chinesesimplified.WrongEdition=请将两个版本分别安装在不同文件夹中。
 ; Five sentences, one per tick — no sizes, no notes, no heading (Oskar,
 ; 2026-08-09: the picker is five choices a person can read, not a spec sheet).
 ; Mirrored word for word in scripts/Vaenyx-Setup.ps1 ($Script:ComponentCopy)
@@ -163,10 +213,45 @@ var
   // Set by the post-install setup run; the finish page and the Open Vaenyx
   // checkbox read it, so a failed preparation never pretends to have worked.
   SetupRanClean: Boolean;
+  EditionPage: TInputOptionWizardPage;
+  FullFolder: String;
+  LiteChosen: Boolean;
+  LiteExtras: TInputOptionWizardPage;
+
+function IsLite(): Boolean;
+begin
+  Result := LiteChosen;
+end;
+
+function IsFull(): Boolean;
+begin
+  Result := not IsLite();
+end;
+
+function EditionName(Param: String): String;
+begin
+  if IsLite() then Result := 'Vaenyx Lite' else Result := 'Vaenyx';
+end;
+
+function EditionId(Param: String): String;
+begin
+  if IsLite() then Result := 'VaenyxLite'
+  else Result := '{19467537-246D-4970-9F8B-C6C03E2904D7}';
+end;
+
+function LiteReady(): Boolean;
+begin
+  Result := IsLite() and SetupRanClean;
+end;
+
+function GetCustomSetupExitCode(): Integer;
+begin
+  if SetupRanClean then Result := 0 else Result := 4;
+end;
 
 function SetupStepSucceeded(): Boolean;
 begin
-  Result := SetupRanClean;
+  Result := IsFull() and SetupRanClean;
 end;
 
 // ---- What to download (the install-location page's upper half) ----
@@ -183,6 +268,12 @@ end;
 // one of them - they are fetched after install, never packed into the exe.
 var
   CbCodex, CbClaude, CbTail, CbVoiceZh, CbVoiceEn: TCheckBox;
+
+function InstallLiteCodex(): Boolean;
+begin
+  Result := False;
+  if IsLite() and (LiteExtras <> nil) then Result := LiteExtras.Values[0];
+end;
 
 function ComponentMb(Box: TCheckBox; Size: Integer): Integer;
 begin
@@ -252,7 +343,29 @@ end;
 procedure InitializeWizard;
 var
   Y, Step: Integer;
+  Previous, Edition: String;
 begin
+  Edition := Lowercase(ExpandConstant('{param:EDITION|}'));
+  if (Edition <> '') and (Edition <> 'lite') and (Edition <> 'full') then
+    RaiseException('Unknown Vaenyx edition.');
+  FullFolder := WizardForm.DirEdit.Text;
+  if (ExpandConstant('{param:DIR|}') = '') and
+    RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{19467537-246D-4970-9F8B-C6C03E2904D7}_is1',
+      'InstallLocation', Previous) and (Previous <> '') then
+    FullFolder := RemoveBackslashUnlessRoot(Previous);
+  EditionPage := CreateInputOptionPage(wpWelcome, CustomMessage('Edition'),
+    CustomMessage('EditionNote'), CustomMessage('LiteNote'), True, False);
+  EditionPage.Add(CustomMessage('FullChoice'));
+  EditionPage.Add(CustomMessage('LiteChoice'));
+  LiteExtras := CreateInputOptionPage(EditionPage.ID, 'Vaenyx Lite',
+    CustomMessage('LiteChoice'), CustomMessage('LiteNote'), False, False);
+  LiteExtras.Add(CustomMessage('PickCodex'));
+  EditionPage.CheckListBox.Font.Size := WizardForm.Font.Size + 1;
+  EditionPage.SelectedValueIndex := 0;
+  if Edition = 'lite' then EditionPage.SelectedValueIndex := 1;
+  LiteChosen := Edition = 'lite';
+  WizardForm.DirEdit.Text := FullFolder;
+  if IsLite() then WizardForm.DirEdit.Text := ExpandConstant('{autopf}\Vaenyx Lite');
   // The bold download total and the stock yellow folder icon both used to sit
   // above the ticks; the Owner struck both (2026-08-09). The page opens
   // straight with the five choices.
@@ -369,7 +482,13 @@ var
   Dir: String;
 begin
   Result := True;
+  if CurPageID = EditionPage.ID then begin
+    LiteChosen := EditionPage.SelectedValueIndex = 1;
+    if IsLite() then WizardForm.DirEdit.Text := ExpandConstant('{autopf}\Vaenyx Lite')
+    else WizardForm.DirEdit.Text := FullFolder;
+  end;
   if CurPageID = wpSelectDir then begin
+    if IsLite() then exit;
     Dir := WizardForm.DirEdit.Text;
     if PathIsCloudSynced(Dir) then begin
       SuppressibleMsgBox(CustomMessage('PathCloud'), mbError, MB_OK, IDOK);
@@ -386,6 +505,13 @@ begin
   end;
 end;
 
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = wpSelectDir) and IsLite();
+  if LiteExtras <> nil then
+    if PageID = LiteExtras.ID then Result := IsFull();
+end;
+
 // On an upgrade, stop the running server BEFORE its files are overwritten.
 // Vaenyx-Stop.ps1 also writes the stay-stopped sentinel, which keeps the
 // SYSTEM watchdog from starting a half-upgraded build while npm is still
@@ -396,6 +522,17 @@ var
   ResultCode: Integer;
 begin
   Result := '';
+  if IsLite() then begin
+    if (CompareText(ExpandConstant('{app}'), ExpandConstant('{autopf}\Vaenyx Lite')) <> 0)
+      or FileExists(ExpandConstant('{app}\scripts\Vaenyx-Setup.ps1')) then
+      Result := CustomMessage('WrongEdition');
+    exit;
+  end;
+  if (CompareText(ExpandConstant('{app}'), ExpandConstant('{autopf}\Vaenyx Lite')) = 0)
+    or FileExists(ExpandConstant('{app}\runtime\lite-manager.mjs')) then begin
+    Result := CustomMessage('WrongEdition');
+    exit;
+  end;
   StopScript := ExpandConstant('{app}\scripts\Vaenyx-Stop.ps1');
   if FileExists(StopScript) then begin
     Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
@@ -411,6 +548,21 @@ var
   ResultCode: Integer;
 begin
   if CurStep = ssPostInstall then begin
+    if IsLite() then begin
+      if InstallLiteCodex() then begin
+        if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+          '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\runtime\Vaenyx-Get-LiteCodex.ps1') +
+          '" -Tools "' + ExpandConstant('{app}\tools') + '"', ExpandConstant('{app}'),
+          SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+          RaiseException(CustomMessage('LiteCodexFailed'));
+      end;
+      SetupRanClean := Exec(ExpandConstant('{app}\runtime\node.exe'),
+        '"' + ExpandConstant('{app}\runtime\lite-manager.mjs') + '" activate {#AppVersion}',
+        ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode)
+        and (ResultCode = 0);
+      if not SetupRanClean then RaiseException(CustomMessage('LiteFailed'));
+      exit;
+    end;
     WizardForm.StatusLabel.Caption := CustomMessage('PreparingVaenyx');
     if ActiveLanguage = 'chinesesimplified' then
       LangCode := 'zh'
@@ -463,6 +615,10 @@ begin
   if CurPageID = wpSelectDir then MarkAlreadyInstalled(WizardForm.DirEdit.Text);
   // The stock finish text says "completed"; ours says what actually happened.
   if CurPageID = wpFinished then begin
+    if IsLite() then begin
+      WizardForm.FinishedLabel.Caption := CustomMessage('LiteDone');
+      exit;
+    end;
     if SetupRanClean then
       WizardForm.FinishedLabel.Caption := CustomMessage('FinishedRunning')
     else
@@ -482,11 +638,18 @@ begin
   if Value then Result := 'yes' else Result := 'no';
 end;
 
+function InitializeUninstall(): Boolean;
+begin
+  LiteChosen := CompareText(ExpandConstant('{app}'), ExpandConstant('{autopf}\Vaenyx Lite')) = 0;
+  Result := True;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   ResultCode: Integer;
   StopScript: String;
 begin
+  if IsLite() then exit;
   if CurUninstallStep = usUninstall then begin
     // Ask about the data first, while nothing has been touched. YES (keep) is
     // the default button.

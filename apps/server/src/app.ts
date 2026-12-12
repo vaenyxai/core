@@ -29,6 +29,7 @@ import {
   reconcileInterruptedTasks,
   runDueTasks,
 } from "./modules/core/tasks.js";
+import { runGoalReminders } from "./modules/core/activity-preferences.js";
 import { runScheduledBackupIfDue } from "./modules/core/backup-schedule.js";
 import {
   autoScanVaenyxMe,
@@ -205,6 +206,7 @@ export async function buildApp(
   const schedulerTick = setInterval(() => {
     try {
       runDueTasks(database);
+      runGoalReminders(database);
     } catch (error) {
       app.log.error(error);
     }

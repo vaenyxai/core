@@ -74,6 +74,11 @@ function writeJson(path, value) {
 
 function copyPackageTree(source, destination) {
   const excludedRoots = new Set([
+    // Match Vaenyx-Stage-Payload.ps1. Neither sibling is in a Core update.
+    // In particular, a local Android build can exceed Windows path limits
+    // when copied under the nested interrupted-switch recovery fixture.
+    "app",
+    "lite",
     ".git",
     "node_modules",
     "private",
@@ -167,6 +172,9 @@ function createFixture(scenario) {
   const installRoot = resolve(root, "install");
   const stagedRoot = resolve(root, "staged");
   copyPackageTree(repositoryRoot, installRoot);
+  for (const sibling of ["app", "lite"]) {
+    assert(!existsSync(resolve(installRoot, sibling)), "Unexpected sibling in Core fixture");
+  }
   copyPackageTree(repositoryRoot, stagedRoot);
   replaceVersion(installRoot, targetVersion, previousVersion);
   const liveDatabase = initializeLiveDatabase(installRoot);

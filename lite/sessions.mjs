@@ -2,12 +2,22 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { problem } from "../packages/relay-client/protocol.mjs";
 import { connect, options, TEXT, SEARCH } from "./adapters.mjs";
 
+import { openPersonal } from "./personal.mjs";
+import { available } from "./codex-pipe.mjs";
+
+const own = "vaenyx-lite:owner";
 const secret = () => randomBytes(32).toString("base64url");
 function allow(condition, code = "invalid_request") {
   if (!condition) throw problem(code);
 }
 
-export function sessions({ fetcher = globalThis.fetch, now = Date.now } = {}) {
+export function sessions({
+  fetcher = globalThis.fetch,
+  now = Date.now,
+  version = "0",
+  personal = openPersonal,
+  hasCodex = available,
+} = {}) {
   const requests = new Map();
   // This index only holds approved credentials in process memory. A new
   // request has a fresh claim and no grant, even when its route is reused.
@@ -15,6 +25,7 @@ export function sessions({ fetcher = globalThis.fetch, now = Date.now } = {}) {
   const scope = ({ origin, capability }) =>
     JSON.stringify([origin, capability]);
   function remember(r) {
+    if (r.personal || r.origin.startsWith("phone|")) return;
     remembered.delete(scope(r));
     remembered.set(scope(r), {
       id: randomUUID(),
@@ -25,9 +36,14 @@ export function sessions({ fetcher = globalThis.fetch, now = Date.now } = {}) {
     });
     if (remembered.size > 32) remembered.delete(remembered.keys().next().value);
   }
+  function discard(r) {
+    r.personal?.close();
+    r.personal = null;
+    requests.delete(r.id);
+  }
   function forget(r) {
     remembered.delete(scope(r));
-    requests.delete(r.id);
+    discard(r);
   }
   const find = (id) => {
     const req = requests.get(id);
@@ -35,7 +51,7 @@ export function sessions({ fetcher = globalThis.fetch, now = Date.now } = {}) {
     return req;
   };
   function active() {
-    for (const [id, r] of requests) if (r.expires <= now()) requests.delete(id);
+    for (const r of requests.values()) if (r.expires <= now()) discard(r);
     return [...requests.values()];
   }
   const pending = (id) => {
@@ -56,7 +72,17 @@ export function sessions({ fetcher = globalThis.fetch, now = Date.now } = {}) {
   }
 
   return {
+    cleanup: active,
+    disconnectPhones() {
+      for (const req of requests.values())
+        if (req.origin.startsWith("phone|")) forget(req);
+    },
+    close() {
+      for (const r of requests.values()) discard(r);
+      remembered.clear();
+    },
     list: () => ({
+      codexAvailable: hasCodex(),
       saved: [...remembered.values()]
         .filter((s) => !active().some((r) => scope(r) === scope(s)))
         .map((s) => ({
@@ -68,7 +94,17 @@ export function sessions({ fetcher = globalThis.fetch, now = Date.now } = {}) {
         })),
       options,
       items: active().map(
-        ({ id, origin, capability, expires, route, test, grant, busy }) => ({
+        ({
+          id,
+          origin,
+          capability,
+          expires,
+          route,
+          test,
+          grant,
+          busy,
+          personal,
+        }) => ({
           id,
           origin,
           capability,
@@ -76,6 +112,8 @@ export function sessions({ fetcher = globalThis.fetch, now = Date.now } = {}) {
           busy,
           model: grant?.model,
           connected: !!grant,
+          personal: !!personal,
+          login: personal && !route ? personal.login : undefined,
           label: route?.label,
           models: grant ? undefined : route?.models,
           test,
@@ -105,6 +143,22 @@ export function sessions({ fetcher = globalThis.fetch, now = Date.now } = {}) {
     },
     async manage(body) {
       const { id, action, model } = body;
+      if (action === "own-start") {
+        const pending = this.start(own, { capability: body.capability });
+        return { selected: pending.id };
+      }
+      if (action === "own-run") {
+        const r = find(id);
+        allow(r.origin === own && r.grant && r.token, "unauthorized");
+        return {
+          answer: await this.request(own, r.token, "/v1/ai/run", {
+            selection: "configured",
+            capability: r.capability,
+            routing_revision: r.grant.revision,
+            [r.capability === SEARCH ? "query" : "prompt"]: body.input,
+          }),
+        };
+      }
       if (action === "revoke") {
         const target =
           requests.get(id) ?? [...remembered.values()].find((s) => s.id === id);
@@ -116,11 +170,47 @@ export function sessions({ fetcher = globalThis.fetch, now = Date.now } = {}) {
       }
       const r = pending(id);
       allow(!r.busy, "busy");
-      if (action === "connect") {
+      if (action === "personal-models") {
+        allow(r.personal && !r.route, "codex_account_required");
+        r.route = await verify(r, () => r.personal.connect());
+        return { ok: true };
+      }
+      if (action === "connect" || action === "personal-login") {
+        if (r.origin.startsWith("phone|"))
+          allow(
+            action === "connect" && ["api", "local"].includes(body.kind),
+            "personal_local_only",
+          );
+        if (action === "personal-login") {
+          // No hosted, commercial, phone or remote subscription access.
+          allow(
+            body.personalUse === true &&
+              (r.origin === own ||
+                /^http:\/\/127\.0\.0\.1:\d+$/.test(r.origin)),
+            "personal_local_only",
+          );
+          allow(hasCodex(), "codex_missing");
+        }
+        r.personal?.close();
+        r.personal = null;
         // Drop evidence before discovery, including a rejected replacement.
         remembered.delete(scope(r));
         r.route = null;
         r.test = null;
+        if (action === "personal-login") {
+          await verify(r, async () => {
+            const session = await personal({
+              capability: r.capability,
+              version,
+            });
+            if (requests.get(r.id) !== r || r.expires <= now()) {
+              session.close();
+              throw problem("expired");
+            }
+            r.personal = session;
+          });
+          return { ok: true };
+        }
         r.route = await verify(r, () =>
           connect({ ...body, capability: r.capability }, fetcher),
         );
@@ -159,6 +249,7 @@ export function sessions({ fetcher = globalThis.fetch, now = Date.now } = {}) {
       );
       r.grant = { model, revision: randomUUID(), remaining: 10 };
       r.expires = now() + 60000;
+      if (r.origin === own) this.claim(own, { id, claim: r.claim });
       return { ok: true };
     },
     claim(origin, { id, claim }) {
@@ -242,7 +333,13 @@ export function sessions({ fetcher = globalThis.fetch, now = Date.now } = {}) {
             /^(?:unauthorized|response_binding_mismatch|engine_not_connected|RELAY_(?:ROUTING_CHANGED|PROFILE_NOT_CONNECTED|MODEL_(?:NOT_AVAILABLE|TEST_REQUIRED|INVALID)|CAPABILITY_(?:OFF|NOT_GRANTED|UNSUPPORTED)|PROVIDER_HTTP_(?:401|403|404)))$/.test(
               error?.code ?? "",
             );
-          if (invalid && requests.get(r.id) === r) forget(r);
+          if (
+            (invalid ||
+              (r.personal &&
+                error?.code !== "RELAY_VERIFIABLE_SOURCES_REQUIRED")) &&
+            requests.get(r.id) === r
+          )
+            forget(r);
           throw error;
         }
         return {

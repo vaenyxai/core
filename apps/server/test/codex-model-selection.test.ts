@@ -9,6 +9,7 @@ const wire = vi.hoisted(() => ({
   status: "completed",
   error: "",
   itemType: "agentMessage",
+  searchItems: [] as Record<string, unknown>[],
 }));
 vi.mock("node:fs", async (original) => ({
   ...(await original<typeof import("node:fs")>()),
@@ -61,6 +62,9 @@ vi.mock("node:child_process", async () => {
               });
             }
             if (message.method === "turn/start") {
+              for (const item of wire.searchItems) {
+                send({ method: "item/completed", params: { item } });
+              }
               send({
                 method: "item/completed",
                 params: {
@@ -113,9 +117,25 @@ afterEach(() => {
   wire.status = "completed";
   wire.error = "";
   wire.itemType = "agentMessage";
+  wire.searchItems.length = 0;
 });
 
 describe("selected model reaches Codex on every transport", () => {
+  it("passes only explicit tool results and page targets to the task checkpoint", async () => {
+    const source = { url: "https://example.org/article" };
+    wire.searchItems.push(
+      { type: "webSearch", action: { type: "search", query: "https://example.org/query" } },
+      { type: "webSearch", action: { type: "openPage", ...source } },
+      { type: "web_search", results: [source] },
+      { type: "webSearch", results: [source], status: "failed" },
+      { type: "reasoning", text: "https://example.org/notes" },
+    );
+    const seen: unknown[] = [];
+    const reply = await new CodexProvider().sendChat(message, undefined, { onTaskSearch: (results) => seen.push(results) });
+    expect(reply.webSearchUsed).toBe(true);
+    expect(seen).toEqual([undefined, source, [source], undefined]);
+  });
+
   it.each([
     ["chat", {}],
     ["Method", { allowWeb: false }],

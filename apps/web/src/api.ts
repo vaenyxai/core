@@ -167,6 +167,7 @@ export class VaenyxRequestError extends Error {
 }
 
 export interface TaskGoal {
+  remindAt: string | null;
   id: string;
   version: number;
   title: string;
@@ -183,6 +184,17 @@ export type GoalInput = Omit<TaskGoal, "updatedAt" | "id" | "version"> &
 export const getGoals = () => requestJson<TaskGoal[]>("/v1/task-goals", { cache: "no-store" });
 export const putGoal = (input: GoalInput) =>
   requestJson<TaskGoal>("/v1/task-goals", { method: "PUT", body: JSON.stringify(input) });
+
+export type ReminderSettings = {level:"due"|"daily"|"paused"; quietStart:string;quietEnd:string};
+export type RoutineSpace = {threadId:string; chatId:string; title:string; layout:"latest"|"journal"|"gallery";results:number;invalid:number;suggestion:"review"|"gallery"|null};
+const activitySettings = <T>(path:string, change?:unknown) => requestJson<T>("/v1/"+path,
+  change ? {method:"PUT", body:JSON.stringify(change)} : {cache:"no-store"});
+export const reminders=(change?: ReminderSettings)=>activitySettings<ReminderSettings>("goal-reminders",change);
+export const getSpaces=(change?: Pick<RoutineSpace,"threadId"|"layout"> & {dismiss?:boolean})=>activitySettings<RoutineSpace[]>("routine-spaces",change);
+
+export const actionRequest=<T,>(operation?:"approve"|"cancel",value?:unknown)=>requestJson<T>(
+  "/v1/app-actions"+(operation?"/"+operation:""),
+  operation?{method:"POST",headers:{"x-vaenyx-action":"1","content-type":"application/json"},body:JSON.stringify(value)}:{cache:"no-store"});
 
 async function requestJson<T>(
   path: string,

@@ -99,3 +99,42 @@ button:active:not(:disabled) {
     flex-wrap: wrap;
   }
 }
+#trial button {
+  margin: 10px 10px 0 0;
+}
+#trial {
+  margin-bottom: 20px;
+}
+#console textarea {
+  min-height: 100px;
+  resize: vertical;
+  margin-top: 12px;
+}
+#console pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+#console a {
+  color: var(--vf-brand);
+}
+#console .device {
+  display: block;
+  font-size: 1.4em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  user-select: all;
+}
+
+#phone {
+  margin-bottom: 16px;
+}
+#phone svg {
+  display: block;
+  width: min(240px, 100%);
+  margin: 12px auto;
+  background: white;
+}
+#phone details > summary {
+  margin: 0;
+}

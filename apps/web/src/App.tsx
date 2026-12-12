@@ -382,6 +382,8 @@ import {
 } from "./task-progress.js";
 import { activityState, activityTime, scheduleChange, visibleActivity } from "./activity.js";
 import { TaskGoals } from "./TaskGoals.js";
+import { RoutineSpaces } from "./activity-spaces.js";
+import { AppActions } from "./AppActions.js";
 import {
   StructuredQuestionCard,
   questionPart,
@@ -12959,6 +12961,9 @@ This conversation is its home — feed it something to try it, and ask for chang
                       <ul>
                         {taskRuns.map((run) => (
                           <li className="task-run" key={run.id}>
+                            {run.partial && <small>{lang === "zh" ? "仅供继续核查的线索" : "Unverified leads"}</small>}
+                            {run.unchanged && <small>{lang === "zh" ? "结果无变化" : "Unchanged"}</small>}
+                            {run.resumedFrom && <small>{lang === "zh" ? "接着查" : "Resumed"}</small>}
                             {run.result.trim() ? (
                               <details className="task-run-detail">
                                 <summary>
@@ -25290,28 +25295,35 @@ function looksLikeMedicationTask(title: string): boolean {
   );
 }
 
+type ActivityAction = "schedule" | "monitor" | "resume";
 function ActivityPanel({
-  tasks, onOpenTask, onToggle,
+  tasks, onOpenTask, onToggle, allowApps, onOpenChat, goals,
 }: {
   tasks: Task[];
   onOpenTask: (task: Task) => void;
-  onToggle: (task: Task) => Promise<void>;
+  onToggle: (task: Task, action: ActivityAction) => Promise<void>;
+  allowApps: boolean;
+  onOpenChat: (chatId: string, threadId: string) => void;
+  goals: boolean;
 }) {
   const { lang, t } = useI18n();
   const zh = lang === "zh";
-  const [tab, setTab] = useState<"all" | "scheduled" | "goals">("all");
+  const [tab, setTab] = useState<"all" | "scheduled" | "goals" | "spaces" | "apps">(goals ? "goals" : "all");
   const scheduledOnly = tab === "scheduled";
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState("");
   const visible = visibleActivity(tasks, scheduledOnly);
-  async function toggle(task: Task) {
+  async function toggle(task: Task, action: ActivityAction = "schedule") {
     if (pending) return;
+    if (action === "resume" && !window.confirm(zh
+      ? "使用上次未核实的线索重新运行？会再次使用模型额度。"
+      : "Run again with the unverified leads? This uses your model allowance.")) return;
     setPending(task.id);
     setError("");
     try {
-      await onToggle(task);
+      await onToggle(task, action);
     } catch {
-      setError(zh ? "无法确认定时是否已更改，请刷新后检查。" : "Could not confirm the schedule change. Refresh to check.");
+      setError(zh ? "无法确认任务状态，请刷新后检查。" : "Could not confirm the task status. Refresh to check.");
     } finally {
       setPending(null);
     }
@@ -25328,8 +25340,16 @@ function ActivityPanel({
         <button type="button" aria-pressed={tab === "goals"} onClick={() => setTab("goals")}>
           {zh ? "目标" : "Goals"}
         </button>
+        <button type="button" aria-pressed={tab === "spaces"} onClick={() => setTab("spaces")}>
+          {zh ? "例程空间" : "Routine Spaces"}
+        </button>
+        {allowApps && <button type="button" aria-pressed={tab === "apps"} onClick={() => setTab("apps")}>
+          {zh ? "应用操作" : "App Actions"}
+        </button>}
       </div>
-      {tab === "goals" ? <TaskGoals tasks={visible} zh={zh} onOpen={onOpenTask} /> : <>
+      {tab === "apps" && allowApps ? <AppActions zh={zh} />
+        : tab === "spaces" ? <RoutineSpaces zh={zh} onOpen={onOpenChat} />
+        : tab === "goals" ? <TaskGoals tasks={visible} zh={zh} onOpen={onOpenTask} /> : <>
       {error ? <p role="alert">{error}</p> : null}
       {!visible.length ? (
         <div className="empty-state">
@@ -25381,6 +25401,15 @@ function ActivityPanel({
                 <button className="text-button" type="button" onClick={() => onOpenTask(task)}>
                   {action}
                 </button>
+                {task.canResume && <button type="button" className="text-button" disabled={pending !== null}
+                  onClick={() => void toggle(task, "resume")}>
+                  {zh ? "用未核实线索接着查" : "Resume With Unverified Leads"}
+                </button>}
+                {task.scheduleCadence && <button type="button" className="text-button" aria-pressed={!!task.notifyOnChange}
+                  disabled={pending !== null} onClick={() => void toggle(task, "monitor")}>
+                  {task.notifyOnChange ? zh ? "仅变化时提醒 ✓" : "Changes Only ✓"
+                    : zh ? "仅变化时提醒" : "Notify Only on Changes"}
+                </button>}
                 {task.scheduleCadence ? (
                   <button className="text-button" disabled={pending !== null} type="button"
                     onClick={() => void toggle(task)}>
@@ -28791,6 +28820,7 @@ function VaenyxWorkspace({
   // time, not paint home and then jump there (Oskar, 2026-07-27).
   const bootParams = new URLSearchParams(window.location.search);
   const bootTaskId = bootParams.get("task");
+  const [activityFocus, setActivityFocus] = useState(bootParams.get("tab") === "goals" ? 1 : 0);
   const bootChatId = bootParams.get("chat");
   const [requestedConversationId, setRequestedConversationId] = useState<
     string | null
@@ -29119,9 +29149,14 @@ function VaenyxWorkspace({
     }
   }
 
-  async function toggleSchedule(task: Task): Promise<void> {
-    if (!task.scheduleCadence) return;
-    await setTaskSchedule(task.id, scheduleChange(task, !task.scheduleEnabled));
+  async function toggleSchedule(task: Task, action: ActivityAction): Promise<void> {
+    if (action === "resume" && task.canResume) {
+      await retryTask(task.id);
+    } else if (task.scheduleCadence) {
+      await setTaskSchedule(task.id, action === "monitor"
+        ? { ...scheduleChange(task, !!task.scheduleEnabled), notifyOnChange: !task.notifyOnChange }
+        : scheduleChange(task, !task.scheduleEnabled));
+    }
     await refreshWorkspace();
   }
 
@@ -29416,6 +29451,14 @@ function VaenyxWorkspace({
     }
     const chatId = target.searchParams.get("chat");
     const taskId = target.searchParams.get("task");
+    if (target.searchParams.get("view") === "scheduled" && target.searchParams.get("tab") === "goals") {
+      setActivityFocus(n => n + 1);
+      setSelectedThreadId(null);
+      setMobileSidebarOpen(false);
+      setScreen("scheduled");
+      void refreshWorkspace().catch(() => undefined);
+      return true;
+    }
     if (!chatId && !taskId) return false;
     // A result that arrived after this page loaded may belong to a thread
     // the sidebar has not seen yet.
@@ -30096,7 +30139,10 @@ function VaenyxWorkspace({
           </section>
         ) : screen === "scheduled" ? (
           <ActivityPanel
-            key={workspace.mode?.id ?? "owner"}
+            key={(workspace.mode?.id ?? "owner") + ":" + activityFocus}
+            goals={!!activityFocus}
+            allowApps={!workspace.mode && viewerIsOnServerMachine()}
+            onOpenChat={openSourceConversation}
             tasks={workspace.tasks}
             onOpenTask={(task) => openThreadTask(task.id, task.threadId ?? undefined,
               task.activity?.outcomeMessageId ?? undefined)}

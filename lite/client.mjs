@@ -29,6 +29,15 @@ export async function requestLite(
   return {
     id: pending.id,
     expires: pending.expires,
+    async waitForApproval({ signal } = {}) {
+      for (;;) {
+        signal?.throwIfAborted();
+        if (Date.now() >= pending.expires) throw problem("expired");
+        const grant = await this.claim();
+        if (grant) return grant;
+        await new Promise((resolve) => globalThis.setTimeout(resolve, 1500));
+      }
+    },
     async claim() {
       const grant = await json("/v1/lite/claim", {
         id: pending.id,

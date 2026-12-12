@@ -1,3 +1,4 @@
+import { phoneAccess } from "./phone.mjs";
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
@@ -12,6 +13,8 @@ const assets = {
   "/": "index.html",
   "/app.mjs": "app.mjs",
   "/views.mjs": "views.mjs",
+  "/phone-ui.mjs": "phone-ui.mjs",
+  "/qr.mjs": "qr.mjs",
   "/theme.css": "theme.css",
   "/foundation.css": "foundation.css",
   "/interactions.css": "interactions.css",
@@ -25,7 +28,7 @@ const routes = new Map([
   ["/v1/relay/routing", "GET"],
 ]);
 
-async function read(req) {
+export async function read(req) {
   if (req.headers["content-type"]?.split(";")[0] !== "application/json")
     throw Error();
   const parts = [];
@@ -47,9 +50,10 @@ export function startLite({
   now,
   showCode = () => {},
 } = {}) {
-  const registry = sessions({ fetcher, now });
+  const registry = sessions({ fetcher, now, version });
   const pairing = createPairing({ showCode, now });
   const info = { product: "Vaenyx", edition: "lite", version };
+  const phones = phoneAccess({ registry, read, info });
   const server = http.createServer(
     { requestTimeout: 10000, headersTimeout: 8000 },
     async (req, res) => {
@@ -106,10 +110,25 @@ export function startLite({
           const body = await read(req);
           if (!pairing.valid(req.headers.authorization))
             return send(401, { error: "unauthorized" });
-          if (body.action !== "list") await registry.manage(body);
+          if (
+            typeof body.action === "string" &&
+            body.action.startsWith("phone-")
+          ) {
+            const valid = () => pairing.valid(req.headers.authorization);
+            const phone = await phones.manage(body, valid);
+            if (!valid()) return send(401, { error: "unauthorized" });
+            return send(200, phone);
+          }
+          const managed =
+            body.action !== "list" ? await registry.manage(body) : null;
           if (!pairing.valid(req.headers.authorization))
             return send(401, { error: "unauthorized" });
-          return send(200, registry.list());
+          return send(
+            200,
+            managed?.answer
+              ? managed
+              : { ...registry.list(), selected: managed?.selected },
+          );
         }
         if (!routes.has(path)) return send(404, { error: "not_found" });
         if (
@@ -155,6 +174,13 @@ export function startLite({
       }
     },
   );
+  const cleanup = globalThis.setInterval(registry.cleanup, 1000);
+  cleanup.unref();
+  server.once("close", () => {
+    globalThis.clearInterval(cleanup);
+    phones.stop();
+    registry.close();
+  });
   server.listen(port, "127.0.0.1");
   return { server };
 }
@@ -176,6 +202,13 @@ if (
           "\n",
       ),
   });
+  const shutdown = () => {
+    server.close();
+    server.closeAllConnections();
+  };
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
+  if (process.platform === "win32") process.once("SIGHUP", shutdown);
   server.on("error", (error) => {
     process.stderr.write(
       error.code === "EADDRINUSE"

@@ -1,5 +1,6 @@
 /* global document, window, navigator, localStorage */
 import { phoneOrigin, probe } from "./connection.mjs";
+import { installPhone } from "./phone.mjs";
 import version from "./version.mjs";
 
 const $ = id => document.getElementById(id);
@@ -13,6 +14,7 @@ const canScan = Boolean(plugins?.CapacitorBarcodeScanner);
 const setup = t("On your computer, open Vaenyx → Settings → Phone Access.", "在电脑上打开 Vaenyx → 设置 → 手机访问。");
 const scan = t("Scan QR Code", "扫码连接");
 const status = message => { $("status").textContent = message; };
+const lite=installPhone($,t,status,options=>plugins.CapacitorHttp.request(options));
 
 $("version").textContent = "v" + version;
 $("changes").textContent = t("Scan a computer, check its connection and open Vaenyx or Lite.", "扫码添加电脑，检查连接并打开 Vaenyx 或 Lite。");
@@ -32,6 +34,8 @@ let serial = 0;
 let delay = 5000;
 let timer;
 function present(origin) {
+  lite.clear();
+  $("action").hidden=false;
   serial++;
   pending = ready = false;
   window.clearTimeout(timer);
@@ -65,12 +69,18 @@ async function check() {
     const label = host.edition === "legacy" ? t("Older host · Edition unknown", "旧主机 · 版本未知")
       : (host.edition === "lite" ? "Vaenyx Lite" : "Vaenyx") + " · " + host.version;
     $("edition").textContent = label;
+    const phone = host.edition === "lite";
+    $("action").hidden=phone;
     $("action").textContent = t("Open", "打开") + " " + (host.edition === "lite" ? "Vaenyx Lite" : "Vaenyx");
     saved = host.origin;
     try { localStorage.setItem(storage, saved); } catch {
       status(t("This address is only available until you close the app.", "本次退出后需重新扫码。"));
     }
     $("instructions").textContent = t("Address reachable. Sign in only if this is your own computer.", "地址可用。请确认是自己的电脑再登录。");
+    if(phone){
+      $("instructions").textContent=t("Choose a task, then approve it on your computer.","选择功能后，在电脑的 Lite 上批准请求。");
+      lite.open(host.origin);
+    }
     $("reset").textContent = t("Forget This Address", "忘记此地址");
     ready = true;
     delay = 5000;
@@ -136,9 +146,15 @@ $("action").onclick = async () => {
   finally { if (!pending) $("action").disabled = false; }
 };
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) window.clearTimeout(timer);
+  if (document.hidden) {
+    window.clearTimeout(timer);
+    serial++;
+    ready=pending=false;
+    lite.clear();
+    $("action").hidden=false;
+  }
   else if (saved) void check();
 });
-window.addEventListener("online", () => { if (saved && !document.hidden) void check(); });
+window.addEventListener("online", () => { if (saved && !ready && !document.hidden) void check(); });
 present(saved);
 if (saved) void check();

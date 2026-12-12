@@ -8423,6 +8423,14 @@ select {
 .schedule-monthday-input {
   width: 56px;
 }
+.activity-area .action-copy {
+  width: 100%;
+  box-sizing: border-box;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: inherit;
+  background: transparent;
+}
 .activity-filters, .activity-area .scheduled-actions {
   display: flex;
   flex-wrap: wrap;
@@ -8488,6 +8496,10 @@ select {
 }
 .goal-check input { width: 18px; height: 18px; flex: none; }
 .activity-area progress { width: 100%; accent-color: var(--accent); }
+.activity-area .space-grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr)); }
+.activity-area .space-grid > article { align-content:start; min-width:0; overflow:auto }
+.activity-area .scheduled-card summary { cursor:pointer; padding-block:6px; }
+.activity-area button.scheduled-card { text-align:start; color:inherit; }
 .scheduled-list {
   display: grid;
   grid-template-columns: 1fr;
