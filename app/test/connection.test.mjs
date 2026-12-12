@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync as read } from "node:fs";
 import { resolve } from "node:path";
+import { Buffer } from "node:buffer";
+import { clearTimeout, setTimeout } from "node:timers";
+import { URL } from "node:url";
 const readFileSync = (path, encoding) => read(resolve(import.meta.dirname, "..", path), encoding);
 import { phoneOrigin, probe } from "../src/connection.mjs";
 import {phoneSession} from "../src/phone.mjs";
@@ -102,4 +105,73 @@ test("bridge always uses local code and Android cannot back up connection data",
   assert.match(manifest, /android:allowBackup="false"/);
   assert.match(manifest, /android:usesCleartextTraffic="false"/);
   assert.match(readFileSync("ios/App/App/Info.plist", "utf8"), /NSCameraUsageDescription/);
+});
+
+test("workspace is launched only after confirming a supported host", async () => {
+  const ids = new Map();
+  const element = id => {
+    if (!ids.has(id)) ids.set(id, { setAttribute() {}, focus() {}, value: "" });
+    return ids.get(id);
+  };
+  const requests = [];
+  const opened = [];
+  const storage = new Map();
+  const listeners = new Map();
+  const document = {
+    documentElement: {},
+    getElementById: element,
+    addEventListener: (event, listener) => listeners.set(event, listener),
+    hidden: false,
+  };
+  const window = {
+    addEventListener() {},
+    clearTimeout,
+    setTimeout,
+    Capacitor: {
+      isNativePlatform: () => true,
+      Plugins: {
+        CapacitorHttp: { request: async ({url}) => {
+          requests.push(url);
+          return { url, status: 200,
+            data: { product: "Vaenyx", edition: "core", version: "0.4.14.21-dev" } };
+        }},
+        VaenyxWorkspace: { open: async ({origin}) => opened.push(origin) },
+        Browser: { open: async () => assert.fail("Default action opened a browser") },
+      },
+    },
+  };
+  const localStorage = {
+    getItem: key => storage.get(key),
+    setItem: (key, value) => storage.set(key, value),
+  };
+  const source = readFileSync("src/mobile.mjs", "utf8")
+    .replace("./connection.mjs", new URL("../src/connection.mjs", import.meta.url).href)
+    .replace("./phone.mjs", new URL("../src/phone.mjs", import.meta.url).href)
+    .replace('import version from "./version.mjs";', 'const version = "test";')
+    .replace('const $ = id', 'const { document, window, navigator, localStorage } = globalThis.__testMobile;\nconst $ = id');
+  globalThis.__testMobile = { document, window, localStorage, navigator: { language: "en" } };
+  try {
+    await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
+    const submit = () => element("form").onsubmit({ preventDefault() {} });
+    element("address").value = site + "/login";
+    submit();
+    assert.equal(requests.length, 0);
+    element("address").value = site;
+    submit();
+    assert.equal(element("host").textContent, site);
+    assert.equal(opened.length, 0);
+    await element("action").onclick();
+    assert.deepEqual(requests, [site + "/v1/companion"]);
+    assert.equal(element("host").textContent, "home");
+    assert.equal(element("full-address").textContent, site);
+    assert.equal(element("connection-details").open, false);
+    assert.equal(opened.length, 0);
+    await element("action").onclick();
+    assert.deepEqual(opened, [site]);
+    document.hidden = true;
+    listeners.get("visibilitychange")();
+    assert.equal(element("open-browser").hidden, true);
+  } finally {
+    delete globalThis.__testMobile;
+  }
 });

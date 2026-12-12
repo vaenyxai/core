@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="workspace_back">返回</string>
+    <string name="workspace_reload">重试</string>
+    <string name="workspace_offline">无法打开 Vaenyx。请检查连接后重试。</string>
+    <string name="workspace_external_error">没有可用的浏览器打开此链接。</string>
+</resources>

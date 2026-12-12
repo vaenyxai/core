@@ -1,5 +1,9 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
+    <string name="workspace_back">Back</string>
+    <string name="workspace_reload">Retry</string>
+    <string name="workspace_offline">Could not open Vaenyx. Check the connection and try again.</string>
+    <string name="workspace_external_error">No browser is available to open this link.</string>
     <string name="app_name">Vaenyx</string>
     <string name="title_activity_main">Vaenyx</string>
     <string name="package_name">app.vaef.vaenyx</string>

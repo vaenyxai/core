@@ -937,8 +937,10 @@ Read this inside the app: **Settings → Manual**.
 
 ## 11. Using it away from the computer
 
-- **Mobile companion** — Scan the Phone Access QR, check the computer address,
-  then open the sign-in page in your browser. Forgetting an address does not sign you out.
+- **Mobile companion** — Scan the Phone Access QR and check the computer address.
+  Tap **Open Vaenyx** to sign in and use the workspace in the app. The full
+  address is under **Connection Details**. To end your session, use **Sign Out**
+  in the workspace before forgetting the computer.
   For Lite use **Connect My Phone** on your computer with your own HTTPS-enabled
   Tailscale account on both devices. Scan the address, select an operation,
   match the request number, test and approve in Lite. Check approval on your
@@ -1193,7 +1195,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.21-dev** · last updated 2026-12-12.
+Manual for **v0.4.14.22-dev** · last updated 2026-12-13.
 Keep this file up to date whenever a feature changes.
 
 

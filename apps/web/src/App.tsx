@@ -1064,7 +1064,9 @@ function AuthScreen({
             asks about subscriptions, keys and the phone in order, every
             fresh account, right after Create. */}
         <p className="privacy-note">
-          Local-first / 127.0.0.1 / Owner-controlled
+          {window.location.hostname === "localhost"
+            ? "Local-first / Owner-controlled"
+            : "Sign in to the Vaenyx workspace on your computer"}
         </p>
       </section>
     </main>

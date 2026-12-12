@@ -1,10 +1,10 @@
 # Vaenyx Mobile Companion
 
-Scan the QR in Phone Access or type the same address. Check that the displayed host matches the computer. Full Vaenyx signs in through a system browser tab. Forget This Address clears the saved address. To sign out, also sign out on the host page.
+Scan the QR in Phone Access or type the same address. Match it to the address on your computer before connecting. Full Vaenyx opens in a fullscreen workspace with the existing host login. To sign out, use Sign Out in that workspace. Connection Details shows the address and lets you forget the computer.
 
 For Lite, enable Connect My Phone on your personal tailnet, then scan the private address on port 8443. Choose text or search. Match the request number, test and approve on the computer, then check approval within one minute on the phone. No prompt is sent until you select Send. Approval and results stay in memory. Leaving the app clears them. The desktop can revoke access. Test a second device, expiry, revocation, app backgrounding and a disconnected host before release.
 
-The privileged view runs packaged files only. A QR supplies one HTTPS Tailscale origin with no path, query, credentials or fragment. The read-only check requests `/v1/companion`. Only an HTTP 404 allows a fallback to `/health`, displayed as an unknown edition. A response describes reachability, not proof of the owner's identity. The phone stores the confirmed origin locally. It never needs model keys, an Owner password or remote code in the bridge. The host must already have Phone Access configured. A computer's loopback address will not work on another device.
+The Capacitor view runs packaged files. Full Vaenyx opens the confirmed HTTPS origin in a separate native web view without a Capacitor bridge. The workspace uses the host's own password form and cookies. External HTTPS links explicitly tapped by the user can open in the system browser. A QR supplies one HTTPS Tailscale origin with no path, query, credentials or fragment. The read-only check requests `/v1/companion` and falls back to `/health` only on HTTP 404. The phone stores the confirmed origin. Enable Phone Access on the computer before pairing.
 
 ## Build
 
@@ -20,4 +20,4 @@ Use Node 24 or newer and run these commands from `app/`.
 ## Device Checks
 
 - Test scanning and manual entry across a new install and a relaunch. Verify Core, Lite and a legacy host, a denied camera request, a malformed QR, missing connectivity, reconnect and forgetting while a check is pending.
-- Confirm no scanner can silently open an address. Confirm the authentication page opens outside the bridge. Inspect final merged permissions and dependency notices on each platform. Review privacy disclosures and provide a separate review environment before store submission.
+- Confirm no scanner can silently open an address. Check the fullscreen sign-in, composer with the keyboard open, back, attachment picking and loss of connectivity. Verify that redirects to other origins stay out of the workspace and that tapped external links open separately. Confirm that the remote page has no Capacitor bridge. Inspect final merged permissions and dependency notices before store submission.

@@ -4,6 +4,11 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.js";
 import { LanguageProvider } from "./i18n.js";
 import "./styles.css";
+import "./phone-workspace.css";
+
+if (navigator.userAgent.includes("VaenyxWorkspace/1")) {
+  document.documentElement.classList.add("phone-workspace");
+}
 
 // Keep one local entrance so the login cookie always lands on the same
 // origin: 127.0.0.1 visits hop to localhost before the app mounts. Lives in

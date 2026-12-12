@@ -9,9 +9,12 @@
     <script type="module" src="mobile.mjs"></script>
   </head>
   <body>
-    <header><strong>Vaenyx</strong><details><summary id="version"></summary><p id="changes"></p></details></header>
+    <header>
+      <div class="wordmark"><img src="mark.svg" width="29" height="29" alt=""><strong>Vaenyx</strong></div>
+      <details class="app-info"><summary id="version"></summary><p id="changes"></p></details>
+    </header>
     <main>
-      <img src="mark.svg" width="80" height="80" alt="">
+      <img class="hero-mark" src="mark.svg" width="72" height="72" alt="">
       <h1 id="title"></h1>
       <p id="instructions"></p>
       <section id="pair">
@@ -24,9 +27,9 @@
           </form>
         </details>
       </section>
-      <section id="connection" hidden>
-        <output id="host"></output>
-        <p id="edition"></p>
+      <section id="connection" aria-labelledby="title" hidden>
+        <output id="host" class="host"></output>
+        <p id="edition" class="edition"></p>
         <button id="action" type="button"></button>
         <div id="lite" hidden>
           <select id="capability">
@@ -39,7 +42,13 @@
           <div id="answer" role="status"></div>
           <button type="button" class="secondary" id="end" hidden></button>
         </div>
-        <button id="reset" type="button" class="secondary"></button>
+        <details id="connection-details">
+          <summary id="connection-info"></summary>
+          <output id="full-address"></output>
+          <button id="open-browser" type="button" class="secondary" hidden></button>
+          <button id="reset" type="button" class="secondary"></button>
+        </details>
+        <button id="cancel" type="button" class="secondary"></button>
       </section>
       <p id="status" role="status" aria-live="polite"></p>
     </main>

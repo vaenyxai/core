@@ -1,0 +1,37 @@
+/* The dedicated phone workspace provides safe-area padding outside the page. */
+@media (max-width: 760px) {
+  .phone-workspace .auth-card {
+    width: min(100%, 400px);
+    max-width: 100%;
+    padding: 26px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .phone-workspace .auth-brand {
+    margin-bottom: 28px;
+  }
+
+  .phone-workspace .auth-form input,
+  .phone-workspace .auth-form button {
+    min-height: 48px;
+    font-size: 16px;
+  }
+
+  .phone-workspace .ask-vaenyx-composer {
+    padding-inline: 10px;
+  }
+
+  .phone-workspace .ask-vaenyx-composer-box {
+    border-radius: 25px;
+  }
+
+  .phone-workspace .ask-vaenyx-composer-box textarea {
+    font-size: 16px;
+  }
+
+  .phone-workspace .ask-vaenyx-composer-box .primary-button {
+    border-radius: 20px;
+  }
+}
