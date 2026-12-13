@@ -8,6 +8,10 @@ The Capacitor view runs packaged files. Full Vaenyx opens the confirmed HTTPS or
 
 Phone updates are checked independently of the host version. On Google Play, **Update** begins the optional background download and **Install And Restart** completes it. On a public App Store build, **Update** opens the app's product page. TestFlight provides beta notifications and optional automatic updates. The version menu has a manual store entry. **Later** hides the same prompt for up to one day.
 
+The Lite result screen includes **Report AI Response**. Core exposes the same
+form in its workspace. Reports go to the operator's service with the selected
+category and any text the user typed in the form.
+
 ## Build
 
 Use Node 24 or newer and run these commands from `app/`.

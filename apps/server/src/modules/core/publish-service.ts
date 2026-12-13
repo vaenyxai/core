@@ -138,6 +138,26 @@ export async function setPublishingPause(
   return paused;
 }
 
+export async function fetchAiReportInbox(
+  serviceUrl: string,
+  token: string,
+  before: string | undefined,
+  fetchImpl: typeof fetch = fetch,
+): Promise<unknown | null> {
+  try {
+    const url = new URL(`${serviceUrl}/admin/ai-reports`);
+    if (before) url.searchParams.set("before", before);
+    const response = await fetchImpl(url, {
+      headers: { authorization: `Bearer ${token}` },
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+    });
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
 // POST /publish — hand the collected declarative files to the service, which
 // stamps the byline, commits with the bot token, and returns the commit sha.
 export async function publishViaService(

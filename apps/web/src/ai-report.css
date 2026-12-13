@@ -1,0 +1,28 @@
+.ai-report-dialog {
+  width: min(29rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  color: var(--text, #f2efe9);
+  background: var(--bg-raised, #2b2926);
+  border: 1px solid var(--line, #514942);
+  border-radius: 18px;
+  padding: 1.25rem;
+  text-align: start;
+}
+
+.ai-report-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+.ai-report-dialog h2 { margin-block-start: 0; }
+.ai-report-dialog p { max-width: none; }
+.ai-report-dialog label { display: grid; gap: .35rem; margin-block: .8rem; }
+.ai-report-dialog select,
+.ai-report-dialog textarea {
+  width: 100%;
+  padding: .5rem;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line, #514942);
+  border-radius: .5rem;
+}
+.ai-report-actions { display: flex; justify-content: flex-end; gap: .55rem; }
+.ai-report-trigger { min-height: 40px; }

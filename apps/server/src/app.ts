@@ -411,7 +411,7 @@ export async function buildApp(
     "default-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     `script-src 'self'${inlineScriptHashes.length ? ` ${inlineScriptHashes.join(" ")}` : ""}`,
-    "connect-src 'self'",
+    "connect-src 'self' https://publish.vaenyx.ai/ai-reports",
     // blob: in img-src carries the instant photo thumbnail (a local object
     // URL shown while the upload runs) — same-origin blobs only, no remote
     // fetch is opened up by it.

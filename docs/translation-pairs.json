@@ -22,8 +22,8 @@
     {
       "en": "docs/user-manual.md",
       "zh": "docs/user-manual.zh.md",
-      "enBlob": "b0a191bbbb2552776340f6eb3cfbff5328306753",
-      "zhBlob": "b60741a5e030b459e339e4b279e5b2ad84d10057"
+      "enBlob": "7fbb82fe067a7482e361aa225b5677d68aaba103",
+      "zhBlob": "830284930d8525fb9420bf1488a73bb785ea130d"
     },
     {
       "en": "docs/MIGRATE-TO-NEW-PC.md",
@@ -46,8 +46,8 @@
     {
       "en": "docs/legal/privacy-policy.md",
       "zh": "docs/legal/privacy-policy.zh.md",
-      "enBlob": "5484af095d87c1ead9f247e4f6cd4d9dc9579551",
-      "zhBlob": "4bd5e34f3fd2ca30967defff82ac21967e4a81b2"
+      "enBlob": "41c3e6e6d1ffca5898abd95f4f7c77e78286d280",
+      "zhBlob": "721e8758208bfdb3c300ac4bb2710e4542e191a6"
     },
     {
       "en": "docs/legal/contributor-agreement.md",
@@ -66,6 +66,12 @@
       "zh": "docs/legal/implementation-status.zh.md",
       "enBlob": "f134e2e84e1bc100e285286a9fdfa011628b2438",
       "zhBlob": "1f7328fde2860ee579bcdd3c550700b90815072b"
+    },
+    {
+      "en": "docs/legal/ai-report-data-schedule.md",
+      "zh": "docs/legal/ai-report-data-schedule.zh.md",
+      "enBlob": "8bfa3909550e2a9c3a9eec13c332f42b4b49a932",
+      "zhBlob": "d25d7e4e0ebb705d10316b179b9f05de40f114e8"
     },
     {
       "en": "docs/legal/THIRD_PARTY_NOTICES.md",

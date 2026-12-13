@@ -3,9 +3,10 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src https://publish.vaenyx.ai/ai-reports; base-uri 'none'; form-action 'none'; frame-src 'none'">
     <title>Vaenyx</title>
     <link rel="stylesheet" href="mobile.css">
+    <link rel="stylesheet" href="ai-report.css">
     <script type="module" src="mobile.mjs"></script>
   </head>
   <body>
@@ -46,6 +47,7 @@
           <textarea id="message" rows="4" maxlength="20000" autocomplete="off" hidden></textarea>
           <button type="button" id="run"></button>
           <div id="answer" role="status"></div>
+          <button type="button" class="subtle" id="report-answer" hidden></button>
           <button type="button" class="secondary" id="end" hidden></button>
         </div>
         <details id="connection-details">

@@ -2539,6 +2539,20 @@ export function fetchPublishPause(): Promise<PublishPauseState> {
   return requestJson<PublishPauseState>("/v1/publish/pause");
 }
 
+export interface AiReportReceipt {
+  id: string;
+  category: string;
+  detail: string;
+  language: string;
+  noticeVersion: string;
+  receivedAt: string;
+}
+
+export function fetchAiReports(before?: string): Promise<{ reports: AiReportReceipt[] }> {
+  const query = before ? `?before=${encodeURIComponent(before)}` : "";
+  return requestJson<{ reports: AiReportReceipt[] }>(`/v1/publish/ai-reports${query}`);
+}
+
 export function setPublishPause(paused: boolean): Promise<PublishPauseState> {
   return requestJson<PublishPauseState>("/v1/publish/pause", {
     method: "POST",

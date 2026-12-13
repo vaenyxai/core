@@ -15,6 +15,7 @@ The **Schedule** is the factual record of what is built today and what data actu
 | [`terms-of-service.md`](terms-of-service.md) | The master agreement covering your licence to use Vaenyx, self-hosting, third-party model providers, the Community Library, sharing, and Merit. | EN + [ZH](terms-of-service.zh.md) |
 | [`privacy-policy.md`](privacy-policy.md) | How Vaenyx handles your data, including its local-first design, the rules any data flow must satisfy, and your access, correction and complaint rights. | EN + [ZH](privacy-policy.zh.md) |
 | [`implementation-status.md`](implementation-status.md) | **The Schedule** — what is built in this release, exactly what leaves your device, and what remains unverified. Generated from a machine-readable source, not hand-written. | EN only |
+| [`ai-report-data-schedule.md`](ai-report-data-schedule.md) | Schedule supplement for optional in-app reports of AI responses. | EN + [ZH](ai-report-data-schedule.zh.md) |
 | [`contributor-agreement.md`](contributor-agreement.md) | The agreement you accept each time you publish content to the Community Library. | EN + [ZH](contributor-agreement.zh.md) |
 | [`trademark-policy.md`](trademark-policy.md) | How the Vaenyx name and logo may be used. | EN + [ZH](trademark-policy.zh.md) |
 | [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) | Notices for the third-party components and services included with or connected to Vaenyx. | EN only |

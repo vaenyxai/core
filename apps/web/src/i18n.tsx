@@ -179,7 +179,7 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     // 2.6 here while the app recorded 3.0 against every acknowledgement, so a
     // record said one thing and this table another; both now say 3.1, which is
     // the version that ships Part N.
-    "legal.copyVersion": "3.2",
+    "legal.copyVersion": "3.3",
     "legal.disclaimer.aiGeneral.composer":
       "AI can make mistakes. Check important information.",
     "legal.disclaimer.community.browse":
@@ -599,7 +599,7 @@ const STRINGS: Record<Lang, Record<string, string>> = {
     "routine.confirm.onePerLine": "一行一个",
     "routine.confirm.run": "运行",
     "routine.confirm.cancel": "取消",
-    "legal.copyVersion": "3.2",
+    "legal.copyVersion": "3.3",
     "legal.disclaimer.aiGeneral.composer": "AI 可能出错,重要信息请自行核对。",
     "legal.disclaimer.community.browse":
       "社区 Method 与 Routine 由社区成员制作,Vaenyx 不为其背书,也不构成专业建议;'Verified' 仅表示已通过自动检查。",

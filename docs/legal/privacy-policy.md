@@ -36,7 +36,7 @@ clauses below govern.*
 
 1.4 The Current Implementation and Data-Handling Schedule is not part of the Terms of Service and does not promise that a capability exists or will be provided. Part A of that Schedule is incorporated into this Policy solely as the current factual description of our information-handling practices. Only a data flow expressly marked "active" for the version or service concerned describes an active Operator data flow.
 
-1.5 A reference in this Policy to handling that may occur if a capability is available does not state or promise that the capability exists. Current capability status is stated in the dated Schedule and product interface.
+1.5 A reference in this Policy to handling that may occur if a capability is available does not state or promise that the capability exists. Current capability status is stated in the dated Schedule and product interface. In-app AI reporting is described in the [AI Reports Schedule Supplement](ai-report-data-schedule.md) when the service accepts reports.
 
 1.6 Point-of-Use Notices supplement this Policy and do not reduce its protections. If a proposed data flow is broader than this Policy, the applicable Schedule entry or the notice presented to the individual, the broader flow must remain disabled until the materials and implementation are reconciled and any required consent is obtained.
 

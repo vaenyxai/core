@@ -452,6 +452,7 @@ import {
   clearServiceSession,
   fetchServiceAcceptances,
   fetchPublishingPause,
+  fetchAiReportInbox,
   setPublishingPause,
   fetchServiceIdentity,
   getServiceSession,
@@ -12460,6 +12461,32 @@ export async function registerGatewayRoutes(
             envOverride: state.envOverride,
           }
         : { available: false, paused: false, envOverride: false };
+    },
+  );
+
+  app.get<{ Querystring: { before?: string } }>(
+    "/v1/publish/ai-reports",
+    {
+      schema: {
+        querystring: Type.Object(
+          { before: Type.Optional(Type.String({ maxLength: 60 })) },
+          { additionalProperties: false },
+        ),
+      },
+    },
+    async (request, reply) => {
+      reply.header("Cache-Control", "no-store");
+      const owner = requireOwner(request);
+      if (!owner || owner.modeId !== null || !isLocalDirectRequest(request)) {
+        return reply.code(403).send({ error: "Local operator access required." });
+      }
+      const service = context.config.publishServiceUrl;
+      const session = service ? getServiceSession(context.database, owner.id) : null;
+      const inbox = service && session
+        ? await fetchAiReportInbox(service, session.token, request.query.before)
+        : null;
+      if (!inbox) return reply.code(503).send({ error: "Report inbox unavailable." });
+      return inbox;
     },
   );
 

@@ -1,6 +1,9 @@
 import {RelayModelRouting} from "./RelayModelRouting";
 import {RelayApiConnections} from "./RelayApiConnections";
 import { RelayConnectPanel } from "./RelayConnectPanel.js";
+import { openAiReport, reportLabel } from "./ai-report.mjs";
+import { AiReportInbox } from "./AiReportInbox.js";
+import "./ai-report.css";
 import { LocalFilesPanel } from "./LocalFilesPanel.js";
 import { HouseholdBoard } from "./household-board";
 import { HouseholdJournalContent } from "./household-result";
@@ -12189,6 +12192,11 @@ This conversation is its home — feed it something to try it, and ask for chang
                         />
                       )}
                       {renderStructuredQuestion(node.message)}
+                      {node.message.role === "assistant" && node.message.status === "completed" ? (
+                        <button className="secondary-button ai-report-trigger" type="button" onClick={() => openAiReport(lang)}>
+                          {reportLabel(lang)}
+                        </button>
+                      ) : null}
                     </article>
                   ) : node.kind === "journal" ? (
                     <article
@@ -12421,6 +12429,11 @@ This conversation is its home — feed it something to try it, and ask for chang
                       }
                       text={message.content}
                     />
+                    {message.status === "completed" ? (
+                      <button className="secondary-button ai-report-trigger" type="button" onClick={() => openAiReport(lang)}>
+                        {reportLabel(lang)}
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
               </article>
@@ -13073,6 +13086,11 @@ This conversation is its home — feed it something to try it, and ask for chang
                     />
                   )}
                   {renderStructuredQuestion(message)}
+                  {message.role === "assistant" && message.status === "completed" ? (
+                    <button className="secondary-button ai-report-trigger" type="button" onClick={() => openAiReport(lang)}>
+                      {reportLabel(lang)}
+                    </button>
+                  ) : null}
                   {message.webSearchUsed ? (
                     <span className="web-search-chip">Web search used</span>
                   ) : null}
@@ -21898,6 +21916,7 @@ function PublishPausePanel() {
             ? t("settings.community.live")
             : t("settings.community.paused")}
       </button>
+      {["127.0.0.1", "localhost", "[::1]"].includes(window.location.hostname) ? <AiReportInbox /> : null}
     </section>
   );
 }
@@ -24878,7 +24897,7 @@ function buildRoutineInputSkeleton(schema: unknown): Record<string, unknown> {
 // 3.1 → 3.2 (2026-09-27): C6 (the takeoff quantities footnote) is added and
 // F4 adopts the wording the app already ships. No consent string changed, so
 // LEGAL_CONSENT_FLOOR stays where it is and nobody is re-asked.
-const LEGAL_COPY_VERSION = "3.2";
+const LEGAL_COPY_VERSION = "3.3";
 
 // The K3 activation floor: a recorded activation below this is treated as not
 // given — re-opening sharing walks through K3 again instead of silently

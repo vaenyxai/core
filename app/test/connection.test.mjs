@@ -148,6 +148,7 @@ test("workspace is launched only after confirming a supported host", async () =>
   const source = readFileSync("src/mobile.mjs", "utf8")
     .replace("./connection.mjs", new URL("../src/connection.mjs", import.meta.url).href)
     .replace("./phone.mjs", new URL("../src/phone.mjs", import.meta.url).href)
+    .replace("./ai-report.mjs", new URL("../../apps/web/src/ai-report.mjs", import.meta.url).href)
     .replace('import version from "./version.mjs";', 'const version = "test";')
     .replace('const $ = id', 'const { document, window, navigator, localStorage } = globalThis.__testMobile;\nconst $ = id');
   globalThis.__testMobile = { document, window, localStorage, navigator: { language: "en" } };
@@ -174,6 +175,7 @@ test("workspace is launched only after confirming a supported host", async () =>
     assert.equal(element("host").textContent, "home");
     assert.equal(element("full-address").textContent, site);
     assert.equal(element("connection-details").open, false);
+    assert.equal(element("report-answer").hidden, true);
     assert.equal(opened.length, 0);
     await element("action").onclick();
     assert.deepEqual(opened, [site]);

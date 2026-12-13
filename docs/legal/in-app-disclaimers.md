@@ -403,6 +403,13 @@ consent for it is sought at that point.
 - **ZH:** "该社区条目已发布更新的版本。更新会用发布者的新版本替换你已安装的这一份;你不做任何操作,现在这一份也会继续正常工作。"
 - **Behaviour:** Persistent while a newer version exists. **Neutral by construction:** the string states availability, never a recommendation — no "update now", no urgency, no badge implying something is wrong with the installed copy, because Vaenyx would then be vouching for third-party content it has not reviewed. Nothing updates itself: user-side auto-update is prohibited (Note 7.14), so this notice is the only path from a new version to an installed one. Choosing to update runs the ordinary install flow, which means D2 is shown again — an update is a fresh install of someone else's content, and the install-time disclaimer applies to it exactly as it did the first time. Content that must reach installed copies without the user choosing is handled by takedown and index removal (ToS 8.5), which is an operator control, not an author one.
 
+**D6a — `legal.notice.aiReport`**
+
+- **Placement** — Beside the reason and optional text in Report AI Response, before sending. The privacy link opens the Policy and Schedule. Sending is a separate affirmative action for each report.
+- **EN** — Vae Foundry receives the category and any text you enter below to review harmful AI output. Cloudflare processes and stores reports on its international network. A coded network identifier is kept briefly to limit abuse. Your conversation, attachments and account details are never added automatically. Leave out personal information, credentials and full conversations. Sending is optional.
+- **ZH** — Vae Foundry 会收到你选择的类别和在下方输入的文字，用于审查有害 AI 内容。Cloudflare 在其全球网络上处理和保存举报。为防止滥用，系统会短期保留经编码的网络标识。对话、附件和账号资料均不会自动附上。请勿填写个人信息、凭据或完整对话。是否发送由你决定。
+- **Evidence** — The report receipt records this notice version, the displayed language and the time of submission. Neither the user's local profile nor its ID goes to the service.
+
 ### Part E — Merit and Creator UI
 
 **E1 — `legal.disclaimer.merit`**
