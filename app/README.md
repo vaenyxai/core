@@ -1,6 +1,6 @@
 # Vaenyx Mobile Companion
 
-Scan the QR in Phone Access or type the same address. Match it to the address on your computer before connecting. Full Vaenyx opens in a fullscreen workspace with the existing host login. To sign out, use Sign Out in that workspace. Connection Details shows the address and lets you forget the computer.
+Scan the QR in Phone Access or type the same address. Match it to the address on your computer before connecting. Full Vaenyx opens in a fullscreen workspace with the existing host login. To sign out, use Sign Out in that workspace. Connection Details shows the address and lets you forget the computer. The pairing screen links to the Privacy Policy and Community account deletion instructions before connecting a computer.
 
 For Lite, enable Connect My Phone on your personal tailnet, then scan the private address on port 8443. Choose text or search. Match the request number, test and approve on the computer, then check approval within one minute on the phone. No prompt is sent until you select Send. Approval and results stay in memory. Leaving the app clears them. The desktop can revoke access. Test a second device, expiry, revocation, app backgrounding and a disconnected host before release.
 

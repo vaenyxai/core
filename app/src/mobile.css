@@ -18,6 +18,9 @@ summary { display:flex; min-height:44px; align-items:center; cursor:pointer; col
 button,input { display:block; width:100%; padding:.86rem 1rem; font:inherit; border-radius:16px; min-height:48px; margin:10px 0; border:1px solid #514942 }
 button { background:var(--warm); border-radius:999px; font-weight:650; border:1px solid transparent; color:#341e19; cursor:pointer }
 button.secondary { border-color:#514942; background:transparent; color:inherit }
+footer { display:flex; flex-wrap:wrap; justify-content:center; margin-top:18px }
+button.subtle { width:auto; min-height:44px; padding:.35rem .7rem; margin:0;
+  background:transparent; color:var(--soft); font-size:.875rem; font-weight:400; text-decoration:underline; text-underline-offset:.2em }
 input { background:var(--surface); color:#f2efe9 }
 button:disabled { opacity:.55; cursor:progress }
 button:active:not(:disabled) { transform:scale(.98) }

@@ -115,6 +115,7 @@ test("workspace is launched only after confirming a supported host", async () =>
   };
   const requests = [];
   const opened = [];
+  const externalPages = [];
   const storage = new Map();
   const listeners = new Map();
   const document = {
@@ -136,7 +137,7 @@ test("workspace is launched only after confirming a supported host", async () =>
             data: { product: "Vaenyx", edition: "core", version: "0.4.14.21-dev" } };
         }},
         VaenyxWorkspace: { open: async ({origin}) => opened.push(origin) },
-        Browser: { open: async () => assert.fail("Default action opened a browser") },
+        Browser: { open: async ({ url }) => externalPages.push(url) },
       },
     },
   };
@@ -152,6 +153,14 @@ test("workspace is launched only after confirming a supported host", async () =>
   globalThis.__testMobile = { document, window, localStorage, navigator: { language: "en" } };
   try {
     await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
+    assert.deepEqual(externalPages, []);
+    await element("privacy-policy").onclick();
+    await element("delete-account").onclick();
+    assert.deepEqual(externalPages, [
+      "https://github.com/vaenyxai/core/blob/main/docs/legal/privacy-policy.md",
+      "https://github.com/vaenyxai/core/blob/main/docs/account-deletion.md",
+    ]);
+    assert.deepEqual(requests, []);
     const submit = () => element("form").onsubmit({ preventDefault() {} });
     element("address").value = site + "/login";
     submit();
@@ -168,6 +177,7 @@ test("workspace is launched only after confirming a supported host", async () =>
     assert.equal(opened.length, 0);
     await element("action").onclick();
     assert.deepEqual(opened, [site]);
+    assert.equal(externalPages.length, 2);
     document.hidden = true;
     listeners.get("visibilitychange")();
     assert.equal(element("open-browser").hidden, true);

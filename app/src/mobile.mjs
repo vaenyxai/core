@@ -28,6 +28,28 @@ $("store-update").onclick = async () => {
   catch { status(t("Could not open the update page.", "无法打开更新页面。")); }
   finally { button.disabled = false; }
 };
+const docs = "https://github.com/vaenyxai/core/blob/main/docs/";
+function linkDocument(id, title, path) {
+  const button = $(id);
+  button.textContent = title;
+  button.onclick = async () => {
+    if (button.disabled) return;
+    button.disabled = true;
+    const url = docs + path;
+    try {
+      if (plugins?.Browser?.open) await plugins.Browser.open({ url });
+      else window.open(url, "_blank", "noopener,noreferrer");
+    } catch {
+      status(t("Could not open this page. Check your connection.", "无法打开页面，请检查网络。"));
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+linkDocument("privacy-policy", t("Privacy Policy", "隐私政策"),
+  t("legal/privacy-policy.md", "legal/privacy-policy.zh.md"));
+linkDocument("delete-account", t("Request Account Deletion", "申请删除账号"),
+  t("account-deletion.md", "account-deletion.zh.md"));
 $("scan").textContent = scan;
 $("scan").hidden = !canScan;
 $("enter").textContent = t("Enter Address", "手动输入地址");

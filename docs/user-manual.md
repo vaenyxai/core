@@ -947,6 +947,10 @@ Read this inside the app: **Settings → Manual**.
   phone within one minute. Only a local text model or your own supported API
   key can serve this connection. Leaving the phone app clears the session.
   Turn off phone access in Lite to revoke grants and stop its phone listener.
+- **Phone privacy and account deletion** — Open **Privacy Policy** or
+  **Request Account Deletion** below the pairing controls. Both links work
+  before pairing. In the Core workspace, the Community tab also links to
+  account deletion when you are signed in to publish.
 - **Phone updates** — Tap the version for **Check for Updates**. On Android
   the app can download an available Play update while you work. When it is
   ready, choose **Install And Restart**. On iPhone an available App Store
@@ -1200,7 +1204,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.23-dev** · last updated 2026-12-13.
+Manual for **v0.4.14.24-dev** · last updated 2026-12-13.
 Keep this file up to date whenever a feature changes.
 
 

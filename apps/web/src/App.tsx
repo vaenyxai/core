@@ -25438,7 +25438,7 @@ function ActivityPanel({
 // Browsing and installing work without an account, so it hides itself when
 // publishing isn't configured on this server.
 function CommunityIdentityBar() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [state, setState] = useState<PublishState | null>(null);
 
   useEffect(() => {
@@ -25493,6 +25493,18 @@ function CommunityIdentityBar() {
           >
             Sign out
           </button>
+          <a
+            className="text-button"
+            href={
+              lang === "zh"
+                ? "https://github.com/vaenyxai/core/blob/main/docs/account-deletion.zh.md"
+                : "https://github.com/vaenyxai/core/blob/main/docs/account-deletion.md"
+            }
+            target="_blank"
+            rel="noreferrer"
+          >
+            {lang === "zh" ? "申请删除社区账号" : "Request Community Account Deletion"}
+          </a>
         </>
       )}
     </section>

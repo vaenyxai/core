@@ -22,8 +22,8 @@
     {
       "en": "docs/user-manual.md",
       "zh": "docs/user-manual.zh.md",
-      "enBlob": "e25fe34265defe67364406384540b16271f6659d",
-      "zhBlob": "2feae709884a7935a0d946e3a60016cacacbab57"
+      "enBlob": "b0a191bbbb2552776340f6eb3cfbff5328306753",
+      "zhBlob": "b60741a5e030b459e339e4b279e5b2ad84d10057"
     },
     {
       "en": "docs/MIGRATE-TO-NEW-PC.md",
@@ -72,6 +72,12 @@
       "zh": "docs/legal/THIRD_PARTY_NOTICES.zh.md",
       "enBlob": "40ba84396262166f910002858f7655f22a52d2e4",
       "zhBlob": "800d2b7fd943e694c3b4f6f2236b0fce3f43b4e8"
+    },
+    {
+      "en": "docs/account-deletion.md",
+      "zh": "docs/account-deletion.zh.md",
+      "enBlob": "df5a05697829f8267e83756ba340cacac13cf1c4",
+      "zhBlob": "e4f70529127ecf3a282f04e24593e3e58f242f20"
     }
   ]
 }
