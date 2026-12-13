@@ -947,6 +947,7 @@ Read this inside the app: **Settings → Manual**.
   phone within one minute. Only a local text model or your own supported API
   key can serve this connection. Leaving the phone app clears the session.
   Turn off phone access in Lite to revoke grants and stop its phone listener.
+- **Returning to Vaenyx** — After the first connection, the phone opens the saved computer directly. An expired session opens the computer's sign-in screen. Use the top-left menu for conversations, settings or **Connection Settings**. If the computer is unreachable, retry or open the connection settings to change it.
 - **Phone privacy and account deletion** — Open **Privacy Policy** or
   **Request Account Deletion** below the pairing controls. Both links work
   before pairing. In the Core workspace, the Community tab also links to
@@ -1207,7 +1208,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.25-dev** · last updated 2026-12-13.
+Manual for **v0.4.14.26-dev** · last updated 2026-12-14.
 Keep this file up to date whenever a feature changes.
 
 

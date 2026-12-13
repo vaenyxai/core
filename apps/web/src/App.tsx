@@ -919,6 +919,12 @@ function SidebarDetails({
   );
 }
 
+const PHONE_CONNECTION_PATH = "/?phone-connection=1";
+
+function isPhoneWorkspace(): boolean {
+  return typeof navigator !== "undefined" && /\bVaenyxWorkspace\/2\b/.test(navigator.userAgent);
+}
+
 function AuthScreen({
   bootstrap,
   onAuthenticated,
@@ -926,6 +932,7 @@ function AuthScreen({
   bootstrap: BootstrapStatus;
   onAuthenticated: () => Promise<void>;
 }) {
+  const { lang } = useI18n();
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -1071,6 +1078,11 @@ function AuthScreen({
             ? "Local-first / Owner-controlled"
             : "Sign in to the Vaenyx workspace on your computer"}
         </p>
+        {isPhoneWorkspace() ? (
+          <a className="phone-connection-link" href={PHONE_CONNECTION_PATH}>
+            {lang === "zh" ? "连接设置" : "Connection Settings"}
+          </a>
+        ) : null}
       </section>
     </main>
   );
@@ -29817,7 +29829,7 @@ function VaenyxWorkspace({
   );
 
   return (
-    <main className="app-shell" style={appShellStyle}>
+    <main className={isPhoneWorkspace() ? "app-shell phone-workspace" : "app-shell"} style={appShellStyle}>
       <ToastHost />
       {workspace.mode?.hasEnterPin && !modePinOk ? (
         <ModePinGate
@@ -29855,7 +29867,7 @@ function VaenyxWorkspace({
             : "New version available — tap to refresh"}
         </button>
       ) : null}
-      <aside className={`sidebar ${mobileSidebarOpen ? "mobile-open" : ""}`}>
+      <aside id="workspace-navigation" className={`sidebar ${mobileSidebarOpen ? "mobile-open" : ""}`}>
         <div className="brand sidebar-brand">
           <img
             alt="Vaenyx"
@@ -29947,6 +29959,11 @@ function VaenyxWorkspace({
           >
             Settings
           </button>
+          {isPhoneWorkspace() ? (
+            <a className="phone-connection-link" href={PHONE_CONNECTION_PATH}>
+              {lang === "zh" ? "连接设置" : "Connection Settings"}
+            </a>
+          ) : null}
           <div className="owner-chip">
             <span>{workspace.owner.name.slice(0, 1).toUpperCase()}</span>
             <div>
@@ -29976,6 +29993,7 @@ function VaenyxWorkspace({
         aria-label="Close navigation"
         className={`mobile-sidebar-backdrop ${mobileSidebarOpen ? "open" : ""}`}
         onClick={() => setMobileSidebarOpen(false)}
+        tabIndex={mobileSidebarOpen ? 0 : -1}
         type="button"
       />
 
@@ -29987,7 +30005,9 @@ function VaenyxWorkspace({
         }
       >
         <button
-          aria-label="Open navigation"
+          aria-controls="workspace-navigation"
+          aria-expanded={mobileSidebarOpen}
+          aria-label={lang === "zh" ? "打开菜单" : "Open Menu"}
           className="mobile-sidebar-toggle"
           onClick={() => setMobileSidebarOpen(true)}
           type="button"

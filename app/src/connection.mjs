@@ -34,5 +34,8 @@ export async function probe(raw, request) {
   if (response.status !== 200 || data?.product !== "Vaenyx" ||
       !["core", "lite"].includes(data.edition) || typeof data.version !== "string"
       || !/^\d+\.\d+\.\d+\.\d+(-dev)?$/.test(data.version)) throw Error("unrecognized");
-  return { origin, edition: data.edition, version: data.version };
+  return {
+    origin, edition: data.edition, version: data.version,
+    connectionMenu: data.edition === "core" && data.connectionMenu === true,
+  };
 }

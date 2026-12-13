@@ -69,7 +69,10 @@ let saved = null;
 try { saved = phoneOrigin(localStorage.getItem(storage)); } catch { /* Session only */ }
 let current = null;
 let ready = false;
+let connectionMenu = false;
 let pending = false;
+let workspaceOpen = false;
+let autoOpen = Boolean(saved);
 let serial = 0;
 let delay = 5000;
 let timer;
@@ -80,24 +83,45 @@ function present(origin) {
   pending = ready = false;
   window.clearTimeout(timer);
   current = origin;
-  $("title").textContent = origin ? (saved ? t("Your Workspace", "你的工作区") : t("Confirm Your Computer", "确认电脑")) : t("Connect Your Computer", "连接电脑");
-  $("instructions").textContent = !origin ? setup : saved ? "" :
+  const paired = origin && origin === saved;
+  $("title").textContent = origin ? (paired ? "Vaenyx" : t("Confirm Your Computer", "确认电脑")) : t("Connect Your Computer", "连接电脑");
+  $("instructions").textContent = !origin ? setup : paired ? "" :
     t("Check this matches the address on your computer before connecting.", "请先确认地址与电脑上显示的完全一致。");
   $("pair").hidden = Boolean(origin);
   $("connection").hidden = !origin;
-  $("host").textContent = origin && !saved ? origin : "";
+  $("host").textContent = origin && !paired ? origin : "";
   $("full-address").textContent = origin || "";
-  $("connection-details").hidden = !saved;
+  $("connection-details").hidden = !paired;
   $("connection-details").open = false;
   $("open-browser").hidden = true;
-  $("cancel").hidden = Boolean(saved);
+  $("cancel").hidden = Boolean(paired);
   $("edition").textContent = "";
   $("action").disabled = false;
   $("action").textContent = t("Connect", "连接");
   status("");
 }
+async function openWorkspace() {
+  if (workspaceOpen || document.hidden || !ready || !saved || current !== saved) return;
+  workspaceOpen = true;
+  autoOpen = false;
+  $("action").disabled = true;
+  try {
+    const result = await plugins.VaenyxWorkspace.open({ origin: saved, connectionMenu });
+    if (result?.manageConnection) $("connection-details").open = true;
+    else if (result?.unavailable) {
+      status(t("Could not open Vaenyx. Try again.", "无法打开 Vaenyx，请重试。"));
+    }
+  } catch {
+    status(t("Could not open Vaenyx. Try again.", "无法打开 Vaenyx，请重试。"));
+  } finally {
+    workspaceOpen = false;
+    $("action").disabled = false;
+  }
+}
+
 async function check() {
-  if (!current || pending) return;
+  if (!current || pending || workspaceOpen || document.hidden) return;
+  const returning = autoOpen && current === saved;
   const ticket = ++serial;
   window.clearTimeout(timer);
   pending = true;
@@ -106,12 +130,15 @@ async function check() {
   $("action").textContent = t("Checking…", "检查中…");
   $("open-browser").hidden = true;
   $("edition").textContent = "";
-  status("");
+  if (returning) $("connection").hidden = true;
+  status(returning ? t("Connecting to your computer…", "正在连接你的电脑…") : "");
   try {
     if (!plugins?.CapacitorHttp || !plugins?.VaenyxWorkspace?.open) throw Error("native");
     const host = await probe(current, options => plugins.CapacitorHttp.request(options));
     if (ticket !== serial) return;
     const phone = host.edition === "lite";
+    connectionMenu = host.connectionMenu === true;
+    status("");
     $("title").textContent = phone ? "Vaenyx Lite" : "Vaenyx";
     $("host").textContent = new URL(host.origin).hostname.split(".")[0];
     $("edition").textContent = host.edition === "legacy" ? t("Older Host", "旧主机") : "";
@@ -124,6 +151,8 @@ async function check() {
     }
     $("instructions").textContent = "";
     if(phone){
+      $("connection").hidden = false;
+      autoOpen = false;
       $("instructions").textContent=t("Choose a task, then approve it on your computer.","选择功能后，在电脑的 Lite 上批准请求。");
       lite.open(host.origin);
     }
@@ -133,6 +162,7 @@ async function check() {
     delay = 5000;
   } catch (error) {
     if (ticket !== serial) return;
+    $("connection").hidden = false;
     $("action").textContent = t("Retry", "重试");
     if (error.message === "unrecognized") {
       status(t("Could not confirm this host. Check the address on your computer.", "无法确认主机，请核对电脑上的地址。"));
@@ -150,6 +180,10 @@ async function check() {
       pending = false;
       $("action").disabled = false;
     }
+  }
+  if (ticket === serial && ready && autoOpen) {
+    await openWorkspace();
+    if (ticket === serial) $("connection").hidden = false;
   }
 }
 function confirmAddress(text) {
@@ -181,24 +215,28 @@ $("reset").onclick = () => {
   }
   $("address").value = "";
   saved = null;
+  autoOpen = false;
   present(null);
 };
 $("cancel").onclick = () => present(null);
+$("connection-details").ontoggle = () => {
+  if (!$("connection-details").open) return;
+  autoOpen = false;
+  window.clearTimeout(timer);
+};
 $("open-browser").onclick = async () => {
   if (!ready || current !== saved || $("open-browser").hidden) return;
   try { await plugins.Browser.open({ url: saved }); }
   catch { status(t("Could not open the browser. Try again.", "无法打开浏览器，请重试。")); }
 };
 $("action").onclick = async () => {
+  if (pending || workspaceOpen) return;
+  autoOpen = true;
   if (!ready) return check();
-  const origin = phoneOrigin(current);
-  if (!origin || origin !== saved) return;
-  $("action").disabled = true;
-  try { await plugins.VaenyxWorkspace.open({ origin }); }
-  catch { status(t("Could not open Vaenyx. Try again.", "无法打开 Vaenyx，请重试。")); }
-  finally { if (!pending) $("action").disabled = false; }
+  await openWorkspace();
 };
 document.addEventListener("visibilitychange", () => {
+  if (workspaceOpen) return;
   if (document.hidden) {
     window.clearTimeout(timer);
     serial++;

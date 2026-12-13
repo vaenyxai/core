@@ -72,9 +72,12 @@ test("inspect a confirmed host without sending the QR payload", async () => {
       assert.equal(options.method, "GET");
       assert.equal(options.url, site + "/v1/companion");
       assert.equal(options.disableRedirects, true);
-      return { url: options.url, status: 200, data: { product: "Vaenyx", edition, version: "0.4.14.19-dev" } };
+      return { url: options.url, status: 200, data: {
+        product: "Vaenyx", edition, version: "0.4.14.19-dev", connectionMenu: true,
+      } };
     });
     assert.equal(result.edition, edition);
+    assert.equal(result.connectionMenu, edition === "core");
   }
 });
 test("no implicit trust of redirects, unrelated sites, or malformed responses", async () => {
@@ -107,17 +110,19 @@ test("bridge always uses local code and Android cannot back up connection data",
   assert.match(readFileSync("ios/App/App/Info.plist", "utf8"), /NSCameraUsageDescription/);
 });
 
-test("workspace is launched only after confirming a supported host", async () => {
+async function mobileHarness({ paired, edition = "core", available = () => true } = {}) {
   const ids = new Map();
   const element = id => {
-    if (!ids.has(id)) ids.set(id, { setAttribute() {}, focus() {}, value: "" });
+    if (!ids.has(id)) ids.set(id, { setAttribute() {}, focus() {}, value: "", open: false });
     return ids.get(id);
   };
   const requests = [];
   const opened = [];
   const externalPages = [];
   const storage = new Map();
+  if (paired) storage.set("vaenyx.origin.v1", paired);
   const listeners = new Map();
+  let closeWorkspace;
   const document = {
     documentElement: {},
     getElementById: element,
@@ -133,10 +138,14 @@ test("workspace is launched only after confirming a supported host", async () =>
       Plugins: {
         CapacitorHttp: { request: async ({url}) => {
           requests.push(url);
+          if (!available()) throw new Error("offline");
           return { url, status: 200,
-            data: { product: "Vaenyx", edition: "core", version: "0.4.14.21-dev" } };
+            data: { product: "Vaenyx", edition, version: "0.4.14.26-dev", connectionMenu: true } };
         }},
-        VaenyxWorkspace: { open: async ({origin}) => opened.push(origin) },
+        VaenyxWorkspace: { open: (input) => new Promise((resolveOpen) => {
+          opened.push(input);
+          closeWorkspace = resolveOpen;
+        }) },
         Browser: { open: async ({ url }) => externalPages.push(url) },
       },
     },
@@ -144,6 +153,7 @@ test("workspace is launched only after confirming a supported host", async () =>
   const localStorage = {
     getItem: key => storage.get(key),
     setItem: (key, value) => storage.set(key, value),
+    removeItem: key => storage.delete(key),
   };
   const source = readFileSync("src/mobile.mjs", "utf8")
     .replace("./connection.mjs", new URL("../src/connection.mjs", import.meta.url).href)
@@ -153,7 +163,21 @@ test("workspace is launched only after confirming a supported host", async () =>
     .replace('const $ = id', 'const { document, window, navigator, localStorage } = globalThis.__testMobile;\nconst $ = id');
   globalThis.__testMobile = { document, window, localStorage, navigator: { language: "en" } };
   try {
-    await import("data:text/javascript;base64," + Buffer.from(source).toString("base64"));
+    const moduleId = Math.random().toString(36).slice(2);
+    await import("data:text/javascript;base64," + Buffer.from(source).toString("base64") + "#" + moduleId);
+  } finally {
+    delete globalThis.__testMobile;
+  }
+  return {
+    element, requests, opened, externalPages, storage, listeners, document,
+    close: (result) => closeWorkspace(result),
+  };
+}
+
+const flushMobile = () => new Promise((done) => setTimeout(done, 0));
+
+test("confirmed Core host opens on the first tap and connection settings do not recur", async () => {
+    const { element, requests, opened, externalPages, storage, listeners, document, close } = await mobileHarness();
     assert.deepEqual(externalPages, []);
     await element("privacy-policy").onclick();
     await element("delete-account").onclick();
@@ -170,20 +194,55 @@ test("workspace is launched only after confirming a supported host", async () =>
     submit();
     assert.equal(element("host").textContent, site);
     assert.equal(opened.length, 0);
-    await element("action").onclick();
+    const opening = element("action").onclick();
+    await flushMobile();
     assert.deepEqual(requests, [site + "/v1/companion"]);
     assert.equal(element("host").textContent, "home");
     assert.equal(element("full-address").textContent, site);
     assert.equal(element("connection-details").open, false);
     assert.equal(element("report-answer").hidden, true);
-    assert.equal(opened.length, 0);
-    await element("action").onclick();
-    assert.deepEqual(opened, [site]);
+    assert.deepEqual(opened, [{ origin: site, connectionMenu: true }]);
+    assert.equal(storage.get("vaenyx.origin.v1"), site);
     assert.equal(externalPages.length, 2);
     document.hidden = true;
     listeners.get("visibilitychange")();
-    assert.equal(element("open-browser").hidden, true);
-  } finally {
-    delete globalThis.__testMobile;
-  }
+    document.hidden = false;
+    listeners.get("visibilitychange")();
+    close({ manageConnection: true });
+    await opening;
+    assert.equal(element("connection-details").open, true);
+    assert.equal(opened.length, 1);
+    assert.equal(requests.length, 1);
+    element("reset").onclick();
+    assert.equal(storage.has("vaenyx.origin.v1"), false);
+    assert.equal(element("title").textContent, "Connect Your Computer");
+});
+
+test("a saved Core hostname resumes automatically and Lite keeps its approval step", async () => {
+  const core = await mobileHarness({ paired: site });
+  await flushMobile();
+  assert.deepEqual(core.opened, [{ origin: site, connectionMenu: true }]);
+  core.close({ unavailable: true });
+  await flushMobile();
+  assert.match(core.element("status").textContent, /Could not open/);
+  const lite = await mobileHarness({ paired: site + ":8443", edition: "lite" });
+  await flushMobile();
+  assert.deepEqual(lite.opened, []);
+  assert.equal(lite.element("lite").hidden, false);
+  assert.equal(lite.element("run").textContent, "Request Access");
+});
+
+test("a saved computer stays recoverable while offline and opens after retry", async () => {
+  let online = false;
+  const phone = await mobileHarness({ paired: site, available: () => online });
+  await flushMobile();
+  assert.deepEqual(phone.opened, []);
+  assert.equal(phone.element("connection-details").hidden, false);
+  assert.match(phone.element("status").textContent, /Offline/);
+  online = true;
+  const retrying = phone.element("action").onclick();
+  await flushMobile();
+  assert.deepEqual(phone.opened, [{ origin: site, connectionMenu: true }]);
+  phone.close({ manageConnection: true });
+  await retrying;
 });

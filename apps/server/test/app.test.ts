@@ -209,7 +209,7 @@ describe("Vaenyx Gateway foundation", () => {
     expect(identity.statusCode).toBe(200);
     expect(identity.headers["cache-control"]).toContain("no-store");
     expect(identity.json()).toEqual({
-      product: "Vaenyx", edition: "core", version: config.version,
+      product: "Vaenyx", edition: "core", version: config.version, connectionMenu: true,
     });
 
     const response = await app.inject({

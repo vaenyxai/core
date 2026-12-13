@@ -12,6 +12,8 @@ public struct CapacitorView: UIViewControllerRepresentable {
 
 private final class CompanionController: CAPBridgeViewController {
     private var updateBanner: UIView?
+    private var pendingWorkspace: (() -> Void)?
+    private var appeared = false
 
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(WorkspacePlugin())
@@ -20,12 +22,26 @@ private final class CompanionController: CAPBridgeViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        appeared = true
         if updateBanner == nil {
             updateBanner = AppUpdates.shared.mount(in: view)
             NotificationCenter.default.addObserver(self, selector: #selector(refreshUpdates),
                 name: UIApplication.didBecomeActiveNotification, object: nil)
         }
         refreshUpdates()
+        let open = pendingWorkspace
+        pendingWorkspace = nil
+        open?()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        appeared = false
+    }
+
+    func openWorkspaceWhenVisible(_ open: @escaping () -> Void) {
+        if appeared { open() }
+        else { pendingWorkspace = open }
     }
 
     @objc private func refreshUpdates() {
@@ -51,13 +67,23 @@ final class WorkspacePlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         DispatchQueue.main.async { [weak self] in
-            guard let parent = self?.bridge?.viewController, parent.presentedViewController == nil else {
+            guard let parent = self?.bridge?.viewController as? CompanionController else {
                 call.reject("Could not open Vaenyx.")
                 return
             }
-            let workspace = WorkspaceController(origin: origin)
-            workspace.modalPresentationStyle = .fullScreen
-            parent.present(workspace, animated: true) { call.resolve() }
+            parent.openWorkspaceWhenVisible { [weak parent] in
+                guard let parent, parent.presentedViewController == nil else {
+                    call.reject("Could not open Vaenyx.")
+                    return
+                }
+                let workspace = WorkspaceController(
+                    origin: origin, hasConnectionMenu: call.getBool("connectionMenu") == true
+                ) {
+                    call.resolve(["manageConnection": true])
+                }
+                workspace.modalPresentationStyle = .fullScreen
+                parent.present(workspace, animated: true)
+            }
         }
     }
 }
@@ -69,16 +95,21 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
     private let progress = UIProgressView()
     private let notice = UILabel()
     private let retry = UIButton(type: .system)
+    private let connectionSettings = UIButton(type: .system)
+    private let hasConnectionMenu: Bool
+    private let onConnectionSettings: () -> Void
     private var observation: NSKeyValueObservation?
     private var failed = false
     private var updateBanner: UIView?
     private let background = UIColor(red: 28 / 255, green: 27 / 255, blue: 25 / 255, alpha: 1)
     private var chinese: Bool { Locale.preferredLanguages.first?.hasPrefix("zh") == true }
 
-    init(origin: URL) {
+    init(origin: URL, hasConnectionMenu: Bool, onConnectionSettings: @escaping () -> Void) {
         self.origin = origin
+        self.hasConnectionMenu = hasConnectionMenu
+        self.onConnectionSettings = onConnectionSettings
         let configuration = WKWebViewConfiguration()
-        configuration.applicationNameForUserAgent = "VaenyxWorkspace/1"
+        configuration.applicationNameForUserAgent = "VaenyxWorkspace/2"
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         browser = WKWebView(frame: .zero, configuration: configuration)
         super.init(nibName: nil, bundle: nil)
@@ -91,21 +122,16 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = background
-        let back = UIButton(type: .system)
-        back.setImage(UIImage(systemName: "chevron.left"), for: .normal)
-        back.accessibilityLabel = chinese ? "返回" : "Back"
-        back.addTarget(self, action: #selector(goBack), for: .touchUpInside)
-        let title = UILabel()
-        title.text = "Vaenyx"
-        title.textAlignment = .center
-        title.font = .preferredFont(forTextStyle: .headline)
-        retry.setImage(UIImage(systemName: "arrow.clockwise"), for: .normal)
-        retry.accessibilityLabel = chinese ? "重试" : "Retry"
+        retry.setTitle(chinese ? "重试" : "Retry", for: .normal)
         retry.addTarget(self, action: #selector(loadWorkspace), for: .touchUpInside)
-        let bar = UIStackView(arrangedSubviews: [back, title, retry])
-        [back, retry].forEach { $0.widthAnchor.constraint(equalToConstant: 52).isActive = true }
-        bar.heightAnchor.constraint(equalToConstant: 48).isActive = true
-        bar.tintColor = .white
+        connectionSettings.setTitle(chinese ? "连接设置" : "Connection Settings", for: .normal)
+        connectionSettings.addTarget(self, action: #selector(manageConnection), for: .touchUpInside)
+        [retry, connectionSettings].forEach {
+            $0.tintColor = .white
+            let minimumHeight = $0.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+            minimumHeight.priority = .defaultHigh
+            minimumHeight.isActive = true
+        }
         progress.tintColor = UIColor(red: 0.93, green: 0.67, blue: 0.60, alpha: 1)
         progress.heightAnchor.constraint(equalToConstant: 2).isActive = true
         notice.textAlignment = .center
@@ -116,7 +142,7 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
         browser.navigationDelegate = self
         browser.uiDelegate = self
         let content = UIView()
-        let layout = UIStackView(arrangedSubviews: [bar, progress, content])
+        let layout = UIStackView(arrangedSubviews: [progress, content, retry, connectionSettings])
         layout.axis = .vertical
         layout.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(layout)
@@ -141,7 +167,6 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
             notice.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 22),
             notice.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -22)
         ])
-        title.textColor = .white
         notice.textColor = .white
         observation = browser.observe(\.estimatedProgress, options: [.new]) { [weak self] browser, _ in
             guard let self = self, !self.failed else { return }
@@ -165,15 +190,15 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
             (url.port ?? 443) == (origin.port ?? 443) && url.user == nil && url.password == nil
     }
 
-    @objc private func goBack() {
-        if !failed && browser.canGoBack { browser.goBack() }
-        else { dismiss(animated: true) }
+    @objc private func manageConnection() {
+        guard !isBeingDismissed else { return }
+        dismiss(animated: true, completion: onConnectionSettings)
     }
 
     @objc private func loadWorkspace() {
         failed = false
-        retry.alpha = 0
-        retry.isEnabled = false
+        retry.isHidden = true
+        connectionSettings.isHidden = hasConnectionMenu
         notice.isHidden = true
         browser.isHidden = false
         progress.progress = 0
@@ -184,8 +209,8 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
 
     private func showUnavailable() {
         failed = true
-        retry.alpha = 1
-        retry.isEnabled = true
+        retry.isHidden = false
+        connectionSettings.isHidden = false
         progress.alpha = 0
         browser.isHidden = true
         notice.text = chinese ? "无法打开 Vaenyx。请检查连接后重试。" : "Could not open Vaenyx. Check the connection and try again."
@@ -196,6 +221,12 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
         if matchesOrigin(url) {
+            if url.path == "/", url.query == "phone-connection=1", url.fragment == nil {
+                decisionHandler(.cancel)
+                if action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
+                   action.targetFrame?.isMainFrame == true { manageConnection() }
+                return
+            }
             if action.targetFrame == nil {
                 decisionHandler(.cancel)
                 if action.navigationType == .linkActivated { webView.load(action.request) }

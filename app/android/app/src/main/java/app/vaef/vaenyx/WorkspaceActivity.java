@@ -34,6 +34,8 @@ import java.util.regex.Pattern;
 /** Fullscreen host content. This WebView has no Capacitor bridge. */
 public class WorkspaceActivity extends AppCompatActivity {
     static final String ORIGIN = "app.vaef.vaenyx.WORKSPACE_ORIGIN";
+    static final String CONNECTION_MENU = "app.vaef.vaenyx.CONNECTION_MENU";
+    static final int RESULT_UNAVAILABLE = RESULT_FIRST_USER;
     private static final String LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
     private static final Pattern ORIGIN_PATTERN = Pattern.compile(
         "https://" + LABEL + "\\." + LABEL + "\\.ts\\.net(?::(?:8443|10000))?"
@@ -43,6 +45,8 @@ public class WorkspaceActivity extends AppCompatActivity {
     private String origin;
     private TextView notice;
     private Button reload;
+    private Button connectionSettings;
+    private boolean connectionMenu;
     private ProgressBar progress;
     private ValueCallback<Uri[]> filePicker;
     private boolean failed;
@@ -79,6 +83,7 @@ public class WorkspaceActivity extends AppCompatActivity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         origin = getIntent().getStringExtra(ORIGIN);
+        connectionMenu = getIntent().getBooleanExtra(CONNECTION_MENU, false);
         if (!isOrigin(origin)) {
             finish();
             return;
@@ -101,22 +106,6 @@ public class WorkspaceActivity extends AppCompatActivity {
             controller.setAppearanceLightNavigationBars(false);
         }
 
-        LinearLayout toolbar = new LinearLayout(this);
-        toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = toolbarButton("‹", R.string.workspace_back);
-        back.setOnClickListener(ignored -> goBackOrClose());
-        toolbar.addView(back);
-        TextView title = new TextView(this);
-        title.setText(R.string.app_name);
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(17);
-        title.setGravity(Gravity.CENTER);
-        toolbar.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
-        reload = toolbarButton("↻", R.string.workspace_reload);
-        reload.setOnClickListener(ignored -> loadWorkspace());
-        reload.setVisibility(Button.INVISIBLE);
-        toolbar.addView(reload);
-        layout.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(48)));
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         layout.addView(progress, new LinearLayout.LayoutParams(-1, dp(2)));
         notice = new TextView(this);
@@ -125,13 +114,17 @@ public class WorkspaceActivity extends AppCompatActivity {
         notice.setPadding(dp(22), dp(16), dp(22), dp(16));
         notice.setVisibility(TextView.GONE);
         layout.addView(notice, new LinearLayout.LayoutParams(-1, -2));
+        reload = new Button(this);
+        reload.setText(R.string.workspace_reload);
+        reload.setOnClickListener(ignored -> loadWorkspace());
+        layout.addView(reload, new LinearLayout.LayoutParams(-1, -2));
 
         view = new WebView(this);
         view.setBackgroundColor(SURFACE);
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " VaenyxWorkspace/1");
+        settings.setUserAgentString(settings.getUserAgentString() + " VaenyxWorkspace/2");
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
@@ -140,10 +133,17 @@ public class WorkspaceActivity extends AppCompatActivity {
         view.setWebViewClient(workspaceClient());
         view.setWebChromeClient(workspaceChrome());
         layout.addView(view, new LinearLayout.LayoutParams(-1, 0, 1));
+        connectionSettings = new Button(this);
+        connectionSettings.setText(R.string.workspace_connection_settings);
+        connectionSettings.setOnClickListener(ignored -> manageConnection());
+        layout.addView(connectionSettings, new LinearLayout.LayoutParams(-1, -2));
         var updates = new PlayUpdates(this);
         layout.addView(updates.banner(), new LinearLayout.LayoutParams(-1, -2));
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override public void handleOnBackPressed() { goBackOrClose(); }
+            @Override public void handleOnBackPressed() {
+                if (!failed && view != null && view.canGoBack()) view.goBack();
+                else moveTaskToBack(true);
+            }
         });
         loadWorkspace();
     }
@@ -153,6 +153,10 @@ public class WorkspaceActivity extends AppCompatActivity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView webView, WebResourceRequest request) {
                 Uri url = request.getUrl();
+                if (request.isForMainFrame() && url.toString().equals(origin + "/?phone-connection=1")) {
+                    if (request.hasGesture() && !request.isRedirect()) manageConnection();
+                    return true;
+                }
                 if (isWorkspaceUrl(url, origin)) return false;
                 if (request.isForMainFrame() && request.hasGesture() && !request.isRedirect()
                     && "https".equals(url.getScheme()) && url.getHost() != null && url.getUserInfo() == null) {
@@ -179,6 +183,7 @@ public class WorkspaceActivity extends AppCompatActivity {
             @Override
             public boolean onRenderProcessGone(WebView webView, RenderProcessGoneDetail detail) {
                 removeWorkspaceView();
+                setResult(RESULT_UNAVAILABLE);
                 finish();
                 return true;
             }
@@ -191,7 +196,7 @@ public class WorkspaceActivity extends AppCompatActivity {
             public void onProgressChanged(WebView webView, int percent) {
                 if (failed) return;
                 progress.setProgress(percent);
-                progress.setVisibility(percent == 100 ? ProgressBar.INVISIBLE : ProgressBar.VISIBLE);
+                progress.setVisibility(percent == 100 ? ProgressBar.GONE : ProgressBar.VISIBLE);
                 if (percent == 100) webView.setVisibility(WebView.VISIBLE);
             }
 
@@ -225,7 +230,8 @@ public class WorkspaceActivity extends AppCompatActivity {
 
     private void loadWorkspace() {
         failed = false;
-        reload.setVisibility(Button.INVISIBLE);
+        reload.setVisibility(Button.GONE);
+        connectionSettings.setVisibility(connectionMenu ? Button.GONE : Button.VISIBLE);
         notice.setVisibility(TextView.GONE);
         progress.setVisibility(ProgressBar.VISIBLE);
         progress.setProgress(0);
@@ -237,34 +243,20 @@ public class WorkspaceActivity extends AppCompatActivity {
     private void showUnavailable() {
         failed = true;
         reload.setVisibility(Button.VISIBLE);
-        progress.setVisibility(ProgressBar.INVISIBLE);
-        view.setVisibility(WebView.INVISIBLE);
+        progress.setVisibility(ProgressBar.GONE);
+        view.setVisibility(WebView.GONE);
+        connectionSettings.setVisibility(Button.VISIBLE);
         notice.setText(R.string.workspace_offline);
         notice.setVisibility(TextView.VISIBLE);
-    }
-
-    private Button toolbarButton(String text, int label) {
-        Button button = new Button(this);
-        button.setText(text);
-        button.setContentDescription(getString(label));
-        button.setTextColor(Color.WHITE);
-        button.setTextSize(24);
-        button.setPadding(0, 0, 0, 0);
-        var value = new android.util.TypedValue();
-        if (getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, value, true)) {
-            button.setBackgroundResource(value.resourceId);
-        }
-        button.setLayoutParams(new LinearLayout.LayoutParams(dp(52), -1));
-        return button;
     }
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    private void goBackOrClose() {
-        if (!failed && view != null && view.canGoBack()) view.goBack();
-        else finish();
+    private void manageConnection() {
+        setResult(RESULT_OK);
+        finish();
     }
 
     @Override

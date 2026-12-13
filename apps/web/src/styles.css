@@ -3582,6 +3582,15 @@ textarea::placeholder {
   text-align: left;
 }
 
+.phone-connection-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .workspace-content {
   width: min(100% - 48px, 1040px);
   margin: 0 auto;
@@ -7770,6 +7779,35 @@ select {
     width: 34px;
     height: 34px;
     margin-bottom: 0;
+  }
+
+  .phone-workspace .portal-content .mobile-sidebar-toggle {
+    top: 2px;
+    width: 44px;
+    height: 44px;
+  }
+
+  .phone-workspace .portal-content .simple-compose-shell:has(.suggested-routines) {
+    padding-top: 58px;
+  }
+
+  .phone-workspace .suggested-routine-card {
+    padding: 12px;
+    gap: 10px;
+    min-height: 64px;
+  }
+
+  .phone-workspace .suggested-routine-copy strong {
+    font-size: 17px;
+  }
+
+  .phone-workspace .suggested-routine-copy small,
+  .phone-workspace .suggested-routine-open {
+    display: none;
+  }
+
+  .phone-workspace .admin-back {
+    display: none;
   }
 
   .sidebar-resizer {

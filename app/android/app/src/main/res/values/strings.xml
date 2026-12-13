@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="workspace_back">Back</string>
+    <string name="workspace_connection_settings">Connection Settings</string>
     <string name="update_available">A new version is available</string>
     <string name="update_downloaded">Update downloaded</string>
     <string name="update_now">Update</string>

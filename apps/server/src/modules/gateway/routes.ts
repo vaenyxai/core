@@ -1328,7 +1328,7 @@ export async function registerGatewayRoutes(
   // pairing token, connection settings or model details belong in this reply.
   app.get("/v1/companion", async (_request, reply) => {
     reply.header("Cache-Control", "no-store");
-    return { product: "Vaenyx", edition: "core", version: context.config.version };
+    return { product: "Vaenyx", edition: "core", version: context.config.version, connectionMenu: true };
   });
 
   // The Owner sees this immediately before every Community install/update.

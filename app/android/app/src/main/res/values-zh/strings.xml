@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="workspace_back">返回</string>
+    <string name="workspace_connection_settings">连接设置</string>
     <string name="update_available">有新版本</string>
     <string name="update_downloaded">更新已下载</string>
     <string name="update_now">更新</string>
