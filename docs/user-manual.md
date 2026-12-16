@@ -952,7 +952,7 @@ Read this inside the app: **Settings → Manual**.
   **Request Account Deletion** below the pairing controls. Both links work
   before pairing. In the Core workspace, the Community tab also links to
   account deletion when you are signed in to publish.
-- **Report an AI response** — Under an AI reply, tap **Report AI Response**.
+- **Report an AI response** — Open **⋯** on the reply and choose **Report Reply**.
   Choose a reason, check any text you typed, and send. A receipt confirms
   when the operator has received it.
 - **Phone updates** — Tap the version for **Check for Updates**. On Android
@@ -1208,7 +1208,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.26-dev** · last updated 2026-12-14.
+Manual for **v0.4.14.27-dev** · last updated 2026-12-16.
 Keep this file up to date whenever a feature changes.
 
 

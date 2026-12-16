@@ -25,4 +25,43 @@
   border-radius: .5rem;
 }
 .ai-report-actions { display: flex; justify-content: flex-end; gap: .55rem; }
-.ai-report-trigger { min-height: 40px; }
+.report-reply-menu {
+  position: relative;
+  display: inline-block;
+  color: inherit;
+}
+
+.report-reply-menu > summary {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  border-radius: .6rem;
+  cursor: pointer;
+  font-size: 1.25rem;
+  line-height: 1;
+  list-style: none;
+}
+
+.report-reply-menu > summary::-webkit-details-marker { display: none; }
+.report-reply-menu > summary:hover,
+.report-reply-menu[open] > summary { background: rgb(127 127 127 / 15%); }
+
+.report-reply-menu > button {
+  position: absolute;
+  z-index: 5;
+  inset-block-end: calc(100% + .25rem);
+  inset-inline-start: 0;
+  width: max-content;
+  min-height: 44px;
+  margin: 0;
+  padding: .5rem .9rem;
+  background: var(--bg-raised, #2b2926);
+  color: var(--text, #f2efe9);
+  border: 1px solid var(--line, #514942);
+  border-radius: .6rem;
+  font: inherit;
+  font-size: .875rem;
+  box-shadow: 0 6px 14px rgb(0 0 0 / 25%);
+  cursor: pointer;
+}

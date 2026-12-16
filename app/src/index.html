@@ -47,7 +47,10 @@
           <textarea id="message" rows="4" maxlength="20000" autocomplete="off" hidden></textarea>
           <button type="button" id="run"></button>
           <div id="answer" role="status"></div>
-          <button type="button" class="subtle" id="report-answer" hidden></button>
+          <details class="report-reply-menu" id="answer-options" hidden>
+            <summary id="answer-options-toggle">⋯</summary>
+            <button type="button" id="report-answer"></button>
+          </details>
           <button type="button" class="secondary" id="end" hidden></button>
         </div>
         <details id="connection-details">

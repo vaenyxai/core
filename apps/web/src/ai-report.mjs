@@ -37,10 +37,6 @@ const strings = {
 };
 const categories = ["safety", "sexual", "abuse", "deception", "other"];
 
-export function reportLabel(language) {
-  return strings[language].title;
-}
-
 export function openAiReport(language) {
   if (document.querySelector(".ai-report-dialog[open]")) return;
   const copy = strings[language];

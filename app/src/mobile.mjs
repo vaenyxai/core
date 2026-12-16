@@ -2,7 +2,7 @@
 import { phoneOrigin, probe } from "./connection.mjs";
 import { installPhone } from "./phone.mjs";
 import version from "./version.mjs";
-import { openAiReport, reportLabel } from "./ai-report.mjs";
+import { openAiReport } from "./ai-report.mjs";
 
 const $ = id => document.getElementById(id);
 const zh = navigator.language.toLowerCase().startsWith("zh");
@@ -17,8 +17,21 @@ const scan = t("Scan QR Code", "扫码连接");
 const status = message => { $("status").textContent = message; };
 const lite=installPhone($,t,status,options=>plugins.CapacitorHttp.request(options));
 const language = zh ? "zh" : "en";
-$("report-answer").textContent = reportLabel(language);
-$("report-answer").onclick = () => openAiReport(language);
+const answerOptions = $("answer-options");
+const answerToggle = $("answer-options-toggle");
+answerToggle.setAttribute("aria-label", t("Reply Options", "回复选项"));
+$("report-answer").textContent = t("Report Reply", "举报回复");
+$("report-answer").onclick = () => {
+  answerOptions.open = false;
+  answerToggle.focus();
+  openAiReport(language);
+};
+answerOptions.onkeydown = event => {
+  if (event.key !== "Escape" || !answerOptions.open) return;
+  event.stopPropagation();
+  answerOptions.open = false;
+  answerToggle.focus();
+};
 
 $("version").textContent = "v" + version;
 $("changes").textContent = t("Get phone app updates from your store.", "通过手机商店更新 Vaenyx。");

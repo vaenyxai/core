@@ -124,6 +124,7 @@ export function installPhone($, t, status, request) {
     button = $("run"),
     input = $("message"),
     details = $("details");
+  const answerOptions = $("answer-options");
   $("textMode").textContent = t("Ask a Question", "文字提问");
   $("searchMode").textContent = t("Search the Web", "搜索网页");
   choose.setAttribute("aria-label", t("Task", "任务"));
@@ -136,7 +137,8 @@ export function installPhone($, t, status, request) {
     session = address = null;
     $("lite").hidden = true;
     $("answer").textContent = details.textContent = input.value = "";
-    input.hidden = $("end").hidden = $("report-answer").hidden = true;
+    input.hidden = $("end").hidden = answerOptions.hidden = true;
+    answerOptions.open = false;
     choose.disabled = button.disabled = false;
     step = "start";
     button.textContent = t("Request Access", "请求连接");
@@ -214,7 +216,8 @@ export function installPhone($, t, status, request) {
         const result = await current.send(input.value);
         if (session !== current) return;
         $("answer").textContent = result.text;
-        $("report-answer").hidden = !result.text.trim();
+        answerOptions.open = false;
+        answerOptions.hidden = !result.text.trim();
         input.value = "";
         button.textContent = previous;
         status(t("Requests left · ", "剩余次数 · ") + result.remaining);

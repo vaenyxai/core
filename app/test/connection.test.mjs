@@ -200,7 +200,8 @@ test("confirmed Core host opens on the first tap and connection settings do not 
     assert.equal(element("host").textContent, "home");
     assert.equal(element("full-address").textContent, site);
     assert.equal(element("connection-details").open, false);
-    assert.equal(element("report-answer").hidden, true);
+    assert.equal(element("answer-options").hidden, true);
+    assert.equal(element("report-answer").textContent, "Report Reply");
     assert.deepEqual(opened, [{ origin: site, connectionMenu: true }]);
     assert.equal(storage.get("vaenyx.origin.v1"), site);
     assert.equal(externalPages.length, 2);

@@ -1,7 +1,7 @@
 import {RelayModelRouting} from "./RelayModelRouting";
 import {RelayApiConnections} from "./RelayApiConnections";
 import { RelayConnectPanel } from "./RelayConnectPanel.js";
-import { openAiReport, reportLabel } from "./ai-report.mjs";
+import { ReportReplyMenu } from "./ReportReplyMenu.js";
 import { AiReportInbox } from "./AiReportInbox.js";
 import "./ai-report.css";
 import { LocalFilesPanel } from "./LocalFilesPanel.js";
@@ -12205,9 +12205,7 @@ This conversation is its home — feed it something to try it, and ask for chang
                       )}
                       {renderStructuredQuestion(node.message)}
                       {node.message.role === "assistant" && node.message.status === "completed" ? (
-                        <button className="secondary-button ai-report-trigger" type="button" onClick={() => openAiReport(lang)}>
-                          {reportLabel(lang)}
-                        </button>
+                        <ReportReplyMenu language={lang} />
                       ) : null}
                     </article>
                   ) : node.kind === "journal" ? (
@@ -12442,9 +12440,7 @@ This conversation is its home — feed it something to try it, and ask for chang
                       text={message.content}
                     />
                     {message.status === "completed" ? (
-                      <button className="secondary-button ai-report-trigger" type="button" onClick={() => openAiReport(lang)}>
-                        {reportLabel(lang)}
-                      </button>
+                      <ReportReplyMenu language={lang} />
                     ) : null}
                   </div>
                 ) : null}
@@ -13099,9 +13095,7 @@ This conversation is its home — feed it something to try it, and ask for chang
                   )}
                   {renderStructuredQuestion(message)}
                   {message.role === "assistant" && message.status === "completed" ? (
-                    <button className="secondary-button ai-report-trigger" type="button" onClick={() => openAiReport(lang)}>
-                      {reportLabel(lang)}
-                    </button>
+                    <ReportReplyMenu language={lang} />
                   ) : null}
                   {message.webSearchUsed ? (
                     <span className="web-search-chip">Web search used</span>
