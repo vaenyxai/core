@@ -19,6 +19,10 @@ export function readConnections(storage) {
     const active = phoneOrigin(storage.getItem(legacyKey));
     return { active, hosts: active ? [{ origin: active, edition: null }] : [] };
   }
+  return decodeConnections(raw);
+}
+
+function decodeConnections(raw) {
   const record = JSON.parse(raw);
   const hosts = [];
   for (const entry of Array.isArray(record?.hosts) ? record.hosts : []) {
@@ -31,8 +35,28 @@ export function readConnections(storage) {
   return { active, hosts };
 }
 
-export function writeConnections(storage, active, hosts) {
-  storage.setItem(connectionsKey, JSON.stringify({ active, hosts }));
+// Android WebView storage can lag behind process termination. Use a durable
+// native write and use the old WebView record only on the first migration.
+export async function loadConnections(nativeStore, storage) {
+  if (!nativeStore) return readConnections(storage);
+  const { record } = await nativeStore.loadConnections();
+  if (record != null) return decodeConnections(record);
+  const prior = readConnections(storage);
+  if (prior.hosts.length) await writeConnections(storage, prior.active, prior.hosts, nativeStore);
+  return prior;
+}
+
+export async function writeConnections(storage, active, hosts, nativeStore) {
+  const record = JSON.stringify({ active, hosts });
+  if (nativeStore) {
+    await nativeStore.saveConnections({ record });
+    try {
+      storage.removeItem(connectionsKey);
+      storage.removeItem(legacyKey);
+    } catch { /* The native record is authoritative, even when empty. */ }
+    return;
+  }
+  storage.setItem(connectionsKey, record);
   storage.removeItem(legacyKey);
 }
 

@@ -110,7 +110,7 @@ test("bridge always uses local code and Android cannot back up connection data",
   assert.match(readFileSync("ios/App/App/Info.plist", "utf8"), /NSCameraUsageDescription/);
 });
 
-async function mobileHarness({ paired, edition = "core", available = () => true, storage = new Map() } = {}) {
+async function mobileHarness({ paired, nativeStore, edition = "core", available = () => true, storage = new Map() } = {}) {
   const ids = new Map();
   const createElement = () => ({
     setAttribute() {}, focus() {}, value: "", open: false, children: [],
@@ -140,6 +140,7 @@ async function mobileHarness({ paired, edition = "core", available = () => true,
     setTimeout,
     Capacitor: {
       isNativePlatform: () => true,
+      getPlatform: () => nativeStore ? "android" : "ios",
       Plugins: {
         CapacitorBarcodeScanner: { scanBarcode: async () => ({ ScanResult: site + ":8443" }) },
         CapacitorHttp: { request: async ({url}) => {
@@ -149,7 +150,7 @@ async function mobileHarness({ paired, edition = "core", available = () => true,
             data: { product: "Vaenyx", edition: url.includes(":8443/") ? "lite" : edition,
               version: "0.4.14.26-dev", connectionMenu: true } };
         }},
-        VaenyxWorkspace: { open: (input) => new Promise((resolveOpen) => {
+        VaenyxWorkspace: { ...nativeStore, open: (input) => new Promise((resolveOpen) => {
           opened.push(input);
           closeWorkspace = resolveOpen;
         }) },
@@ -221,7 +222,7 @@ test("confirmed Core host opens on the first tap and connection settings do not 
     assert.equal(element("connection-details").open, true);
     assert.equal(opened.length, 1);
     assert.equal(requests.length, 1);
-    element("reset").onclick();
+    await element("reset").onclick();
     assert.equal(storage.has("vaenyx.origin.v1"), false);
     assert.equal(element("title").textContent, "Connect Your Computer");
 });
@@ -290,7 +291,7 @@ test("scan Lite alongside a legacy Core address, switch, restart and forget inde
   await flushMobile();
   assert.match(restarted.element("status").textContent, /Offline/);
   assert.equal(record().active, site);
-  restarted.element("reset").onclick();
+  await restarted.element("reset").onclick();
   assert.deepEqual(record(), { active: site, hosts: [{ origin: site, edition: "core" }] });
 });
 
@@ -298,4 +299,51 @@ test("invalid or duplicate saved addresses never become auto-connect targets", (
   const hosts = [{ origin: site }, { origin: site + "/" }, { origin: site + "?token=x" }, null];
   const record = readConnections({ getItem: () => JSON.stringify({ active: "https://other.test", hosts }) });
   assert.deepEqual(record, { active: null, hosts: [{ origin: site, edition: null }] });
+});
+
+test("Android restores the last confirmed host after WebView loss and never revives a forgotten one", async () => {
+  let durable;
+  const nativeStore = {
+    loadConnections: async () => ({ record: durable }),
+    saveConnections: async ({ record }) => { durable = record; },
+  };
+  const app = await mobileHarness({ paired: site, nativeStore });
+  await flushMobile();
+  assert.equal(app.storage.size, 0);
+  app.close({ manageConnection: true });
+  await flushMobile();
+  app.element("add-computer").onclick();
+  await app.element("scan").onclick();
+  await app.element("action").onclick();
+  assert.deepEqual(JSON.parse(durable), {
+    active: site + ":8443",
+    hosts: [{ origin: site + ":8443", edition: "lite" }, { origin: site, edition: "core" }],
+  });
+  const restarted = await mobileHarness({ nativeStore });
+  await flushMobile();
+  assert.equal(restarted.element("lite").hidden, false);
+  await restarted.element("reset").onclick();
+  const again = await mobileHarness({ nativeStore, paired: site + ":8443" });
+  await flushMobile();
+  assert.equal(again.requests.length, 0);
+  assert.equal(again.element("saved-pair").children.length, 1);
+  assert.equal(again.element("saved-pair").children[0].textContent, new URL(site).host);
+});
+
+test("Android waits for durable storage and does not open the workspace on failure", async () => {
+  let rejectWrite;
+  const nativeStore = {
+    loadConnections: async () => ({}),
+    saveConnections: () => new Promise((_, reject) => { rejectWrite = reject; }),
+  };
+  const app = await mobileHarness({ nativeStore });
+  app.element("address").value = site;
+  app.element("form").onsubmit({ preventDefault() {} });
+  const opening = app.element("action").onclick();
+  await flushMobile();
+  assert.equal(app.opened.length, 0);
+  rejectWrite(Error("storage"));
+  await opening;
+  assert.equal(app.opened.length, 0);
+  assert.match(app.element("status").textContent, /Could not save/);
 });

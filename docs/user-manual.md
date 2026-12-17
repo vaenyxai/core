@@ -941,7 +941,7 @@ Read this inside the app: **Settings → Manual**.
 - **Mobile companion** — Scan the Phone Access QR and check the computer address.
   Tap **Connect**. The app recognises Full or Lite automatically. In
   **Connection Settings**, choose a saved connection or tap **Add Connection**
-  to scan another code. Switching clears the temporary Lite session. To end
+  to scan another code. Your last confirmed computer reopens on launch. Switching clears the temporary Lite session. To end
   your Full session, use **Sign Out**
   in the workspace before forgetting the computer.
   For Lite use **Connect My Phone** on your computer with your own HTTPS-enabled
@@ -1211,7 +1211,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.28-dev** · last updated 2026-12-17.
+Manual for **v0.4.14.29-dev** · last updated 2026-12-17.
 Keep this file up to date whenever a feature changes.
 
 

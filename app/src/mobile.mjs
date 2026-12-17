@@ -1,5 +1,5 @@
 /* global document, window, navigator, localStorage, URL */
-import { phoneOrigin, probe, readConnections, writeConnections } from "./connection.mjs";
+import { phoneOrigin, probe, loadConnections, writeConnections } from "./connection.mjs";
 import { installPhone } from "./phone.mjs";
 import version from "./version.mjs";
 import { openAiReport } from "./ai-report.mjs";
@@ -80,7 +80,20 @@ $("open-browser").textContent = t("Open in Browser", "在浏览器中打开");
 
 let saved = null;
 let hosts = [];
-try { ({ active: saved, hosts } = readConnections(localStorage)); } catch { /* Manual pairing remains available. */ }
+const nativeStore = cap?.getPlatform?.() === "android" ? plugins.VaenyxWorkspace : null;
+let saving = false;
+let storageError = false;
+try { ({ active: saved, hosts } = await loadConnections(nativeStore, localStorage)); }
+catch { storageError = true; }
+async function persist(active, items) {
+  if (storageError) throw Error("storage");
+  saving = true;
+  try {
+    await writeConnections(localStorage, active, items, nativeStore);
+    saved = active;
+    hosts = items;
+  } finally { saving = false; }
+}
 let current = null;
 let ready = false;
 let connectionMenu = false;
@@ -104,7 +117,7 @@ function renderChoices() {
       host.edition === "core" ? t("Full", "完整版") : t("Connect", "连接");
     button.append(label);
     button.onclick = () => {
-      if (workspaceOpen) return;
+      if (workspaceOpen || saving) return;
       present(host.origin);
       autoOpen = true;
       void check();
@@ -158,7 +171,7 @@ async function openWorkspace() {
 }
 
 async function check() {
-  if (!current || pending || workspaceOpen || document.hidden) return;
+  if (!current || pending || saving || workspaceOpen || document.hidden) return;
   const returning = autoOpen && current === saved;
   const ticket = ++serial;
   window.clearTimeout(timer);
@@ -176,6 +189,13 @@ async function check() {
     if (ticket !== serial) return;
     const phone = host.edition === "lite";
     if (phone && !host.origin.endsWith(":8443")) throw Error("unrecognized");
+    const updated = [{ origin: host.origin, edition: host.edition }, ...hosts.filter(item => item.origin !== host.origin)];
+    try { await persist(host.origin, updated); }
+    catch { throw Error("storage"); }
+    if (ticket !== serial) {
+      if (!document.hidden && current === saved && !workspaceOpen) void check();
+      return;
+    }
     connectionMenu = host.connectionMenu === true;
     status("");
     $("title").textContent = phone ? "Vaenyx Lite" : "Vaenyx";
@@ -184,12 +204,7 @@ async function check() {
     $("action").hidden=phone;
     $("open-browser").hidden = phone || !plugins.Browser?.open;
     $("action").textContent = t("Open Vaenyx", "打开 Vaenyx");
-    saved = host.origin;
-    hosts = [{ origin: saved, edition: host.edition }, ...hosts.filter(item => item.origin !== saved)];
     renderChoices();
-    try { writeConnections(localStorage, saved, hosts); } catch {
-      status(t("This address is only available until you close the app.", "本次退出后需重新扫码。"));
-    }
     $("instructions").textContent = "";
     if(phone){
       $("connection").hidden = false;
@@ -205,7 +220,9 @@ async function check() {
     if (ticket !== serial) return;
     $("connection").hidden = false;
     $("action").textContent = t("Retry", "重试");
-    if (error.message === "unrecognized") {
+    if (error.message === "storage") {
+      status(t("Could not save your connections. Check storage and restart the app.", "无法保存连接，请检查存储空间并重启应用。"));
+    } else if (error.message === "unrecognized") {
       status(t("Could not confirm this host. Check the address on your computer.", "无法确认主机，请核对电脑上的地址。"));
     } else if (error.message === "native") {
       status(t("Open the installed Vaenyx app to check this computer.", "请用已安装的 Vaenyx 手机应用连接。"));
@@ -251,23 +268,27 @@ $("scan").onclick = async () => {
   } finally { $("scan").disabled = false; }
 };
 $("add-computer").onclick = () => {
+  if (saving) return;
   $("address").value = "";
   $("manual").open = !canScan;
   present(null);
 };
-$("reset").onclick = () => {
+$("reset").onclick = async () => {
+  if (saving) return;
+  serial++;
+  window.clearTimeout(timer);
   const remaining = hosts.filter(host => host.origin !== current);
   const active = current === saved ? null : saved;
-  try { writeConnections(localStorage, active, remaining); } catch {
+  try { await persist(active, remaining); } catch {
+    pending = false;
+    $("action").disabled = false;
     status(t("Unable to clear storage. Check device settings.", "无法清除地址，请检查设备设置。"));
     return;
   }
   $("address").value = "";
-  hosts = remaining;
-  saved = active;
   present(null);
 };
-$("cancel").onclick = () => present(null);
+$("cancel").onclick = () => { if (!saving) present(null); };
 $("connection-details").ontoggle = () => {
   if (!$("connection-details").open) return;
   autoOpen = false;
@@ -299,6 +320,7 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("online", () => { if (current && current === saved && !ready && !document.hidden) void check(); });
 present(saved);
+if (storageError) status(t("Could not read your connections. Restart the app.", "无法读取已保存的连接，请重启应用。"));
 if (saved) {
   autoOpen = true;
   void check();
