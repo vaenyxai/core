@@ -6,7 +6,7 @@ import { Buffer } from "node:buffer";
 import { clearTimeout, setTimeout } from "node:timers";
 import { URL } from "node:url";
 const readFileSync = (path, encoding) => read(resolve(import.meta.dirname, "..", path), encoding);
-import { phoneOrigin, probe } from "../src/connection.mjs";
+import { phoneOrigin, probe, readConnections } from "../src/connection.mjs";
 import {phoneSession} from "../src/phone.mjs";
 
 test("Lite keeps the one-use claim separate from the prompt and pins the approved route",async()=>{
@@ -110,21 +110,26 @@ test("bridge always uses local code and Android cannot back up connection data",
   assert.match(readFileSync("ios/App/App/Info.plist", "utf8"), /NSCameraUsageDescription/);
 });
 
-async function mobileHarness({ paired, edition = "core", available = () => true } = {}) {
+async function mobileHarness({ paired, edition = "core", available = () => true, storage = new Map() } = {}) {
   const ids = new Map();
+  const createElement = () => ({
+    setAttribute() {}, focus() {}, value: "", open: false, children: [],
+    append(child) { this.children.push(child); },
+    replaceChildren() { this.children = []; },
+  });
   const element = id => {
-    if (!ids.has(id)) ids.set(id, { setAttribute() {}, focus() {}, value: "", open: false });
+    if (!ids.has(id)) ids.set(id, createElement());
     return ids.get(id);
   };
   const requests = [];
   const opened = [];
   const externalPages = [];
-  const storage = new Map();
   if (paired) storage.set("vaenyx.origin.v1", paired);
   const listeners = new Map();
   let closeWorkspace;
   const document = {
     documentElement: {},
+    createElement,
     getElementById: element,
     addEventListener: (event, listener) => listeners.set(event, listener),
     hidden: false,
@@ -136,11 +141,13 @@ async function mobileHarness({ paired, edition = "core", available = () => true 
     Capacitor: {
       isNativePlatform: () => true,
       Plugins: {
+        CapacitorBarcodeScanner: { scanBarcode: async () => ({ ScanResult: site + ":8443" }) },
         CapacitorHttp: { request: async ({url}) => {
           requests.push(url);
-          if (!available()) throw new Error("offline");
+          if (!available(url)) throw new Error("offline");
           return { url, status: 200,
-            data: { product: "Vaenyx", edition, version: "0.4.14.26-dev", connectionMenu: true } };
+            data: { product: "Vaenyx", edition: url.includes(":8443/") ? "lite" : edition,
+              version: "0.4.14.26-dev", connectionMenu: true } };
         }},
         VaenyxWorkspace: { open: (input) => new Promise((resolveOpen) => {
           opened.push(input);
@@ -203,7 +210,7 @@ test("confirmed Core host opens on the first tap and connection settings do not 
     assert.equal(element("answer-options").hidden, true);
     assert.equal(element("report-answer").textContent, "Report Reply");
     assert.deepEqual(opened, [{ origin: site, connectionMenu: true }]);
-    assert.equal(storage.get("vaenyx.origin.v1"), site);
+    assert.equal(JSON.parse(storage.get("vaenyx.connections.v2")).active, site);
     assert.equal(externalPages.length, 2);
     document.hidden = true;
     listeners.get("visibilitychange")();
@@ -246,4 +253,49 @@ test("a saved computer stays recoverable while offline and opens after retry", a
   assert.deepEqual(phone.opened, [{ origin: site, connectionMenu: true }]);
   phone.close({ manageConnection: true });
   await retrying;
+});
+
+test("scan Lite alongside a legacy Core address, switch, restart and forget independently", async () => {
+  const app = await mobileHarness({ paired: site });
+  const { element, storage } = app;
+  await flushMobile();
+  app.close({ manageConnection: true });
+  await flushMobile();
+  element("add-computer").onclick();
+  await element("scan").onclick();
+  assert.equal(app.requests.length, 1);
+  app.listeners.get("visibilitychange")();
+  assert.equal(app.requests.length, 1);
+  await element("action").onclick();
+  assert.equal(element("lite").hidden, false);
+  const record = () => JSON.parse(storage.get("vaenyx.connections.v2"));
+  assert.deepEqual(record(), {
+    active: site + ":8443",
+    hosts: [{ origin: site + ":8443", edition: "lite" }, { origin: site, edition: "core" }],
+  });
+  assert.equal(storage.has("vaenyx.origin.v1"), false);
+  element("message").value = "private draft";
+  element("saved-connections").children[0].onclick();
+  await flushMobile();
+  assert.equal(element("message").value, "");
+  assert.equal(element("lite").hidden, true);
+  assert.equal(app.opened[1].origin, site);
+  app.close({ manageConnection: true });
+  const restarted = await mobileHarness({ storage, available: url => !url.includes(":8443/") });
+  await flushMobile();
+  assert.equal(restarted.opened[0].origin, site);
+  restarted.close({ manageConnection: true });
+  await flushMobile();
+  restarted.element("saved-connections").children[0].onclick();
+  await flushMobile();
+  assert.match(restarted.element("status").textContent, /Offline/);
+  assert.equal(record().active, site);
+  restarted.element("reset").onclick();
+  assert.deepEqual(record(), { active: site, hosts: [{ origin: site, edition: "core" }] });
+});
+
+test("invalid or duplicate saved addresses never become auto-connect targets", () => {
+  const hosts = [{ origin: site }, { origin: site + "/" }, { origin: site + "?token=x" }, null];
+  const record = readConnections({ getItem: () => JSON.stringify({ active: "https://other.test", hosts }) });
+  assert.deepEqual(record, { active: null, hosts: [{ origin: site, edition: null }] });
 });

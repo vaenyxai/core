@@ -32,7 +32,8 @@ Read this inside the app: **Settings → Manual**.
 - **Lite updates** — installed formal builds check GitHub on startup. Choose
   Check for Updates or Restore Previous Lite Version in Start. Review before
   installing. Without a verified publisher, use the official release page.
-  Restore switches installed Lite code only. Install Full Vaenyx starts a
+  Restore switches installed Lite code only. In Lite, expand **Install Full
+  Vaenyx** for directions. The Windows Start menu shortcut starts a
   separate installation. The options below apply to the full edition.
 
 - **Choose what to download** — the install-location screen carries five plain
@@ -938,8 +939,10 @@ Read this inside the app: **Settings → Manual**.
 ## 11. Using it away from the computer
 
 - **Mobile companion** — Scan the Phone Access QR and check the computer address.
-  Tap **Open Vaenyx** to sign in and use the workspace in the app. The full
-  address is under **Connection Details**. To end your session, use **Sign Out**
+  Tap **Connect**. The app recognises Full or Lite automatically. In
+  **Connection Settings**, choose a saved connection or tap **Add Connection**
+  to scan another code. Switching clears the temporary Lite session. To end
+  your Full session, use **Sign Out**
   in the workspace before forgetting the computer.
   For Lite use **Connect My Phone** on your computer with your own HTTPS-enabled
   Tailscale account on both devices. Scan the address, select an operation,
@@ -1208,7 +1211,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.27-dev** · last updated 2026-12-16.
+Manual for **v0.4.14.28-dev** · last updated 2026-12-17.
 Keep this file up to date whenever a feature changes.
 
 

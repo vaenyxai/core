@@ -29,6 +29,10 @@ summary::-webkit-details-marker { display:none }
 #manual summary, #connection-details summary { text-decoration:underline; text-underline-offset:.24em }
 .host { color:var(--soft) }
 .edition { font-size:.85rem }
+.saved-host { display:flex; align-items:center; justify-content:space-between; gap:12px; text-align:left; border-radius:16px; background:var(--surface); color:inherit; border-color:#514942 }
+.saved-host span { font-weight:400; font-size:.85rem; color:var(--soft); flex:none }
+#connection-details[open] { margin-top:16px; border-top:1px solid #393530 }
+#connection-details[open] summary { color:var(--warm) }
 #full-address { display:block; font-size:.85rem; color:var(--soft); overflow-wrap:anywhere; margin-bottom:14px }
 #lite { text-align:start }
 #lite select, #message { padding: .8rem; border-radius:14px; font:inherit; width:100%; background:#2b2926; color:inherit; border:1px solid #514942 }

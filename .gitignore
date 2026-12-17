@@ -21,6 +21,7 @@ backups/
 userdata/
 
 # Local tooling
+.codex-attachments/
 .codex-remote-attachments/
 .DS_Store
 Thumbs.db

@@ -121,6 +121,14 @@ async function pair(payload = { action: "ready" }) {
   }
 }
 const own = "vaenyx-lite:owner";
+const fullEdition = el("details");
+fullEdition.append(
+  el("summary", t("Install Full Vaenyx", "安装 Vaenyx 完整版")),
+  el("p", t(
+    "In Windows, open Start → Vaenyx Lite → Install Full Vaenyx. You can also run Vaenyx Setup and choose the full edition. Both keep their own settings.",
+    "在 Windows 打开「开始 → Vaenyx Lite → 安装 Vaenyx 完整版」，也可重新运行安装程序并选择完整版。两个版本各自保留设置。",
+  )),
+);
 $("#trial").append(
   el("h2", t("Use Lite Here", "直接使用 Lite")),
   el(
@@ -139,6 +147,7 @@ $("#trial").append(
       () => call({ action: "own-start", capability }),
     ),
   ),
+  fullEdition,
 );
 const errors = {
   already_pending: t(

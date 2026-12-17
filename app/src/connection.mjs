@@ -8,6 +8,34 @@ export function phoneOrigin(raw) {
   return "https://" + match[1].toLowerCase() + "." + match[2].toLowerCase() + ".ts.net" + port;
 }
 
+// Only store confirmed addresses and display hints. Probe the selected address
+// again before opening it. Never restore a grant or trust a cached edition.
+const connectionsKey = "vaenyx.connections.v2";
+const legacyKey = "vaenyx.origin.v1";
+
+export function readConnections(storage) {
+  const raw = storage.getItem(connectionsKey);
+  if (raw == null) {
+    const active = phoneOrigin(storage.getItem(legacyKey));
+    return { active, hosts: active ? [{ origin: active, edition: null }] : [] };
+  }
+  const record = JSON.parse(raw);
+  const hosts = [];
+  for (const entry of Array.isArray(record?.hosts) ? record.hosts : []) {
+    const origin = phoneOrigin(entry?.origin);
+    if (!origin || hosts.some(host => host.origin === origin)) continue;
+    const edition = ["core", "lite", "legacy"].includes(entry.edition) ? entry.edition : null;
+    hosts.push({ origin, edition });
+  }
+  const active = hosts.find(host => host.origin === record.active)?.origin ?? null;
+  return { active, hosts };
+}
+
+export function writeConnections(storage, active, hosts) {
+  storage.setItem(connectionsKey, JSON.stringify({ active, hosts }));
+  storage.removeItem(legacyKey);
+}
+
 export async function probe(raw, request) {
   const origin = phoneOrigin(raw);
   if (!origin) throw Error("invalid");

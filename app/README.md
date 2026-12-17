@@ -25,6 +25,6 @@ Use Node 24 or newer and run these commands from `app/`.
 
 ## Device Checks
 
-- Test scanning and manual entry across a new install and a relaunch. Verify Core, Lite and a legacy host, a denied camera request, a malformed QR, missing connectivity, reconnect and forgetting while a check is pending.
+- Test scanning and manual entry across a new install and a relaunch. In **Connection Settings**, add Lite alongside Core, switch both ways, restart and forget just one address. Verify migration from a single saved computer, a legacy host, a denied camera request, a malformed QR, missing connectivity, reconnect and forgetting while a check is pending.
 - Confirm the scanner requires confirmation before a first connection. Check automatic launch on a saved computer, resumption from the Android launcher, the workspace menu, and opening Connection Settings without immediately reopening the workspace. Verify an expired session, keyboard, attachments and the offline Retry path. Confirm origin checks and the separation from the Capacitor bridge.
 - On Android, install an update-capable build from Google Play with a tester account, then make a higher build available to that account. Test Later, cancel, download, background and return, restart and the version after restart. Use a test account and the same signing key for both builds. On iOS verify the production storefront and TestFlight independently. Check that missing store data and offline mode keep the workspace usable.
