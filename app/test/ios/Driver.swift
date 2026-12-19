@@ -53,7 +53,25 @@
             return try await shell.evaluateJavaScript("!!document.getElementById('form')?.onsubmit && !document.hidden") as? Bool == true
         }
         guard let shell = controller.webView else { throw Failure.invalidFixture }
+        var retryCount = 0
+        func retryOffline() async throws {
+            guard retryCount < 2 else { return }
+            let retried = try await shell.evaluateJavaScript("""
+                (() => {
+                    const button = document.querySelector('#action');
+                    if (document.hidden || button.disabled || button.hidden ||
+                        button.textContent !== 'Retry' || !document.querySelector('#status').innerText.includes('Offline')) return false;
+                    button.click();
+                    return true;
+                })()
+                """)
+            if retried as? Bool == true {
+                retryCount += 1
+                try mark("retried")
+            }
+        }
         func connect(_ port: String) async throws {
+            retryCount = 0
             try await wait("input ready") {
                 UIApplication.shared.applicationState == .active && controller.view.window != nil
             }
@@ -92,7 +110,8 @@
         do {
             try await connect(":8443")
             try await wait("lite discovery") {
-                try await shell.evaluateJavaScript("""
+                try await retryOffline()
+                return try await shell.evaluateJavaScript("""
                     !document.querySelector('#lite').hidden &&
                     document.querySelector('#capability').options.length === 2 &&
                     document.querySelector('#run').offsetWidth > 0
@@ -108,7 +127,9 @@
         do {
             try await connect("")
             try await wait("full workspace") {
-                controller.presentedViewController is WorkspaceController
+                if controller.presentedViewController is WorkspaceController { return true }
+                try await retryOffline()
+                return false
             }
         } catch {
             problems.append("Full " + (await diagnosis()))
@@ -159,6 +180,7 @@
                             /^(Skip for now|Skip|Start Using Vaenyx|Done — Start Using Vaenyx)$/i.test(b.innerText.trim()));
                     if (advance) { advance.click(); return false; }
                     return !document.querySelector('input[type=password]') &&
+                        !document.querySelector('.version-badge')?.offsetWidth &&
                         !!document.querySelector('.simple-compose-panel')?.offsetWidth &&
                         [...document.querySelectorAll('.suggested-routine-card')].some(b =>
                             b.offsetWidth && b.innerText.includes('Dinner'));

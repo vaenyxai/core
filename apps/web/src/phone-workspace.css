@@ -35,3 +35,9 @@
     border-radius: 20px;
   }
 }
+
+/* The full host version remains in Settings. A fixed badge would cover
+   the workspace disclaimer on phones and Sign Out on smaller tablets. */
+.phone-workspace > .version-badge {
+  display: none;
+}

@@ -32,8 +32,8 @@ answerOptions.onkeydown = event => {
   answerToggle.focus();
 };
 
-$("version").textContent = "v" + version;
-$("changes").textContent = t("Get phone app updates from your store.", "通过手机商店更新 Vaenyx。");
+$("version").textContent = t("App Info", "应用信息");
+$("changes").textContent = "v" + version + " · " + t("Get phone app updates from your store.", "通过手机商店更新 Vaenyx。");
 $("store-update").hidden = !plugins?.VaenyxAppUpdates?.openStore;
 $("store-update").textContent = t("Check for Updates", "检查更新");
 $("store-update").onclick = async () => {

@@ -93,6 +93,7 @@ for stage in lite home finished; do
     touch "$docs/$stage.ack"
   fi
 done
+if [[ -f "$docs/retried" ]]; then echo "$family used the Retry button"; fi
 sim shutdown "$device"
 device=""
 echo "$family passed Lite discovery, switching to Full and authenticated home."

@@ -20,8 +20,8 @@ android {
     defaultConfig {
         applicationId "app.vaef.vaenyx"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 4014031
-        versionName "0.4.14.31-dev"
+        versionCode 4014032
+        versionName "0.4.14.32-dev"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
