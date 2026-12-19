@@ -54,26 +54,73 @@
         }
         guard let shell = controller.webView else { throw Failure.invalidFixture }
         func connect(_ port: String) async throws {
+            try await wait("input ready") {
+                UIApplication.shared.applicationState == .active && controller.view.window != nil
+            }
             _ = try await shell.evaluateJavaScript("""
                 document.querySelector('#manual').open = true;
                 document.querySelector('#address').value = 'https://home.example.ts.net\(port)';
-                document.querySelector('#check').click();
-                document.querySelector('#action').click();
+                document.querySelector('#form').requestSubmit();
                 """)
+            try await wait("confirm address") {
+                try await shell.evaluateJavaScript("""
+                    !document.querySelector('#connection').hidden && !document.hidden &&
+                    !document.querySelector('#action').disabled
+                    """) as? Bool == true
+            }
+            _ = try await shell.evaluateJavaScript("document.querySelector('#action').click()")
         }
-        try await connect(":8443")
-        try await wait("lite discovery") {
-            try await shell.evaluateJavaScript("""
-                !document.querySelector('#lite').hidden &&
-                document.querySelector('#capability').options.length === 2 &&
-                document.querySelector('#run').offsetWidth > 0
-                """) as? Bool == true
+        func diagnosis() async -> String {
+            let label = try? await shell.evaluateJavaScript("""
+                (() => {
+                    if (document.hidden) return 'hidden';
+                    const p = window.Capacitor?.Plugins;
+                    if (!p?.CapacitorHttp) return 'HTTP plugin missing';
+                    if (!p?.VaenyxWorkspace?.open) return 'workspace plugin missing';
+                    const text = document.querySelector('#status').textContent;
+                    if (text.includes('Offline')) return 'offline';
+                    if (text.includes('save')) return 'storage';
+                    if (text.includes('confirm')) return 'response mismatch';
+                    if (!document.querySelector('#lite').hidden) return 'lite layout';
+                    if (document.querySelector('#pair').hidden) return 'connection';
+                    return 'pairing';
+                })()
+                """)
+            return label as? String ?? "unknown"
         }
-        try await capture("lite")
+        var problems = [String]()
+        do {
+            try await connect(":8443")
+            try await wait("lite discovery") {
+                try await shell.evaluateJavaScript("""
+                    !document.querySelector('#lite').hidden &&
+                    document.querySelector('#capability').options.length === 2 &&
+                    document.querySelector('#run').offsetWidth > 0
+                    """) as? Bool == true
+            }
+            try await capture("lite")
+        } catch {
+            problems.append("Lite " + (await diagnosis()))
+            stage = problems.joined(separator: ", ")
+            try mark("lite-failed")
+        }
         _ = try await shell.evaluateJavaScript("document.querySelector('#add-computer').click()")
-        try await connect("")
-        try await wait("full workspace") {
-            controller.presentedViewController is WorkspaceController
+        do {
+            try await connect("")
+            try await wait("full workspace") {
+                controller.presentedViewController is WorkspaceController
+            }
+        } catch {
+            problems.append("Full " + (await diagnosis()))
+            stage = problems.joined(separator: ", ")
+            try mark("connection-failed")
+            guard controller.presentedViewController == nil else { throw Failure.invalidFixture }
+            // Exercise the real login even if native pairing fails. A separate
+            // marker keeps the run red and excludes this image from store use.
+            let local = WorkspaceController(origin: URL(string: "http://127.0.0.1:3196")!,
+                                            hasConnectionMenu: true) {}
+            local.modalPresentationStyle = .fullScreen
+            controller.present(local, animated: false)
         }
         guard let workspace = controller.presentedViewController as? WorkspaceController else {
             throw Failure.invalidFixture
@@ -119,6 +166,10 @@
                 """) as? Bool == true
         }
         try await capture("home")
+        if !problems.isEmpty {
+            stage = problems.joined(separator: ", ")
+            throw Failure.invalidFixture
+        }
     }
 }
 #endif
