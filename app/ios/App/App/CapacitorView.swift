@@ -247,9 +247,11 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
         if result == "linked" {
             browser.reload()
         } else {
-            browser.callAsyncJavaScript("""
-                window.dispatchEvent(new CustomEvent("vaenyx-community-apple-sign-in", {detail: result}));
-                """, arguments: ["result": result], in: nil, contentWorld: .page) { _ in }
+            Task { @MainActor in
+                _ = try? await browser.callAsyncJavaScript("""
+                    window.dispatchEvent(new CustomEvent("vaenyx-community-apple-sign-in", {detail: result}));
+                    """, arguments: ["result": result], in: nil, contentWorld: .page)
+            }
         }
     }
 
@@ -309,20 +311,21 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
             appleStatus("failed")
             return
         }
-        browser.callAsyncJavaScript("""
-            const response = await fetch("/v1/publish-auth/apple/finish", {
-                method: "POST", headers: {"Content-Type":"application/json"},
-                body: JSON.stringify({code, state, localState}), redirect: "error",
-            });
-            return response.ok;
-            """, arguments: ["code": code, "state": state.state, "localState": state.localState],
-            in: nil, contentWorld: .page) { [weak self] result in
-                if case .success(let value) = result, value as? Bool == true {
-                    self?.appleStatus("linked")
-                } else {
-                    self?.appleStatus("failed")
-                }
+        Task { @MainActor in
+            do {
+                let success = try await browser.callAsyncJavaScript("""
+                    const response = await fetch("/v1/publish-auth/apple/finish", {
+                        method: "POST", headers: {"Content-Type":"application/json"},
+                        body: JSON.stringify({code, state, localState}), redirect: "error",
+                    });
+                    return response.ok;
+                    """, arguments: ["code": code, "state": state.state, "localState": state.localState],
+                    in: nil, contentWorld: .page)
+                appleStatus((success as? Bool == true) ? "linked" : "failed")
+            } catch {
+                appleStatus("failed")
             }
+        }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
