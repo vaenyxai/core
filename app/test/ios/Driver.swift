@@ -38,9 +38,15 @@
         stage = name
         try await Task.sleep(nanoseconds: 1_000_000_000)
         try mark(name)
-        try await wait(name) {
-            FileManager.default.fileExists(atPath: documents.appendingPathComponent(name + ".ack").path)
+        // simctl can need over a minute for the first frame on a cold Mac.
+        // Keep this screen in front until the host confirms it has the PNG.
+        for _ in 0..<600 {
+            if FileManager.default.fileExists(atPath: documents.appendingPathComponent(name + ".ack").path) {
+                return
+            }
+            try await Task.sleep(nanoseconds: 500_000_000)
         }
+        throw Failure.timeout
     }
 
     private static func run(_ controller: CompanionController) async throws {
@@ -117,12 +123,12 @@
                     document.querySelector('#run').offsetWidth > 0
                     """) as? Bool == true
             }
-            try await capture("lite")
         } catch {
             problems.append("Lite " + (await diagnosis()))
             stage = problems.joined(separator: ", ")
             try mark("lite-failed")
         }
+        if problems.isEmpty { try await capture("lite") }
         _ = try await shell.evaluateJavaScript("document.querySelector('#add-computer').click()")
         do {
             try await connect("")

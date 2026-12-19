@@ -88,8 +88,11 @@ for stage in lite home finished; do
       continue
     fi
     shot="$output/$family-$stage.png"
-    sim io "$device" screenshot "$shot"
-    sips -g pixelWidth -g pixelHeight "$shot"
+    pending="$RUNNER_TEMP/$family-$stage.pending.png"
+    sim io "$device" screenshot "$pending"
+    [[ ! -e "$docs/failed" && -s "$pending" ]]
+    sips -g pixelWidth -g pixelHeight "$pending"
+    mv "$pending" "$shot"
     touch "$docs/$stage.ack"
   fi
 done
