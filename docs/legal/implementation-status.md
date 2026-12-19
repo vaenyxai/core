@@ -47,7 +47,7 @@ This Schedule cannot expand any collection, use, disclosure, licence or authorit
 | `ops.account.session-expiry` | **active** | — | — |
 | `ops.account.expired-session-purge` | **active** | — | — |
 | `ops.account.never-published-purge` | **active** | — | — |
-| `ops.account.deletion-route` | **manual-only** | — | — |
+| `ops.account.deletion-route` | **active** | yes | Community account, sessions and published contributions |
 | `feature.model-provider.connect` | **active** | yes | none |
 | `feature.backup` | **active** | no | none |
 | `feature.remote-access` | **available-off** | yes | none |
@@ -89,7 +89,7 @@ Evidence: core-cloud src/retention.ts SESSION_GRACE_DAYS + deleteExpiredSessions
 **`ops.account.never-published-purge`** — An account that has never published anything and has not signed in for 90 days is deleted by the same daily sweep. Two deliberate exemptions: an account with Published Content is kept, because the byline and the acceptance evidence have to stay attached to it; and a banned account is kept, because deleting it would let a banned identity return by signing up again. Deleting an account cascades to its sessions and its acceptance records. The ban ledger has no foreign key to the account, so an enforcement record survives deletion by design.
 Evidence: core-cloud src/retention.ts DORMANT_ACCOUNT_DAYS + store.ts deleteDormantUnpublishedUsers (banned_at IS NULL, COALESCE(last_sign_in_at, created_at) < cutoff, id NOT IN published_items); migration 0004 adds last_sign_in_at, refreshed at sign-in
 
-**`ops.account.deletion-route`** — No automated deletion route exists. Requests to hello@vaenyx.ai are actioned by the Operator directly against D1.
+**`ops.account.deletion-route`** — Supported releases let users confirm account deletion in Community. The publishing service ends the account sessions, revokes applicable Apple authorization, deletes account data and removes the account’s contributions from the Community we control. Legally required records, ban records, public history and third-party copies may persist.
 
 **`feature.model-provider.connect`** — User-Directed Third-Party Processing. Prompts and the context Vaenyx assembles (project instructions, auto-summarised preferences, project memories) go to the provider the user connects. The Operator receives nothing through this flow. Choosing a local model keeps everything on device.
 Required gates: `legal.notice.modelConnect.cloud`, `legal.notice.modelConnect.local`, `legal.notice.modelPicker`
@@ -167,7 +167,8 @@ Two versions are tracked separately. The copy version moves whenever any string 
 
 ### `flow.publication.signin`
 
-- **Trigger:** User signs in with Google or GitHub in order to publish.
+- **Trigger:** User signs in with Google, GitHub or Apple to publish.
+- **Apple Sign-In:** Apple may supply a relay address when a user chooses Hide My Email. The publishing service stores the revocation token encrypted and sends it to Apple when the user deletes the account. The dormant-account purge keeps accounts with a stored Apple authorization for revocation through account deletion.
 - **Source:** The identity provider the user chooses supplies the provider name, stable provider user ID, email and any available account handle, following the user's own sign-in action. The user supplies the public byline. The Operator generates the internal account identifier, session token, account and session timestamps, and any linked publication, acceptance and moderation records.
 - **Collection method:** OAuth authorisation code exchange initiated by the user; the provider returns the profile fields listed.
 - **Holding environment:** Publish service D1 database (users and sessions tables).

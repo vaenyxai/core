@@ -205,6 +205,8 @@ clauses below govern.*
 
 9.1 The Current Data-Handling Schedule states the implemented retention rule for each Active Data Flow, including any fixed period, event-based trigger, backup deletion lag, public-history limitation and documented legal-hold exception.
 
+In versions with self-service deletion, you can confirm deletion of your publishing account in Community, including revocation of applicable Apple authorization. See the Current Implementation and Data-Handling Schedule for what is deleted and what may be retained.
+
 9.2 We take reasonable steps to destroy or de-identify personal information when:
 
   (a) we no longer need it for a purpose permitted by the APPs;

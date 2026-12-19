@@ -1,11 +1,7 @@
 # Delete Your Vaenyx Community Account
 
-Vaenyx is operated by Vae Foundry Pty Ltd. You can request deletion of the Community account you use to publish Vaenyx Methods and Routines, including after you uninstall the app.
+1. Open **Community** on a connected Full Vaenyx instance. Sign in to the publishing account you want to delete.
+2. Select **Delete Community Account**, read the summary, and select **Permanently Delete Community Account**.
+3. When deletion completes, you are signed out of Community. If you have uninstalled Vaenyx, cannot sign in or cannot complete deletion, contact [Vaenyx Support](mailto:hello@vaenyx.ai).
 
-1. [Email Vaenyx Support to request account deletion](mailto:hello@vaenyx.ai?subject=Vaenyx%20Community%20account%20deletion).
-2. Send from the email address you used for Community publishing if you can. Include the sign-in provider and your public Vaenyx byline if you know it. If your published items should be removed, identify them by link or title.
-3. We verify that the account belongs to you before processing the request. Leave passwords, API keys and private conversations out of your email.
-
-Account deletion removes the publishing-account record, its sessions and the associated account data we can delete. We may retain records needed for legal claims or enforcement. Public copies of previously published contributions, including copies held by other people and repository history, may persist. The [Vaenyx Privacy Policy](legal/privacy-policy.md) explains retention and how to contact us.
-
-Your self-hosted workspace is stored on your own computer and is managed separately. To delete its local data, use the workspace controls or follow the [Vaenyx User Manual](user-manual.md).
+Deleting your account ends its Community sessions, revokes applicable Apple authorization, and removes its contributions from the Community surfaces we control. Legally required records, ban records, public revision history and copies held by others may persist. Manage your self-hosted workspace data on your own computer. See the [Privacy Policy](legal/privacy-policy.md).

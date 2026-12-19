@@ -46,8 +46,8 @@
     {
       "en": "docs/legal/privacy-policy.md",
       "zh": "docs/legal/privacy-policy.zh.md",
-      "enBlob": "41c3e6e6d1ffca5898abd95f4f7c77e78286d280",
-      "zhBlob": "721e8758208bfdb3c300ac4bb2710e4542e191a6"
+      "enBlob": "12a3731df41a63d2af7511da6ca5556b54eabb7d",
+      "zhBlob": "e1fa48650c6ee1ecf032b83485873cb9356f9c68"
     },
     {
       "en": "docs/legal/contributor-agreement.md",
@@ -64,8 +64,8 @@
     {
       "en": "docs/legal/implementation-status.md",
       "zh": "docs/legal/implementation-status.zh.md",
-      "enBlob": "f134e2e84e1bc100e285286a9fdfa011628b2438",
-      "zhBlob": "1f7328fde2860ee579bcdd3c550700b90815072b"
+      "enBlob": "b8a2ad23faacb87d126796564d3d8bd491414182",
+      "zhBlob": "93e7861a3eb9c4025f1c34357824eaef717681c1"
     },
     {
       "en": "docs/legal/ai-report-data-schedule.md",
@@ -76,14 +76,14 @@
     {
       "en": "docs/legal/THIRD_PARTY_NOTICES.md",
       "zh": "docs/legal/THIRD_PARTY_NOTICES.zh.md",
-      "enBlob": "40ba84396262166f910002858f7655f22a52d2e4",
-      "zhBlob": "800d2b7fd943e694c3b4f6f2236b0fce3f43b4e8"
+      "enBlob": "5acc7f9658fac1337712febc617e138c776c6380",
+      "zhBlob": "32596547a38ae2e0f966259ea998354b1be1f4d3"
     },
     {
       "en": "docs/account-deletion.md",
       "zh": "docs/account-deletion.zh.md",
-      "enBlob": "df5a05697829f8267e83756ba340cacac13cf1c4",
-      "zhBlob": "e4f70529127ecf3a282f04e24593e3e58f242f20"
+      "enBlob": "9287bb0f2456422394b3fbca643f4f94b71a1c78",
+      "zhBlob": "4b15a25473a88892de5d618bcca573ac6eca221d"
     }
   ]
 }

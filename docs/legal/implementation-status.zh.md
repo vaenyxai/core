@@ -47,7 +47,7 @@
 | `ops.account.session-expiry` | **active** | — | — |
 | `ops.account.expired-session-purge` | **active** | — | — |
 | `ops.account.never-published-purge` | **active** | — | — |
-| `ops.account.deletion-route` | **manual-only** | — | — |
+| `ops.account.deletion-route` | **active** | yes | 社区账号、会话与公开作品 |
 | `feature.model-provider.connect` | **active** | 是 | 无 |
 | `feature.backup` | **active** | 否 | 无 |
 | `feature.remote-access` | **available-off** | 是 | 无 |
@@ -89,7 +89,7 @@
 **`ops.account.never-published-purge`** — 从未发布过任何内容、且已 90 天未登录的账户,由同一个每日清理删除。有两项有意的豁免:有已发布内容的账户予以保留,因为署名与接受证据必须挂在该账户上;被封禁的账户予以保留,否则删号就能让被封身份重新注册回来。删除账户会级联删除其会话与接受记录。封禁台账与账户之间有意不设外键,因此执法记录在账户删除后仍然存续。
 实现证据: core-cloud src/retention.ts DORMANT_ACCOUNT_DAYS + store.ts deleteDormantUnpublishedUsers (banned_at IS NULL, COALESCE(last_sign_in_at, created_at) < cutoff, id NOT IN published_items); migration 0004 adds last_sign_in_at, refreshed at sign-in
 
-**`ops.account.deletion-route`** — 不存在自动删除通道。发往 hello@vaenyx.ai 的请求由运营方直接在 D1 上处理。
+**`ops.account.deletion-route`** — 支持的版本可在社区内确认删除账号。发布服务终止账号的会话、撤销适用的 Apple 授权、删除相关账号数据，并从我们控制的社区移除该账号发布的内容。依法保留的记录、封禁记录、公开历史和第三方副本可能仍存在。
 
 **`feature.model-provider.connect`** — 用户指示的第三方处理。提示词以及 Vaenyx 组装的上下文(项目指令、自动摘要的偏好、项目记忆)会到用户所选的服务商,受用户与该服务商之间的关系约束。运营方不接收这些内容。
 必需的门槛: `legal.notice.modelConnect.cloud`, `legal.notice.modelConnect.local`, `legal.notice.modelPicker`
@@ -167,7 +167,8 @@
 
 ### `flow.publication.signin`
 
-- **触发方式:** 用户为发布而使用 Google 或 GitHub 登录。
+- **触发方式:** 用户为发布而使用 Google、GitHub 或 Apple 登录。
+- **Apple 登录:** 使用隐藏邮件地址时，Apple 可提供转发地址。发布服务加密保存撤销授权所需的令牌，并在用户删除账号时向 Apple 发送撤销请求。自动清理保留仍有 Apple 授权待撤销的账号。
 - **来源:** 用户自行登录后,其所选身份服务商提供服务商名称、稳定的服务商用户 ID、邮箱与可获得的账户名。公开署名由用户提供。内部账户标识符、会话令牌、账户与会话时间戳,以及关联的发布、接受与内容管理记录,均由运营方生成。
 - **收集方法:** 由用户发起的 OAuth 授权码交换;服务商返回所列的资料字段。
 - **存放环境:** 发布服务的 D1 数据库(users 与 sessions 表)。
