@@ -11,4 +11,6 @@
     <string name="workspace_reload">重试</string>
     <string name="workspace_offline">无法打开 Vaenyx。请检查连接后重试。</string>
     <string name="workspace_external_error">没有可用的浏览器打开此链接。</string>
+    <string name="microphone_title">允许使用麦克风？</string>
+    <string name="microphone_message">语音消息会发给 %1$s。连接的电脑可能会把录音交给其配置的语音服务商。</string>
 </resources>

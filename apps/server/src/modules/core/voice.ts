@@ -18,6 +18,7 @@ import {
   type EngineRunNote,
 } from "../models/engine-slots.js";
 import { writeConnections } from "../models/provider-settings.js";
+import { isLocalMedia, LOCAL_MEDIA, requestLocalMedia } from "./local-media.js";
 import {
   getLocalTtsStatus,
   isLocalTtsInstalled,
@@ -104,6 +105,13 @@ export function getVoiceStatus(secretsDirectory: string): {
   provider: string | null;
   model: string | null;
 } {
+  const primary = readEnginePair(secretsDirectory, "voice").primary;
+  if (isLocalMedia(primary))
+    return {
+      connected: true,
+      provider: LOCAL_MEDIA,
+      model: primary?.model ?? null,
+    };
   const voice = resolveVoiceConnection(secretsDirectory);
   if (!voice) return { connected: false, provider: null, model: null };
   return { connected: true, provider: voice.provider, model: voice.model };
@@ -200,6 +208,9 @@ function resolveVoiceOutputFor(
   const connections = readProviderConnections(secretsDirectory);
   const output = connections.voiceOutput;
   const engine = choice?.provider;
+  if (isLocalMedia(choice)) {
+    return { engine: "local", apiKey: null, voice: choice!.model! };
+  }
   if (engine === "local" && isLocalTtsInstalled(dataDirectory)) {
     return { engine: "local", apiKey: null, voice: "auto" };
   }
@@ -253,7 +264,7 @@ export function getVoiceOutput(
       resolved.engine === "gemini"
         ? resolved.voice
         : resolved.engine === "local"
-          ? "auto"
+          ? resolved.voice
           : null,
     ...(stored?.zhVoice ? { zhVoice: stored.zhVoice } : {}),
     ...(stored?.enVoice ? { enVoice: stored.enVoice } : {}),
@@ -394,6 +405,24 @@ async function speakWith(
     dataDirectory,
     choice,
   );
+  if (choice.provider === LOCAL_MEDIA) {
+    const audio = Buffer.from(
+      await requestLocalMedia(choice, "speak", { text }),
+      "base64",
+    );
+    if (
+      audio.length <= 44 ||
+      audio.toString("ascii", 0, 4) !== "RIFF" ||
+      audio.toString("ascii", 8, 12) !== "WAVE"
+    ) {
+      throw new Error("VOICE_TTS_INVALID");
+    }
+    const id = randomUUID() + ".wav";
+    const directory = resolve(dataDirectory, "voice");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(resolve(directory, id), audio, { flag: "wx" });
+    return id;
+  }
   if (resolved.engine === "local") {
     const output = readProviderConnections(secretsDirectory).voiceOutput;
     return synthesizeLocalSpeech(dataDirectory, text, {
@@ -573,7 +602,10 @@ export async function transcribeVoice(
   mimeType: string,
 ): Promise<string> {
   const pair = readEnginePair(secretsDirectory, "voice");
-  if (!resolveVoiceChoice(secretsDirectory, pair.primary)) {
+  if (
+    !isLocalMedia(pair.primary) &&
+    !resolveVoiceChoice(secretsDirectory, pair.primary)
+  ) {
     throw new Error("VOICE_NOT_CONNECTED");
   }
   // The Owner's own stand-in, for the same reason as everywhere else: a
@@ -582,6 +614,12 @@ export async function transcribeVoice(
   const heard = await runWithBackup(
     pair,
     (choice) => {
+      if (choice.provider === LOCAL_MEDIA) {
+        return requestLocalMedia(choice, "transcribe", {
+          mimeType,
+          data: audio.toString("base64"),
+        });
+      }
       const voice = resolveVoiceChoice(secretsDirectory, choice);
       if (!voice) throw new Error("VOICE_NOT_CONNECTED");
       return transcribeWith(voice, audio, mimeType);

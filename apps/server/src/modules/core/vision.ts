@@ -17,6 +17,7 @@ import {
   type EngineRunNote,
 } from "../models/engine-slots.js";
 import { writeConnections } from "../models/provider-settings.js";
+import { isLocalMedia, LOCAL_MEDIA, requestLocalMedia } from "./local-media.js";
 
 // Stored conversation photos (Phase B): originals kept under
 // <dataDirectory>/images so a vision-capable main model can keep seeing them
@@ -201,6 +202,8 @@ export function getVisionStatus(secretsDirectory: string): {
   connected: boolean;
   provider: string | null;
 } {
+  const primary = readEnginePair(secretsDirectory, "vision").primary;
+  if (isLocalMedia(primary)) return { connected: true, provider: LOCAL_MEDIA };
   const connections = readProviderConnections(secretsDirectory);
   const candidate = pickCandidate(connections);
   return candidate
@@ -358,6 +361,14 @@ async function askVisionModelOnce(
   choice: EngineChoice,
 ): Promise<VisionAnswer> {
   const connections = readProviderConnections(secretsDirectory);
+  if (choice.provider === LOCAL_MEDIA) {
+    const text = await requestLocalMedia(choice, "vision", {
+      prompt,
+      mimeType,
+      data: image.toString("base64"),
+    });
+    return { engine: LOCAL_MEDIA, model: choice.model!, text };
+  }
   // The choice names the backend; the candidate table supplies its endpoint
   // and its pinned default model.
   const candidate = VISION_CANDIDATES.find(

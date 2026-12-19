@@ -2480,6 +2480,26 @@ function MicButton({
   const audioContextRef = useRef<AudioContext | null>(null);
   const animationRef = useRef<number>(0);
 
+  const recordingGeneration = useRef(0);
+  useEffect(() => {
+    const discard = () => {
+      recordingGeneration.current++;
+      const recorder = recorderRef.current;
+      if (!recorder) return;
+      recorderRef.current = null;
+      discardRef.current = true;
+      if (recorder.state !== "inactive") recorder.stop();
+      recorder.stream.getTracks().forEach((track) => track.stop());
+    };
+    const onVisibility = () => {
+      if (document.hidden) discard();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      discard();
+    };
+  }, []);
   const supported =
     typeof MediaRecorder !== "undefined" &&
     Boolean(navigator.mediaDevices?.getUserMedia);
@@ -2528,8 +2548,15 @@ function MicButton({
     // 点击输入语音,正在播放的语音要马上停止) — recording over the app's own
     // voice would transcribe it back at itself.
     stopReplySpeech();
+    const generation = ++recordingGeneration.current;
+    let acquired: MediaStream | undefined;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (generation !== recordingGeneration.current || document.hidden) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      acquired = stream;
       const mimeType = ["audio/webm", "audio/mp4", "audio/ogg"].find((type) =>
         MediaRecorder.isTypeSupported(type),
       );
@@ -2574,7 +2601,13 @@ function MicButton({
       startMeter(stream);
       setState("recording");
     } catch {
-      setError("Microphone blocked — allow it in the browser settings.");
+      acquired?.getTracks().forEach((track) => track.stop());
+      recorderRef.current = null;
+      setError(
+        lang === "zh"
+          ? "无法使用麦克风。请检查应用或浏览器的麦克风权限。"
+          : "Microphone unavailable. Check the microphone permission for this app or browser.",
+      );
       setState("idle");
     }
   }
@@ -15654,6 +15687,7 @@ function CapabilitiesPanel({
     let stream: MediaStream | null = null;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (document.hidden) throw new Error("Microphone test canceled.");
       const recorder = new MediaRecorder(stream);
       const parts: Blob[] = [];
       recorder.ondataavailable = (event) => {
@@ -15663,9 +15697,18 @@ function CapabilitiesPanel({
         recorder.onstop = () => resolve();
       });
       recorder.start();
-      await new Promise((resolve) => window.setTimeout(resolve, 3000));
-      recorder.stop();
-      await stopped;
+      const stopIfHidden = () => {
+        if (document.hidden && recorder.state !== "inactive") recorder.stop();
+      };
+      document.addEventListener("visibilitychange", stopIfHidden);
+      try {
+        await new Promise((resolve) => window.setTimeout(resolve, 3000));
+        if (recorder.state === "inactive") throw new Error("Microphone test canceled.");
+        recorder.stop();
+        await stopped;
+      } finally {
+        document.removeEventListener("visibilitychange", stopIfHidden);
+      }
       const heard = await transcribeAudio(
         new Blob(parts, { type: recorder.mimeType || "audio/webm" }),
         lang === "zh" ? "zh" : "en",

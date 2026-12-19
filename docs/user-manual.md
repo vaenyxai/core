@@ -196,6 +196,10 @@ Read this inside the app: **Settings → Manual**.
   message box as a thumbnail with its own ×; one Send carries them all with your
   words, and the reply answers about the whole set. A Routine's conversation and
   a task still take one photo per message.
+- **Android microphone** — tap the microphone, check the paired address and
+  allow recording when prompted. Denying access leaves text and file selection
+  available. Leaving the app cancels an unfinished recording. Voice messages
+  go to the paired computer and may use its selected speech provider.
 - **Recording a voice message** — tapping elsewhere on the screen does not close
   the recorder; only its own buttons send or cancel.
 - **Mark things on a photo** — ask, in your own words, to point something out.
@@ -1211,7 +1215,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.29-dev** · last updated 2026-12-17.
+Manual for **v0.4.14.30-dev** · last updated 2026-12-19.
 Keep this file up to date whenever a feature changes.
 
 

@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
+import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -50,6 +51,7 @@ public class WorkspaceActivity extends AppCompatActivity {
     private ProgressBar progress;
     private ValueCallback<Uri[]> filePicker;
     private boolean failed;
+    private final WorkspaceMicrophone microphone = new WorkspaceMicrophone(this);
     private final ActivityResultLauncher<Intent> fileRequest = registerForActivityResult(
         new ActivityResultContracts.StartActivityForResult(), result -> {
             ValueCallback<Uri[]> callback = filePicker;
@@ -151,6 +153,11 @@ public class WorkspaceActivity extends AppCompatActivity {
     private WebViewClient workspaceClient() {
         return new WebViewClient() {
             @Override
+            public void onPageStarted(WebView webView, String url, android.graphics.Bitmap icon) {
+                microphone.clear();
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView webView, WebResourceRequest request) {
                 Uri url = request.getUrl();
                 if (request.isForMainFrame() && url.toString().equals(origin + "/?phone-connection=1")) {
@@ -192,6 +199,16 @@ public class WorkspaceActivity extends AppCompatActivity {
 
     private WebChromeClient workspaceChrome() {
         return new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(PermissionRequest request) {
+                microphone.request(view, origin, request);
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(PermissionRequest request) {
+                microphone.canceled(request);
+            }
+
             @Override
             public void onProgressChanged(WebView webView, int percent) {
                 if (failed) return;
@@ -241,6 +258,7 @@ public class WorkspaceActivity extends AppCompatActivity {
     }
 
     private void showUnavailable() {
+        microphone.clear();
         failed = true;
         reload.setVisibility(Button.VISIBLE);
         progress.setVisibility(ProgressBar.GONE);
@@ -260,6 +278,12 @@ public class WorkspaceActivity extends AppCompatActivity {
     }
 
     @Override
+    protected void onStop() {
+        microphone.clear();
+        super.onStop();
+    }
+
+    @Override
     protected void onDestroy() {
         if (filePicker != null) {
             filePicker.onReceiveValue(null);
@@ -270,6 +294,7 @@ public class WorkspaceActivity extends AppCompatActivity {
     }
 
     private void removeWorkspaceView() {
+        microphone.clear();
         if (view != null) {
             if (view.getParent() instanceof ViewGroup parent) parent.removeView(view);
             view.destroy();

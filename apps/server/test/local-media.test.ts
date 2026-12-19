@@ -1,0 +1,145 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { it, expect, vi, beforeEach, afterEach } from "vitest";
+import {
+  localMediaPort,
+  requestLocalMedia,
+} from "../src/modules/core/local-media.js";
+import { getVisionStatus, describeImage } from "../src/modules/core/vision.js";
+import {
+  getVoiceStatus,
+  getVoiceOutput,
+  synthesizeSpeech,
+  readVoiceAudio,
+  transcribeVoice,
+} from "../src/modules/core/voice.js";
+import { readEnginePair, writeEngineChoice } from "../src/modules/models/engine-slots.js";
+import { normalizeEngineConnections } from "../src/modules/models/provider-settings.js";
+
+let dir: string;
+const choice = { provider: "local-media", model: "fixture-model" };
+const send = vi.fn();
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "vaenyx-media-test-"));
+  vi.stubEnv("VAENYX_LOCAL_MEDIA_PORT", "43210");
+  vi.stubGlobal("fetch", send);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  send.mockReset();
+  rmSync(dir, { recursive: true, force: true });
+});
+it("preserves explicit local engines during startup repair even with a missing port", () => {
+  const slots = ["voice", "vision", "voiceOutput"] as const;
+  for (const slot of slots) writeEngineChoice(dir, slot, "primary", choice);
+  for (const port of ["", "3313"]) {
+    vi.stubEnv("VAENYX_LOCAL_MEDIA_PORT", port);
+    normalizeEngineConnections({ secretsDirectory: dir });
+    for (const slot of slots) {
+      expect(readEnginePair(dir, slot).primary).toEqual(choice);
+    }
+    expect(getVisionStatus(dir).connected).toBe(Boolean(port));
+    expect(getVoiceStatus(dir).connected).toBe(Boolean(port));
+    expect(getVoiceOutput(dir, dir).connected).toBe(Boolean(port));
+  }
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("requires both an explicit selection and a numeric loopback port", async () => {
+  expect(getVisionStatus(dir).connected).toBe(false);
+  expect(getVoiceStatus(dir).connected).toBe(false);
+  expect(getVoiceOutput(dir, dir).connected).toBe(false);
+  writeEngineChoice(dir, "vision", "primary", choice);
+  for (const bad of [
+    "",
+    "443",
+    "99999",
+    "04231",
+    "9000/path",
+    "9000@other.host",
+    "http://other.host",
+  ]) {
+    vi.stubEnv("VAENYX_LOCAL_MEDIA_PORT", bad);
+    expect(localMediaPort()).toBeNull();
+    expect(getVisionStatus(dir).connected).toBe(false);
+    await expect(requestLocalMedia(choice, "vision", {})).rejects.toThrow(
+      "NOT_CONFIGURED",
+    );
+  }
+  expect(send).not.toHaveBeenCalled();
+});
+it("sends only the selected payload to the configured loopback worker and verifies the model", async () => {
+  writeEngineChoice(dir, "vision", "primary", choice);
+  expect(getVisionStatus(dir).provider).toBe("local-media");
+  send.mockResolvedValueOnce(
+    Response.json({ model: choice.model, text: "triangle" }),
+  );
+  const picture = await describeImage(
+    dir,
+    Buffer.from("example"),
+    "image/png",
+    "en",
+  );
+  expect(picture.value).toBe("triangle");
+  expect(picture.note).toEqual(choice);
+  const [url, opts] = send.mock.calls[0];
+  expect(url).toBe("http://127.0.0.1:43210/vision");
+  expect(opts.redirect).toBe("error");
+  expect(opts.headers).toEqual({ "content-type": "application/json" });
+  expect(Object.keys(JSON.parse(opts.body)).sort()).toEqual([
+    "data",
+    "mimeType",
+    "model",
+    "prompt",
+  ]);
+  send.mockResolvedValueOnce(
+    Response.json({ model: "other", text: "incorrect" }),
+  );
+  await expect(
+    describeImage(dir, Buffer.from("png"), "image/png", "en"),
+  ).rejects.toThrow("MODEL_MISMATCH");
+});
+it("does not send recordings when disabled or fall back on a failed transcription", async () => {
+  await expect(
+    transcribeVoice(dir, Buffer.from("a"), "audio/webm"),
+  ).rejects.toThrow("VOICE_NOT_CONNECTED");
+  expect(send).not.toHaveBeenCalled();
+  writeEngineChoice(dir, "voice", "primary", choice);
+  expect(getVoiceStatus(dir).model).toBe(choice.model);
+  send.mockResolvedValueOnce(
+    Response.json({ model: choice.model, text: "Hello" }),
+  );
+  expect(await transcribeVoice(dir, Buffer.from("a"), "audio/webm")).toBe(
+    "Hello",
+  );
+  send.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await expect(
+    transcribeVoice(dir, Buffer.from("a"), "audio/webm"),
+  ).rejects.toThrow("503");
+  expect(send).toHaveBeenCalledTimes(2);
+});
+it("keeps spoken replies in the normal audio store and rejects invalid data", async () => {
+  writeEngineChoice(dir, "voiceOutput", "primary", choice);
+  expect(getVoiceOutput(dir, dir)).toMatchObject({
+    engine: "local",
+    connected: true,
+    voice: choice.model,
+  });
+  const wave = Buffer.alloc(60);
+  wave.write("RIFF");
+  wave.write("WAVE", 8);
+  send.mockResolvedValueOnce(
+    Response.json({ model: choice.model, wav: wave.toString("base64") }),
+  );
+  const spoken = await synthesizeSpeech(dir, dir, "Hello");
+  expect(readVoiceAudio(dir, spoken.audioId)?.audio).toEqual(wave);
+  expect(spoken.note.provider).toBe("local-media");
+  send.mockResolvedValueOnce(
+    Response.json({ model: choice.model, wav: "not-a-clip" }),
+  );
+  await expect(synthesizeSpeech(dir, dir, "Hello")).rejects.toThrow(
+    "VOICE_TTS_INVALID",
+  );
+});

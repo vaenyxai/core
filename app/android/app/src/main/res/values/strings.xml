@@ -15,4 +15,6 @@
     <string name="title_activity_main">Vaenyx</string>
     <string name="package_name">app.vaef.vaenyx</string>
     <string name="custom_url_scheme">app.vaef.vaenyx</string>
+    <string name="microphone_title">Use Microphone?</string>
+    <string name="microphone_message">Share a voice message with %1$s. The connected computer may send it to its speech provider.</string>
 </resources>

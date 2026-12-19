@@ -12,6 +12,7 @@ import {
   type ProviderConnection,
 } from "./connections.js";
 import { getModelRegistry, initModelRegistry } from "./registry.js";
+import { LOCAL_MEDIA } from "../core/local-media.js";
 
 interface KnownProvider {
   id: string;
@@ -266,8 +267,10 @@ export function fillEngineDefaults(
       changed = true;
     }
   } else if (
-    !STT_CAPABLE_PROVIDERS.includes(voiceProvider) ||
-    !hasKey(voiceProvider)
+    // Loopback media has no API key. Retain the explicit choice even if
+    // the port is temporarily unavailable, so repair cannot switch providers.
+    voiceProvider !== LOCAL_MEDIA &&
+    (!STT_CAPABLE_PROVIDERS.includes(voiceProvider) || !hasKey(voiceProvider))
   ) {
     // Not capable OR no key: both leave the slot pointing at something that
     // cannot do the job, and both are repaired the same way.
@@ -287,6 +290,7 @@ export function fillEngineDefaults(
   } else if (
     output.engine !== "browser" &&
     output.engine !== "local" &&
+    output.engine !== LOCAL_MEDIA &&
     (!TTS_CAPABLE_PROVIDERS.includes(output.engine) || !hasKey(output.engine))
   ) {
     // Two ways to end up pointing at nothing usable: the provider lost its
@@ -315,8 +319,8 @@ export function fillEngineDefaults(
       changed = true;
     }
   } else if (
-    !VISION_CAPABLE_PROVIDERS.includes(visionProvider) ||
-    !hasKey(visionProvider)
+    visionProvider !== LOCAL_MEDIA &&
+    (!VISION_CAPABLE_PROVIDERS.includes(visionProvider) || !hasKey(visionProvider))
   ) {
     const pick = VISION_CAPABLE_PROVIDERS.find(hasKey);
     if (pick) connections.vision = { provider: pick };
