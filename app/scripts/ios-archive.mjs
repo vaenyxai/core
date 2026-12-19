@@ -78,18 +78,26 @@ function settings(env, read) {
       throw Error("Check Xcode " + key + ". " + stale);
     }
   }
-  return { team, bundle, marketing, build, version: version[1] };
+  const profile = env.VAENYX_IOS_PROFILE;
+  if (profile !== undefined && !/^[A-Za-z0-9 _.-]{1,100}$/.test(profile)) {
+    throw Error("Invalid App Store provisioning profile name.");
+  }
+  return { team, bundle, marketing, build, version: version[1], ...(profile ? { profile } : {}) };
 }
 
 // Xcode reads an explicit local export destination. Never pass provisioning,
 // device registration, upload or App Store authentication flags.
-function exportOptions(team) {
+function exportOptions({ team, bundle, profile }) {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<plist version="1.0"><dict>',
     "<key>destination</key><string>export</string>",
     "<key>method</key><string>app-store-connect</string>",
-    "<key>signingStyle</key><string>automatic</string>",
+    "<key>signingStyle</key><string>" + (profile ? "manual" : "automatic") + "</string>",
+    ...(profile ? [
+      "<key>signingCertificate</key><string>Apple Distribution</string>",
+      "<key>provisioningProfiles</key><dict><key>" + bundle + "</key><string>" + profile + "</string></dict>",
+    ] : []),
     "<key>teamID</key><string>" + team + "</string>",
     "<key>manageAppVersionAndBuildNumber</key><false/>",
     "<key>uploadSymbols</key><false/>",
@@ -144,7 +152,7 @@ export function archiveIOS(platform, env, io = local) {
   const archive = join(output, "Vaenyx.xcarchive");
   const options = join(output, "ExportOptions.plist");
   const destination = join(output, "export");
-  io.write(options, exportOptions(info.team));
+  io.write(options, exportOptions(info));
   io.run("xcodebuild", [
     "-project",
     project,
@@ -158,8 +166,9 @@ export function archiveIOS(platform, env, io = local) {
     archive,
     "-derivedDataPath",
     join(output, "DerivedData"),
-    "CODE_SIGN_STYLE=Automatic",
+    "CODE_SIGN_STYLE=" + (info.profile ? "Manual" : "Automatic"),
     "DEVELOPMENT_TEAM=" + info.team,
+    ...(info.profile ? ["CODE_SIGN_IDENTITY=Apple Distribution", "PROVISIONING_PROFILE_SPECIFIER=" + info.profile] : []),
     "archive",
   ]);
   verifyApp(io, join(archive, "Products", "Applications"), info);

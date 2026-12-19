@@ -142,3 +142,14 @@ test("stops on archive, export, signature, missing IPA or build mismatch and nev
     assert.equal(files[join("build path", "verified.json")], undefined);
   }
 });
+
+test("manual signing binds export and archive to the supplied App Store profile", () => {
+  const { io, files, calls } = fixture();
+  const profile = "Example App Store Distribution";
+  archiveIOS("darwin", { ...env, VAENYX_IOS_PROFILE: profile }, io);
+  assert.ok(calls.some((args) => args.includes("PROVISIONING_PROFILE_SPECIFIER=" + profile)));
+  assert.ok(calls.some((args) => args.includes("CODE_SIGN_IDENTITY=Apple Distribution")));
+  assert.match(files[join("build path", "ExportOptions.plist")],
+    /<key>app\.example\.companion<\/key><string>Example App Store Distribution<\/string>/);
+  assert.throws(() => archiveIOS("darwin", { ...env, VAENYX_IOS_PROFILE: "<unexpected>" }, fixture().io), /profile/);
+});

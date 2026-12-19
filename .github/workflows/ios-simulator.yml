@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   simulator:
-    if: github.repository == 'vaenyxai/core' && github.event.repository.private == false && github.ref == 'refs/heads/main'
+    if: github.repository == 'vaenyxai/core' && github.event.repository.private == false && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/apple-community')
     runs-on: macos-26
     timeout-minutes: 47
     steps:

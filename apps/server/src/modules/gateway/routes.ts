@@ -450,6 +450,9 @@ import {
 } from "../core/publish.js";
 import {
   clearServiceSession,
+  startAppleCommunityLogin,
+  completeAppleCommunityLogin,
+  deleteCommunityAccount,
   fetchServiceAcceptances,
   fetchPublishingPause,
   fetchAiReportInbox,
@@ -14297,7 +14300,8 @@ export async function registerGatewayRoutes(
           .send({ error: "The publish service is not configured." });
       }
       const provider =
-        request.query.provider === "google" ? "google" : "github";
+        request.query.provider === "apple" ? "apple" :
+          request.query.provider === "google" ? "google" : "github";
       // Where to send the browser back to after login (the page the user was on).
       // Same-origin path only — never an absolute or protocol-relative URL.
       const rawReturn = request.query.return_to;
@@ -14357,6 +14361,76 @@ export async function registerGatewayRoutes(
       resourceType: "system",
     });
     return reply.redirect(dest("linked"));
+  });
+
+  app.post("/v1/publish-auth/apple/start", async (request, reply) => {
+    const owner = requireOwner(request);
+    if (!owner) return reply.code(401).send({ error: "Owner login required." });
+    const service = context.config.publishServiceUrl;
+    if (!service) return reply.code(503).send({ error: "Community sign-in is unavailable." });
+    const host = request.headers.host ?? "localhost:3000";
+    const proto = /^(localhost|127\.0\.0\.1)(:|$)/.test(host) ? "http" : "https";
+    const callback = proto + "://" + host + "/v1/publish-auth/callback";
+    const localState = createOAuthState(context.database, owner.id, callback);
+    try {
+      const redirect = new URL(callback);
+      redirect.searchParams.set("state", localState);
+      const state = await startAppleCommunityLogin(service, redirect.href);
+      return reply.header("Cache-Control", "no-store").send({ state, localState });
+    } catch {
+      takeOAuthState(context.database, localState);
+      return reply.code(503).send({ error: "Apple community sign-in is unavailable." });
+    }
+  });
+
+  app.post<{ Body: { code?: unknown; state?: unknown; localState?: unknown } }>(
+    "/v1/publish-auth/apple/finish",
+    async (request, reply) => {
+      const owner = requireOwner(request);
+      if (!owner) return reply.code(401).send({ error: "Owner login required." });
+      const service = context.config.publishServiceUrl;
+      if (!service) return reply.code(503).send({ error: "Community sign-in is unavailable." });
+      const { code, state, localState } = request.body ?? {};
+      if (typeof code !== "string" || !code || code.length > 4096 ||
+          typeof state !== "string" || !/^[a-f0-9]{64}$/.test(state) ||
+          typeof localState !== "string" || !/^[a-zA-Z0-9_-]{32}$/.test(localState)) {
+        return reply.code(400).send({ error: "Invalid Apple sign-in request." });
+      }
+      const pending = takeOAuthState(context.database, localState);
+      if (!pending || pending.ownerId !== owner.id) {
+        return reply.code(403).send({ error: "Apple sign-in has expired. Try again." });
+      }
+      try {
+        const token = await completeAppleCommunityLogin(service, code, state, localState, pending.redirectUri);
+        const identity = await fetchServiceIdentity(service, token);
+        if (!identity) throw Error("Missing community identity.");
+        saveServiceSession(context.database, owner.id, token, identity.displayName);
+        return reply.header("Cache-Control", "no-store").send({ connected: true });
+      } catch {
+        return reply.code(502).send({ error: "Apple community sign-in could not be verified." });
+      }
+    },
+  );
+
+  app.post<{ Body: { confirm?: unknown } }>("/v1/publish-auth/delete-account", async (request, reply) => {
+    const owner = requireOwner(request);
+    if (!owner) return reply.code(401).send({ error: "Owner login required." });
+    if (request.body?.confirm !== "delete") {
+      return reply.code(400).send({ error: "Confirm deletion of your community account." });
+    }
+    const service = context.config.publishServiceUrl;
+    const session = getServiceSession(context.database, owner.id);
+    if (!service || !session) return reply.code(403).send({ error: "Sign in to the community first." });
+    try {
+      await deleteCommunityAccount(service, session.token);
+      if (getServiceSession(context.database, owner.id)?.token === session.token) {
+        clearServiceSession(context.database, owner.id);
+      }
+      return reply.header("Cache-Control", "no-store").send({ deleted: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Community account deletion failed.";
+      return reply.code(502).send({ error: message });
+    }
   });
 
   // Change the public display name (community byline) on the service. Owner-only.

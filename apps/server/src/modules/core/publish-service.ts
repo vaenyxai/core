@@ -298,3 +298,54 @@ export async function updateServiceDisplayName(
   const data = (await res.json()) as { displayName?: unknown };
   return typeof data.displayName === "string" ? data.displayName : displayName;
 }
+
+export async function startAppleCommunityLogin(serviceUrl: string, redirect: string) {
+  const url = new URL(serviceUrl + "/auth/apple/start");
+  url.searchParams.set("redirect_uri", redirect);
+  url.searchParams.set("flow", "native");
+  const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(12000) });
+  if (!response.ok) throw Error("Apple community login is unavailable.");
+  const { state } = (await response.json()) as { state?: unknown };
+  if (typeof state !== "string" || !/^[a-f0-9]{64}$/.test(state)) throw Error("Invalid Apple login state.");
+  return state;
+}
+
+export async function completeAppleCommunityLogin(
+  serviceUrl: string,
+  code: string,
+  state: string,
+  localState: string,
+  callback: string,
+) {
+  const response = await fetch(serviceUrl + "/auth/apple/callback", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code, state }),
+    redirect: "error",
+    signal: AbortSignal.timeout(25000),
+  });
+  if (!response.ok) throw Error("Apple community login could not be verified.");
+  const { returnUrl } = (await response.json()) as { returnUrl?: unknown };
+  if (typeof returnUrl !== "string") throw Error("Invalid Apple login result.");
+  const url = new URL(returnUrl);
+  const token = url.searchParams.get("token");
+  if (url.origin + url.pathname !== callback || url.searchParams.get("state") !== localState ||
+      url.username || url.password || !token || !/^[a-f0-9]{64}$/.test(token)) {
+    throw Error("Invalid Apple login result.");
+  }
+  return token;
+}
+
+export async function deleteCommunityAccount(serviceUrl: string, token: string) {
+  const response = await fetch(serviceUrl + "/me/delete", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + token },
+    body: JSON.stringify({ confirm: "delete" }),
+    redirect: "error",
+    signal: AbortSignal.timeout(120000),
+  });
+  if (response.status === 409) throw Error("The community account is busy. Try again.");
+  if (!response.ok) throw Error("Could not finish community account deletion. Try again.");
+  const result = (await response.json()) as { deleted?: unknown };
+  if (result.deleted !== true) throw Error("Could not verify community account deletion.");
+}

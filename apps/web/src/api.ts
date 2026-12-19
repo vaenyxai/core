@@ -663,6 +663,13 @@ export function publishRoutineToCommunity(
   );
 }
 
+export async function deleteCommunityAccount(): Promise<void> {
+  await requestJson<{ deleted: true }>("/v1/publish-auth/delete-account", {
+    method: "POST",
+    body: JSON.stringify({ confirm: "delete" }),
+  });
+}
+
 // Change the public display name (community byline) on the publish service.
 export function setPublishDisplayName(
   displayName: string,

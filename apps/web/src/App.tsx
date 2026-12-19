@@ -343,6 +343,7 @@ import {
   publishRoutineToCommunity,
   type PublishAcceptance,
   setPublishDisplayName,
+  deleteCommunityAccount,
   testRunMethod,
   updateAppProfile,
   updateAppProfileCapabilities,
@@ -21521,6 +21522,51 @@ function PublishNicknameEditor({
 // The publish sign-in: in service mode the user signs in to the operator-hosted
 // core-cloud service (GitHub or Google); in operator mode it's the direct Google
 // link. Both are full-page redirects that come back to /?publish=linked.
+function DeleteCommunityAccount({ onDeleted }: { onDeleted: () => void }) {
+  const { lang } = useI18n();
+  const zh = lang === "zh";
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  async function removeAccount() {
+    if (busy) return;
+    setBusy(true);
+    setError(false);
+    try {
+      await deleteCommunityAccount();
+      onDeleted();
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div>
+      {confirming ? (
+        <div>
+          <p>
+            {zh
+              ? "这会永久删除你的社区账号、登录会话和社区中由该账号发布的内容。你电脑上的 Vaenyx 数据会保留。第三方保留的副本和公开版本历史可能仍然存在。"
+              : "This permanently deletes your Community account, its sessions, and the content it published to Community. Vaenyx data on your computer stays there. Third-party copies and public version history may persist."}
+          </p>
+          <button className="secondary-button" disabled={busy} onClick={() => setConfirming(false)} type="button">
+            {zh ? "取消" : "Cancel"}
+          </button>
+          <button className="danger-button" disabled={busy} onClick={() => void removeAccount()} type="button">
+            {busy ? (zh ? "正在删除…" : "Deleting…") : (zh ? "永久删除社区账号" : "Permanently Delete Community Account")}
+          </button>
+          {error ? <p role="alert">{zh ? "未能完成删除。请稍后重试。" : "Deletion could not be completed. Please try again."}</p> : null}
+        </div>
+      ) : (
+        <button className="text-button" onClick={() => setConfirming(true)} type="button">
+          {zh ? "删除社区账号" : "Delete Community Account"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function PublishSignIn({ state }: { state: PublishState }) {
   const { lang, t } = useI18n();
   // G3a (copy pack): the APP 8.2(b) overseas-disclosure consent — an
@@ -21528,12 +21574,20 @@ function PublishSignIn({ state }: { state: PublishState }) {
   // authentication so the consent precedes the first collection of account data.
   const [overseasConsent, setOverseasConsent] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
+  const [appleLoginFailed, setAppleLoginFailed] = useState(false);
+  useEffect(() => {
+    const handleResult = (event: Event) => {
+      setAppleLoginFailed((event as CustomEvent<string>).detail === "failed");
+    };
+    window.addEventListener("vaenyx-community-apple-sign-in", handleResult);
+    return () => window.removeEventListener("vaenyx-community-apple-sign-in", handleResult);
+  }, []);
   if (state.mode === "service") {
     // Come back to the page the user was on (not the app home) after login.
     const returnTo = encodeURIComponent(
       window.location.pathname + window.location.search,
     );
-    const signIn = async (provider: "google" | "github") => {
+    const signIn = async (provider: "google" | "github" | "apple") => {
       if (!overseasConsent) return;
       // Record the consent locally BEFORE navigating (clause 2.3) — the OAuth
       // redirect would abort an in-flight fire-and-forget write, losing the
@@ -21545,6 +21599,11 @@ function PublishSignIn({ state }: { state: PublishState }) {
         language: lang,
         choice: "agreed",
       }).catch(() => {});
+      if (provider === "apple" && isPhoneWorkspace() && /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) &&
+          !/Android/.test(navigator.userAgent)) {
+        window.location.assign("/?community-apple-sign-in=1");
+        return;
+      }
       window.location.assign(
         `/v1/publish-auth/start?provider=${provider}&return_to=${returnTo}`,
       );
@@ -21595,7 +21654,18 @@ function PublishSignIn({ state }: { state: PublishState }) {
           >
             Sign in with GitHub
           </button>
+          <button
+            className="secondary-button"
+            disabled={!overseasConsent}
+            onClick={() => void signIn("apple")}
+            type="button"
+          >
+            {lang === "zh" ? "使用 Apple 登录" : "Sign in with Apple"}
+          </button>
         </div>
+        {appleLoginFailed ? (
+          <p role="alert">{lang === "zh" ? "Apple 登录没有完成。请稍后重试。" : "Apple sign-in could not finish. Please try again."}</p>
+        ) : null}
         {showPrivacy ? (
           <LegalDocModal
             name="privacy-policy"
@@ -25506,7 +25576,7 @@ function ActivityPanel({
 // Browsing and installing work without an account, so it hides itself when
 // publishing isn't configured on this server.
 function CommunityIdentityBar() {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const [state, setState] = useState<PublishState | null>(null);
 
   useEffect(() => {
@@ -25561,18 +25631,11 @@ function CommunityIdentityBar() {
           >
             Sign out
           </button>
-          <a
-            className="text-button"
-            href={
-              lang === "zh"
-                ? "https://github.com/vaenyxai/core/blob/main/docs/account-deletion.zh.md"
-                : "https://github.com/vaenyxai/core/blob/main/docs/account-deletion.md"
-            }
-            target="_blank"
-            rel="noreferrer"
-          >
-            {lang === "zh" ? "申请删除社区账号" : "Request Community Account Deletion"}
-          </a>
+          {state.mode === "service" ? (
+            <DeleteCommunityAccount
+              onDeleted={() => setState({ ...state, signedInAs: null })}
+            />
+          ) : null}
         </>
       )}
     </section>

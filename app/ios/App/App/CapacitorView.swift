@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 import Capacitor
 import WebKit
@@ -89,7 +90,8 @@ final class WorkspacePlugin: CAPPlugin, CAPBridgedPlugin {
 }
 
 /// The remote page uses its own WKWebView, without the Capacitor bridge.
-private final class WorkspaceController: UIViewController, WKNavigationDelegate, WKUIDelegate {
+private final class WorkspaceController: UIViewController, WKNavigationDelegate, WKUIDelegate,
+    ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
     private let origin: URL
     private let browser: WKWebView
     private let progress = UIProgressView()
@@ -99,6 +101,9 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
     private let hasConnectionMenu: Bool
     private let onConnectionSettings: () -> Void
     private var observation: NSKeyValueObservation?
+    private var appleAuthorization: ASAuthorizationController?
+    private var appleState: (state: String, localState: String)?
+    private var startingAppleLogin = false
     private var failed = false
     private var updateBanner: UIView?
     private let background = UIColor(red: 28 / 255, green: 27 / 255, blue: 25 / 255, alpha: 1)
@@ -237,10 +242,98 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
         notice.isHidden = false
     }
 
+    private func appleStatus(_ result: String) {
+        guard let current = browser.url, matchesOrigin(current) else { return }
+        if result == "linked" {
+            browser.reload()
+        } else {
+            browser.callAsyncJavaScript("""
+                window.dispatchEvent(new CustomEvent("vaenyx-community-apple-sign-in", {detail: result}));
+                """, arguments: ["result": result], in: nil, contentWorld: .page) { _ in }
+        }
+    }
+
+    private func signInToCommunity() {
+        guard appleAuthorization == nil, !startingAppleLogin, viewIfLoaded?.window != nil else { return }
+        startingAppleLogin = true
+        Task { @MainActor in
+            defer { startingAppleLogin = false }
+            do {
+                let result = try await browser.callAsyncJavaScript("""
+                    const response = await fetch("/v1/publish-auth/apple/start", {
+                        method: "POST", headers: {"Content-Type":"application/json"}, body: "{}",
+                        redirect: "error",
+                    });
+                    if (!response.ok) throw Error("Apple sign-in unavailable");
+                    return response.json();
+                    """, arguments: [:], in: nil, contentWorld: .page)
+                guard let values = result as? [String: String],
+                      let state = values["state"], let localState = values["localState"],
+                      let current = browser.url, matchesOrigin(current), viewIfLoaded?.window != nil else {
+                    appleStatus("failed")
+                    return
+                }
+                appleState = (state, localState)
+                let request = ASAuthorizationAppleIDProvider().createRequest()
+                request.requestedScopes = [.email]
+                request.nonce = state
+                let controller = ASAuthorizationController(authorizationRequests: [request])
+                controller.delegate = self
+                controller.presentationContextProvider = self
+                appleAuthorization = controller
+                controller.performRequests()
+            } catch {
+                appleStatus("failed")
+            }
+        }
+    }
+
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        view.window ?? ASPresentationAnchor()
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        appleAuthorization = nil
+        appleState = nil
+        let cancelled = (error as? ASAuthorizationError)?.code == .canceled
+        appleStatus(cancelled ? "cancelled" : "failed")
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        let state = appleState
+        appleState = nil
+        appleAuthorization = nil
+        guard let state, let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
+              let bytes = credential.authorizationCode, let code = String(data: bytes, encoding: .utf8),
+              let current = browser.url, matchesOrigin(current), viewIfLoaded?.window != nil else {
+            appleStatus("failed")
+            return
+        }
+        browser.callAsyncJavaScript("""
+            const response = await fetch("/v1/publish-auth/apple/finish", {
+                method: "POST", headers: {"Content-Type":"application/json"},
+                body: JSON.stringify({code, state, localState}), redirect: "error",
+            });
+            return response.ok;
+            """, arguments: ["code": code, "state": state.state, "localState": state.localState],
+            in: nil, contentWorld: .page) { [weak self] result in
+                if case .success(let value) = result, value as? Bool == true {
+                    self?.appleStatus("linked")
+                } else {
+                    self?.appleStatus("failed")
+                }
+            }
+    }
+
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
         if matchesOrigin(url) {
+            if url.path == "/", url.query == "community-apple-sign-in=1", url.fragment == nil {
+                decisionHandler(.cancel)
+                if action.sourceFrame.isMainFrame, action.targetFrame?.isMainFrame == true { signInToCommunity() }
+                return
+            }
             if url.path == "/", url.query == "phone-connection=1", url.fragment == nil {
                 decisionHandler(.cancel)
                 if action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
