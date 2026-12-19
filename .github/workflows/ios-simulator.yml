@@ -1,6 +1,11 @@
 name: iOS Simulator
 on:
   workflow_dispatch:
+    inputs:
+      unsigned_device_only:
+        description: Export an unsigned iOS build for local signing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -42,11 +47,29 @@ jobs:
           [[ "$(plutil -extract CFBundleIdentifier raw "$product/Info.plist")" == app.vaef.vaenyx ]]
           plutil -extract CFBundleShortVersionString raw "$product/Info.plist"
           plutil -extract CFBundleVersion raw "$product/Info.plist"
+      - name: Package the verified unsigned iOS bundle
+        if: inputs.unsigned_device_only
+        run: |
+          product="$RUNNER_TEMP/device/Build/Products/Release-iphoneos/App.app"
+          mkdir -p "$RUNNER_TEMP/unsigned/Payload"
+          ditto "$product" "$RUNNER_TEMP/unsigned/Payload/App.app"
+          cd "$RUNNER_TEMP/unsigned"
+          ditto -c -k --norsrc Payload "$RUNNER_TEMP/Vaenyx-unsigned.zip"
+      - name: Keep the unsigned device bundle
+        if: inputs.unsigned_device_only
+        uses: actions/upload-artifact@v4
+        with:
+          name: vaenyx-unsigned-ios-${{ github.sha }}
+          path: ${{ runner.temp }}/Vaenyx-unsigned.zip
+          retention-days: 1
+          if-no-files-found: error
       - name: Compile a disposable simulator build
+        if: inputs.unsigned_device_only != true
         id: sim
         timeout-minutes: 7
         run: bash app/test/ios/simulator.sh build
       - name: Verify iPhone with an ephemeral account
+        if: inputs.unsigned_device_only != true
         timeout-minutes: 18
         run: bash app/test/ios/simulator.sh iPhone
       - name: Verify iPad with a separate ephemeral account
