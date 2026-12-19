@@ -190,6 +190,26 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
             (url.port ?? 443) == (origin.port ?? 443) && url.user == nil && url.password == nil
     }
 
+    // File uploads use the system picker. Only live audio capture is needed.
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor source: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        let port = source.port == 0 ? 443 : source.port
+        guard webView === browser, type == .microphone, frame.isMainFrame,
+              source.protocol == "https", source.host == origin.host, port == (origin.port ?? 443),
+              let page = webView.url, matchesOrigin(page), !failed,
+              viewIfLoaded?.window != nil, UIApplication.shared.applicationState == .active else {
+            decisionHandler(.deny)
+            return
+        }
+        decisionHandler(.prompt)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        browser.setMicrophoneCaptureState(.none, completionHandler: nil)
+    }
+
     @objc private func manageConnection() {
         guard !isBeingDismissed else { return }
         dismiss(animated: true, completion: onConnectionSettings)

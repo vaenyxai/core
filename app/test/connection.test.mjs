@@ -347,3 +347,24 @@ test("Android waits for durable storage and does not open the workspace on failu
   assert.equal(app.opened.length, 0);
   assert.match(app.element("status").textContent, /Could not save/);
 });
+
+test("iOS recording requires the foreground main-frame host and a system prompt", () => {
+  const readIOS = (name) => readFileSync("ios/App/App/" + name, "utf8");
+  const view = readIOS("CapacitorView.swift");
+  const policy = view.split("requestMediaCapturePermissionFor")[1].split("override func")[0];
+  for (const guard of [
+    "webView === browser", "type == .microphone", "frame.isMainFrame",
+    'source.protocol == "https"', "source.host == origin.host",
+    "port == (origin.port ?? 443)", "matchesOrigin(page)", "applicationState == .active",
+    "decisionHandler(.deny)", "decisionHandler(.prompt)",
+  ]) assert.ok(policy.includes(guard), guard);
+  assert.doesNotMatch(policy, /decisionHandler\(\.grant\)/);
+  assert.match(view, /setMicrophoneCaptureState\(\.none/);
+  assert.match(readIOS("Info.plist"), /NSMicrophoneUsageDescription<\/key>\s*<string>[^<]+/);
+  const privacy = readIOS("PrivacyInfo.xcprivacy");
+  assert.match(privacy, /NSPrivacyAccessedAPICategoryUserDefaults[\s\S]*CA92\.1/);
+  assert.match(privacy, /NSPrivacyAccessedAPICategorySystemBootTime[\s\S]*35F9\.1/);
+  assert.match(privacy, /NSPrivacyTracking<\/key>\s*<false\/>/);
+  const project = readFileSync("ios/App/App.xcodeproj/project.pbxproj", "utf8");
+  assert.match(project, /Begin PBXResourcesBuildPhase section[\s\S]+PrivacyInfo\.xcprivacy in Resources/);
+});

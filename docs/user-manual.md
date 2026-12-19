@@ -196,6 +196,7 @@ Read this inside the app: **Settings → Manual**.
   message box as a thumbnail with its own ×; one Send carries them all with your
   words, and the reply answers about the whole set. A Routine's conversation and
   a task still take one photo per message.
+- **iPhone and iPad microphone** — tap the microphone in your connected workspace and allow recording when iOS asks. You can still type if you decline. Your computer may send the recording to its configured speech provider.
 - **Android microphone** — tap the microphone, check the paired address and
   allow recording when prompted. Denying access leaves text and file selection
   available. Leaving the app cancels an unfinished recording. Voice messages
@@ -1215,7 +1216,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.30-dev** · last updated 2026-12-19.
+Manual for **v0.4.14.31-dev** · last updated 2026-12-19.
 Keep this file up to date whenever a feature changes.
 
 

@@ -1,0 +1,53 @@
+name: iOS Simulator
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-simulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    if: github.repository == 'vaenyxai/core' && github.event.repository.private == false && github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Prepare isolated host and companion
+        run: |
+          npm ci --no-fund --no-audit
+          npm run build
+          npm ci --prefix app --no-fund --no-audit
+          npm run sync:ios --prefix app
+          node --test lite/phone.test.mjs app/test/connection.test.mjs app/scripts/ios-archive.test.mjs
+      - name: Validate unmodified device build without Apple credentials
+        working-directory: app
+        run: |
+          xcodebuild -version
+          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/device" \
+            CODE_SIGNING_ALLOWED=NO build
+          product="$RUNNER_TEMP/device/Build/Products/Release-iphoneos/App.app"
+          plutil -lint "$product/Info.plist"
+          plutil -lint "$product/PrivacyInfo.xcprivacy"
+          [[ "$(plutil -extract CFBundleIdentifier raw "$product/Info.plist")" == app.vaef.vaenyx ]]
+          plutil -extract CFBundleShortVersionString raw "$product/Info.plist"
+          plutil -extract CFBundleVersion raw "$product/Info.plist"
+      - name: Verify iPhone and iPad with an ephemeral account
+        run: bash app/test/ios/simulator.sh
+      - name: Keep only simulated screens with synthetic data
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-screens-${{ github.sha }}
+          path: ${{ runner.temp }}/screens/*.png
+          retention-days: 1
+          if-no-files-found: error

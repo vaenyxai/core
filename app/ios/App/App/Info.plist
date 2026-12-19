@@ -3,7 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>NSCameraUsageDescription</key>
-	<string>Scan the QR code displayed by Vaenyx on your computer to check its address.</string>
+	<string>Scan a Vaenyx connection code or take a photo to attach to a request on your connected computer.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Record a voice message when you tap the microphone and send it to your connected Vaenyx computer for transcription.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
