@@ -368,3 +368,10 @@ test("iOS recording requires the foreground main-frame host and a system prompt"
   const project = readFileSync("ios/App/App.xcodeproj/project.pbxproj", "utf8");
   assert.match(project, /Begin PBXResourcesBuildPhase section[\s\S]+PrivacyInfo\.xcprivacy in Resources/);
 });
+
+test("iOS bridge methods have the non-optional array required by Capacitor", () => {
+  for (const [file, name] of [["CapacitorView", "open"], ["AppUpdates", "openStore"]]) {
+    const source = readFileSync("ios/App/App/" + file + ".swift", "utf8");
+    assert.ok(source.includes('let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "' + name + '"'));
+  }
+});

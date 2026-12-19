@@ -55,7 +55,7 @@ private final class CompanionController: CAPBridgeViewController {
 final class WorkspacePlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "VaenyxWorkspace"
     let jsName = "VaenyxWorkspace"
-    let pluginMethods = [CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise)]
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise)]
 
     @objc func open(_ call: CAPPluginCall) {
         let label = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"

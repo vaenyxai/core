@@ -140,7 +140,7 @@ import UIKit
 final class AppUpdatesPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "VaenyxAppUpdates"
     let jsName = "VaenyxAppUpdates"
-    let pluginMethods = [CAPPluginMethod(name: "openStore", returnType: CAPPluginReturnPromise)]
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "openStore", returnType: CAPPluginReturnPromise)]
 
     @objc func openStore(_ call: CAPPluginCall) {
         Task { @MainActor in
