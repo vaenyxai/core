@@ -3,6 +3,7 @@ import { exactOrigin, problem, requestJSON } from "./protocol.mjs";
 export function relayJSON({
   address,
   token,
+  accountScope,
   path,
   method,
   body,
@@ -25,6 +26,7 @@ export function relayJSON({
       credentials: "omit",
       headers: {
         authorization: "Bearer " + token,
+        ...(accountScope ? {"x-vaenyx-account": accountScope} : {}),
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),

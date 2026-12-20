@@ -1,4 +1,6 @@
 // A Relay Key identifies one App profile. Model selection belongs to this instance.
+import { relayBinding } from "./relay-binding.js";
+import { personalRouting } from "./personal-relay.js";
 import { randomUUID } from "node:crypto";
 import type { RelayRunRequest } from "@vaenyx/contracts";
 import type { DatabaseHandle } from "../../db/database.js";
@@ -49,6 +51,7 @@ export async function saveAppRouting(
   draft: AppRouting,
   authorized: () => boolean = () => true,
 ): Promise<AppRouting> {
+  if (relayBinding(db, profile)) refuse("RELAY_SELECTION_MANAGED");
   const current = readAppRouting(db, profile);
   if (current.revision !== draft.revision) refuse("RELAY_ROUTING_CHANGED");
   const choices = [
@@ -128,6 +131,38 @@ export function resolveAppRoute(
   };
   binding: AppRouting | null;
 } {
+  const binding = relayBinding(db, profile);
+  if (binding) {
+    const route = personalRouting(secrets, profile, binding);
+    if (!route.app_engine) refuse("RELAY_PROFILE_NOT_CONNECTED");
+    if (request.routing_revision !== route.revision)
+      refuse("RELAY_ROUTING_CHANGED");
+    if (request.engine !== route.app_engine || !request.model)
+      refuse("RELAY_SELECTION_MANAGED");
+    if (request.selection === "app") {
+      const proof = relayModelProofs(db, profile).find(
+        (p) =>
+          p.engine === request.engine &&
+          p.model === request.model &&
+          p.capability === "text_analysis" &&
+          (p.effort ?? null) === (request.effort ?? null),
+      );
+      if (!proof?.ok) refuse("RELAY_MODEL_TEST_REQUIRED");
+    } else {
+      if (!route.primary) refuse("RELAY_ROUTING_REQUIRED");
+      if (
+        request.selection !== "configured" ||
+        request.model !== route.primary!.model ||
+        request.effort
+      )
+        refuse("RELAY_SELECTION_MANAGED");
+    }
+    return {
+      request: { ...request, engine: binding.engine, model: request.model! },
+      binding: route,
+    };
+  }
+  if (request.selection === "app") refuse("RELAY_SELECTION_MANAGED");
   const routing = readAppRouting(db, profile);
   const canonical: Record<string, string> = {
     text: "text_analysis",

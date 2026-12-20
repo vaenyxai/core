@@ -11,6 +11,7 @@ import type { FastifyRequest } from "fastify";
 
 import type { DatabaseHandle } from "../../db/database.js";
 
+import { relayBinding, forgetBinding, personalOperations, networkUser } from "./relay-binding.js";
 import { readProfileCapabilities } from "./capabilities.js";
 import { loadMethod } from "./methods.js";
 import { loadRoutine } from "./routines.js";
@@ -216,6 +217,7 @@ function toAppProfile(
     id: row.id,
     name: row.name,
     tokenPrefix: row.token_prefix,
+    ...(row.kind === "relay" ? {personalEngine: relayBinding(database, row.id)?.engine} : {}),
     kind: row.kind,
     allowedRoutineId: row.routine_id,
     allowedSkillIds: allowedSkillIds(database, row.id),
@@ -679,6 +681,7 @@ export function deleteAppProfile(
   if (result.changes === 0) {
     throw new Error("APP_PROFILE_NOT_FOUND");
   }
+  forgetBinding(database, profileId);
 }
 
 export function authenticateAppProfile(
@@ -704,5 +707,13 @@ export function authenticateAppProfile(
     )
     .get(hashAppToken(token)) as unknown as AppProfileRow | undefined;
 
-  return row ? toAppProfile(database, row) : null;
+  if (!row) return null;
+  const binding = relayBinding(database, row.id);
+  if (binding && (
+    networkUser(request.headers["tailscale-user-login"]) !== binding.networkUser ||
+    request.headers.origin !== binding.origin ||
+    request.headers["x-vaenyx-account"] !== binding.scope ||
+    !personalOperations.has(request.method + " " + request.url.split("?")[0])
+  )) return null;
+  return toAppProfile(database, row);
 }

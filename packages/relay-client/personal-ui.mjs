@@ -1,0 +1,257 @@
+import { privateAddress } from "./personal.mjs";
+import { problem } from "./protocol.mjs";
+
+export async function finishPersonalReturn(relay, doc = globalThis.document) {
+  const node = doc.getElementById("vaenyx-return");
+  if (!node) throw problem("invalid_return");
+  const { code, state, origin } = node.dataset;
+  for (const name of ["code", "state", "origin"]) delete node.dataset[name];
+  return relay.complete({ code, state, relay_origin: privateAddress(origin) });
+}
+
+export function submitPersonalForm(
+  { action, fields },
+  doc = globalThis.document,
+) {
+  const target = new globalThis.URL(action);
+  if (action !== privateAddress(target.origin) + "/v1/relay/connect/start")
+    throw problem("invalid_origin");
+  const form = doc.createElement("form");
+  form.method = "post";
+  form.action = action;
+  form.hidden = true;
+  for (const [name, value] of Object.entries(fields)) {
+    const input = doc.createElement("input");
+    input.type = "hidden";
+    input.name = name;
+    input.value = value;
+    form.append(input);
+  }
+  doc.body.append(form);
+  try {
+    form.submit();
+  } finally {
+    form.remove();
+  }
+}
+
+// Mount in an app's own AI settings. Native controls inherit its theme and language.
+export async function mountPersonalRelay(
+  root,
+  relay,
+  { lang = "en", scan, job = "default", submit = submitPersonalForm } = {},
+) {
+  const doc = root.ownerDocument,
+    zh = lang.startsWith("zh"),
+    t = (cn, en) => (zh ? cn : en);
+  let disposed = false,
+    busy = false;
+  const box = doc.createElement("section");
+  root.replaceChildren(box);
+  const note = doc.createElement("p");
+  note.setAttribute("role", "status");
+  root.append(note);
+  function add(tag, text) {
+    const node = doc.createElement(tag);
+    node.textContent = text;
+    box.append(node);
+    return node;
+  }
+  function report(e) {
+    const messages = {
+      private_address_required: t(
+        "请复制 App Relay 显示的完整私网地址。",
+        "Copy the private address shown in App Relay.",
+      ),
+      unauthorized: t(
+        "这份授权已失效，请断开后重新连接。",
+        "Access expired. Disconnect and reconnect.",
+      ),
+      RELAY_TAILNET_REQUIRED: t(
+        "两台设备都需要登录同一个 Tailscale 私网。",
+        "Join the same Tailscale network on both devices.",
+      ),
+      RELAY_MODEL_TEST_REQUIRED: t(
+        "文字测试未通过，保留原选择。",
+        "Text test failed. Previous choice kept.",
+      ),
+      RELAY_PROFILE_NOT_CONNECTED: t(
+        "请在 Vaenyx 检查订阅登录，再重新连接。",
+        "Check the subscription in Vaenyx and reconnect.",
+      ),
+      RELAY_OFF: t(
+        "请在 Vaenyx 的设置中开启 App Relay。",
+        "Enable App Relay in Vaenyx Settings.",
+      ),
+      connection_pending: t(
+        "已有连接请求，先取消再重试。",
+        "Cancel the pending connection before retrying.",
+      ),
+      identity_changed: t(
+        "账号已切换，请重新打开设置。",
+        "Account changed. Reopen settings.",
+      ),
+    };
+    note.textContent = e.unknown
+      ? t(
+          "结果未知，请先检查记录，避免重复操作。",
+          "Outcome unknown. Check before retrying.",
+        )
+      : Object.hasOwn(messages, e.code)
+        ? messages[e.code]
+        : t(
+            "无法连接。请检查电脑、Tailscale 和登录状态。",
+            "Check your computer, Tailscale and sign-in.",
+          );
+  }
+  function button(label, action) {
+    const b = add("button", label);
+    b.type = "button";
+    b.onclick = async () => {
+      if (busy || disposed) return;
+      busy = true;
+      const controls = box.querySelectorAll("button,input,select");
+      for (const c of controls) c.disabled = true;
+      b.textContent = t("请稍候…", "Working…");
+      note.textContent = "";
+      try {
+        await action();
+      } catch (e) {
+        report(e);
+      } finally {
+        busy = false;
+        b.textContent = label;
+        for (const c of controls) c.disabled = false;
+      }
+    };
+    return b;
+  }
+  function forget() {
+    button(t("断开此账号", "Disconnect This Account"), async () => {
+      await relay.disconnect();
+      await render();
+      note.textContent = t(
+        "本浏览器已断开。要撤销授权，请在电脑的 App Relay 点吊销。",
+        "Disconnected here. Revoke access in App Relay on your computer.",
+      );
+    });
+  }
+  async function render() {
+    if (disposed) return;
+    note.textContent = "";
+    box.replaceChildren();
+    add("strong", "Vaenyx · " + t("账号 ", "Account ") + relay.account);
+    let s;
+    try {
+      s = await relay.status(job);
+    } catch (e) {
+      report(e);
+      button(t("重新检查", "Check Again"), render);
+      forget();
+      return;
+    }
+    if (disposed) return;
+    if (!s.connected) {
+      if (s.pending) {
+        add("p", t("上一次连接未完成。", "A connection is pending."));
+        button(t("取消并重新开始", "Cancel And Start Again"), async () => {
+          await relay.cancel();
+          await render();
+        });
+        return;
+      }
+      let input;
+      if (!s.address) {
+        add(
+          "p",
+          t(
+            "在电脑上打开 Vaenyx → 设置 → App Relay，复制地址。两台设备需在同一个 Tailscale 私网。",
+            "Copy the address from Vaenyx → Settings → App Relay. Use the same Tailscale network.",
+          ),
+        );
+        input = add("input", "");
+        input.type = "url";
+        input.autocomplete = "off";
+        input.placeholder = t("粘贴电脑地址", "Paste Computer Address");
+        input.setAttribute("aria-label", input.placeholder);
+        if (scan)
+          button(t("扫码", "Scan Code"), async () => {
+            input.value = privateAddress(await scan());
+          });
+      } else add("p", s.address);
+      button(t("连接 Vaenyx", "Connect Vaenyx"), async () => {
+        const form = await relay.start(
+          input ? privateAddress(input.value) : s.address,
+        );
+        try {
+          if (!disposed) await submit(form, doc);
+        } catch (e) {
+          await relay.cancel();
+          throw e;
+        }
+        await render();
+      });
+      return;
+    }
+    add("p", s.address);
+    const follow =
+      job === "default"
+        ? t("跟随 Vaenyx", "Follow Vaenyx")
+        : t("跟随 App 设置", "Use App Setting");
+    add(
+      "p",
+      (s.follows ? follow : t("自己选", "My Choice")) +
+        " · " +
+        (s.model ||
+          t(
+            "主模型未授权，请重新连接",
+            "Reconnect to approve your main model",
+          )),
+    );
+    if (!s.follows)
+      button(follow, async () => {
+        await relay.choose(null, job);
+        await render();
+      });
+    const choose = button(t("自己选型号", "Choose Model"), async () => {
+      const models = await relay.models();
+      if (disposed) return;
+      choose.remove();
+      const select = add("select", "");
+      select.setAttribute("aria-label", t("订阅型号", "Subscription Model"));
+      for (const [index, m] of models.entries()) {
+        const option = doc.createElement("option");
+        option.textContent =
+          m.label +
+          (m.selectable
+            ? ""
+            : " · " + (m.reason || t("不可用", "Unavailable")));
+        option.value = String(index);
+        option.disabled = !m.selectable;
+        option.selected = m.selectable && m.model === s.model;
+        select.append(option);
+      }
+      add(
+        "p",
+        t(
+          "先做一次文字测试，消耗订阅额度。通过后只改当前账号。",
+          "Uses subscription allowance for a text test. Applies only to this account on success.",
+        ),
+      );
+      if (models.some((m) => m.selectable))
+        button(t("测试并使用", "Test And Use"), async () => {
+          const model = models[Number(select.value)];
+          if (!model?.selectable) throw problem("RELAY_MODEL_NOT_AVAILABLE");
+          await relay.choose(model, job);
+          await render();
+        });
+      button(t("取消", "Cancel"), render);
+    });
+    forget();
+  }
+  await render();
+  return () => {
+    disposed = true;
+    if (box.parentNode === root) root.replaceChildren();
+  };
+}

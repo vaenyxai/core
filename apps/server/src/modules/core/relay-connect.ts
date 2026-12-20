@@ -33,7 +33,10 @@ export function validConnectTarget(origin: string, returnUri: string): boolean {
       !target.password &&
       !target.search &&
       !target.hash &&
-      !Array.from(returnUri).some(character => character.charCodeAt(0) <= 32 || character.charCodeAt(0) === 127)
+      !Array.from(returnUri).some(
+        (character) =>
+          character.charCodeAt(0) <= 32 || character.charCodeAt(0) === 127,
+      )
     );
   } catch {
     return false;
@@ -45,16 +48,19 @@ export interface ConnectProfile {
   version: number;
   enabled: boolean;
   kind: string;
+  personal?: boolean;
 }
 interface Pending {
   input: RelayConnectStart;
+  networkUser?: string;
   id: string;
   expires: number;
   status: "pending" | "approved" | "denied";
 }
 interface Grant {
   request: Pending;
-  profile: ConnectProfile;
+  profile: ConnectProfile | null;
+  confirmation?: string;
   expires: number;
   failures: number;
 }
@@ -64,6 +70,14 @@ interface Grant {
 export function createRelayConnectStore(options: {
   profile: (id: string) => ConnectProfile | null;
   token: (id: string) => string | null;
+  provision?: (
+    entry: RelayConnectRequestView,
+    confirmation: string,
+    networkUser: string,
+  ) => {
+    profile: ConnectProfile;
+    token: string;
+  };
   now?: () => number;
 }) {
   const now = options.now ?? Date.now;
@@ -79,6 +93,9 @@ export function createRelayConnectStore(options: {
     version: 1,
     request_id: entry.id,
     client_name: entry.input.client_name,
+    ...(entry.input.account_scope
+      ? { account_scope: entry.input.account_scope }
+      : {}),
     client_origin: entry.input.client_origin,
     return_uri: entry.input.return_uri,
     expires_at: new Date(entry.expires).toISOString(),
@@ -94,7 +111,9 @@ export function createRelayConnectStore(options: {
     return entry;
   };
   return {
-    start(input: RelayConnectStart, origin: string) {
+    start(input: RelayConnectStart, origin: string, networkUser?: string) {
+      if (input.account_scope && !networkUser)
+        return refuse("IDENTITY_CHANGED", 403);
       if (input.client_origin !== origin) return refuse("ORIGIN_MISMATCH", 403);
       if (!validConnectTarget(origin, input.return_uri))
         return refuse("INVALID_REQUEST");
@@ -107,6 +126,7 @@ export function createRelayConnectStore(options: {
         return refuse("LIMIT", 429);
       const entry: Pending = {
         input: { ...input },
+        networkUser: input.account_scope ? networkUser : undefined,
         id: randomBytes(32).toString("base64url"),
         expires: now() + 300_000,
         status: "pending",
@@ -119,8 +139,11 @@ export function createRelayConnectStore(options: {
         authorization_path: "/?connect=" + entry.id,
       };
     },
-    inspect(id: string) {
-      return view(find(id));
+    inspect(id: string, networkUser?: string) {
+      const entry = find(id);
+      if (entry.networkUser && entry.networkUser !== networkUser)
+        return refuse("IDENTITY_CHANGED", 403);
+      return view(entry);
     },
     permitsExchangeOrigin(origin: string) {
       return [...grants.values()].some(
@@ -134,17 +157,28 @@ export function createRelayConnectStore(options: {
       entry.status = "denied";
       return view(entry);
     },
-    approve(id: string, profileId: string) {
+    approve(id: string, profileId: string, confirmation?: string) {
       const entry = find(id);
       if (entry.status !== "pending") return refuse("NOT_FOUND", 409);
-      const profile = options.profile(profileId);
-      if (!profile?.enabled || profile.kind !== "relay")
+      const personal = Boolean(entry.input.account_scope);
+      const profile = personal ? null : options.profile(profileId);
+      if (personal) {
+        if (!options.provision || profileId !== "new" || !confirmation)
+          return refuse("PERSONAL_REQUIRED", 409);
+      } else if (
+        !profile?.enabled ||
+        profile.kind !== "relay" ||
+        profile.personal ||
+        confirmation
+      ) {
         return refuse("PROFILE_CHANGED", 409);
+      }
       const code = randomBytes(32).toString("base64url");
       entry.status = "approved";
       grants.set(digest(code), {
         request: entry,
-        profile: { ...profile },
+        profile: profile ? { ...profile } : null,
+        confirmation,
         expires: now() + 60_000,
         failures: 0,
       });
@@ -154,7 +188,11 @@ export function createRelayConnectStore(options: {
         return_uri: entry.input.return_uri,
       };
     },
-    exchange(input: RelayConnectExchange, origin: string) {
+    exchange(
+      input: RelayConnectExchange,
+      origin: string,
+      networkUser?: string,
+    ) {
       const key = digest(input.code),
         grant = grants.get(key);
       if (!grant) return refuse("NOT_FOUND", 404);
@@ -163,6 +201,11 @@ export function createRelayConnectStore(options: {
         return refuse("EXPIRED", 410);
       }
       const request = grant.request.input;
+      if (
+        request.account_scope &&
+        (!networkUser || grant.request.networkUser !== networkUser)
+      )
+        return refuse("IDENTITY_CHANGED", 403);
       if (
         origin !== request.client_origin ||
         input.client_origin !== origin ||
@@ -175,10 +218,35 @@ export function createRelayConnectStore(options: {
       }
       // Check, consume and recover are synchronous: concurrent exchanges cannot both win.
       grants.delete(key);
+      // Create an independent grant only after the client proves possession.
+      // A cancelled navigation or a lost callback leaves no active profile.
+      if (!grant.profile) {
+        if (
+          !options.provision ||
+          !request.account_scope ||
+          !grant.confirmation ||
+          !networkUser
+        )
+          return refuse("PERSONAL_REQUIRED", 409);
+        const { profile, token } = options.provision(
+          view(grant.request),
+          grant.confirmation,
+          networkUser,
+        );
+        return {
+          version: 1 as const,
+          token,
+          profile_id: profile.id,
+          profile_name: profile.name,
+          key_version: profile.version,
+          account_scope: request.account_scope,
+        };
+      }
       const profile = options.profile(grant.profile.id);
       if (
         !profile?.enabled ||
         profile.kind !== "relay" ||
+        profile.personal ||
         profile.version !== grant.profile.version
       )
         return refuse("PROFILE_CHANGED", 409);

@@ -1,8 +1,35 @@
 # App 连接交接
 
-这是可选协议，让 Owner 已有的 Relay App 不用复制模型钥匙即可连接。
-它不创建 Profile、不登录订阅、不调用模型、不授予业务访问权、不共享 Owner 记忆，
-也不改变现有 Tailnet 边界。身份、规则、数据、型号选择和结果仍由各 App 自己管理。
+两种模式共用浏览器私网交接流程。连接时不调用模型、不授予业务访问权、不共享 Owner 记忆。
+身份、规则、数据和结果仍由各 App 自己管理。
+
+## 个人连接
+
+使用[通用客户端](../packages/relay-client/README.md)。发起时增加可选字段 `account_scope`，
+由调用 App 的服务器按网站、租户和用户分配固定的 64 位小写十六进制标识。
+每次操作都要在调用 App 核验当前登录身份。标识只用于隔离，不能用作身份证明。
+用户从 App Relay 获取自己的 Serve 地址。不同用户不能共用个人订阅。
+
+提供此字段时，Owner 核对网站、账号标识末八位和订阅。批准时提交 `profile_id: "new"`、
+精确的 `confirmed_origin` 和服务器给出的 `personal.confirmation`。兑换会重新核对订阅设置和
+Tailscale 登录身份，新建一份独立 Relay Profile，在电脑上授予它一份已批准的订阅登录副本。
+App 收到下文响应及 `account_scope`，订阅登录凭据留在电脑上。个人连接不能交给旧协议复用，
+也不能管理登录和凭据。
+
+后续请求携带 Bearer 凭据及相符的 `X-Vaenyx-Account`，来源和 Tailscale 登录人必须与发起时一致。
+每份浏览器记录分别加密。切换账号时丢弃当前操作对象，确认新身份后再打开对应记录。
+断开清除本浏览器副本。在 App Relay 吊销可令授权在电脑端失效。
+
+每次任务先读取 `GET /v1/relay/routing`。跟随时传 `selection: "configured"`、当前主引擎、
+型号和 routing_revision。主型号为空时无法跟随。自选时先通过 `POST /v1/relay/models/test`
+测试，再向 `POST /v1/ai/run` 提交 `selection: "app"`、已测试的型号、思考等级和版本。
+文字测试只证明文字能力。响应包含版本及 selection_source。版本变化、引擎未授权或测试失败时停止。
+不会自动重试或改用备用。新增错误包括 `RELAY_CONNECT_IDENTITY_CHANGED`、
+`RELAY_CONNECT_SETTINGS_CHANGED` 和 `RELAY_CONNECT_PERSONAL_REQUIRED`。
+
+## 交接已有连接
+
+省略 `account_scope` 时采用以下原协议，交接现有钥匙，不新建 Profile 或登录订阅。
 
 ## 从调用 App 发起
 

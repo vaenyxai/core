@@ -35,14 +35,18 @@ export function RelayConnectPanel({ requestId }: { requestId: string }) {
       setError("RELAY_CONNECT_INVALID_REQUEST");
       return;
     }
-    Promise.all([
-      request<RelayConnectRequestView>("/v1/app-profiles/connect/" + requestId),
-      request<AppProfile[]>("/v1/app-profiles"),
-    ])
-      .then(([value, apps]) => {
+    request<RelayConnectRequestView>("/v1/app-profiles/connect/" + requestId)
+      .then(async (value) => {
+        const apps = value.account_scope
+          ? []
+          : await request<AppProfile[]>("/v1/app-profiles");
         if (active) {
           setEntry(value);
-          setProfiles(apps.filter((p) => p.kind === "relay" && p.enabled));
+          setProfiles(
+            apps.filter(
+              (p) => p.kind === "relay" && p.enabled && !p.personalEngine,
+            ),
+          );
         }
       })
       .catch((e: unknown) => {
@@ -70,7 +74,8 @@ export function RelayConnectPanel({ requestId }: { requestId: string }) {
         state: string;
         return_uri: string;
       }>("/v1/app-profiles/connect/" + requestId + "/approve", {
-        profile_id: selected,
+        profile_id: entry.personal ? "new" : selected,
+        confirmation: entry.personal?.confirmation,
         confirmed_origin: entry.client_origin,
       });
       setFinished(true);
@@ -112,8 +117,8 @@ export function RelayConnectPanel({ requestId }: { requestId: string }) {
         <h1>{zh ? "连接你的 App" : "Connect Your App"}</h1>
         <p>
           {zh
-            ? "仅批准你刚刚发起的连接。核对网址，再选择这个 App 已有的钥匙。"
-            : "Approve only a connection you just started. Check the website, then select this app’s existing key."}
+            ? "仅批准你刚刚发起的连接。请先核对接收网站。"
+            : "Check the receiving website. Only approve a connection you started."}
         </p>
         {error && <p role="alert">{error}</p>}
         {entry ? (
@@ -131,49 +136,102 @@ export function RelayConnectPanel({ requestId }: { requestId: string }) {
             <p style={{ overflowWrap: "anywhere" }}>
               {zh ? "返回地址" : "Return Address"}: {entry.return_uri}
             </p>
-            <ul>
-              <li>
-                {zh
-                  ? "交接现有 App Key；不改变它的权限、型号或订阅登录。"
-                  : "Hands over the existing App Key without changing its permissions, model or subscription login."}
-              </li>
-              <li>
-                {zh
-                  ? "这不是当前设备专用钥匙。轮换或撤销会影响同一 App 的其他设备。"
-                  : "This is not a device-only key. Rotating or revoking it affects other devices using this app key."}
-              </li>
-              <li>
-                {zh
-                  ? "不运行研究，不传递 Owner 记忆、其他会话或业务资料。"
-                  : "Does not run research or transfer Owner memory, other conversations or business data."}
-              </li>
-            </ul>
-            <label>
-              {zh ? "已有 App" : "Existing App"}
-              <select
-                value={selected}
-                disabled={busy || finished || entry.status !== "pending"}
-                onChange={(e) => setSelected(e.target.value)}
-              >
-                <option value="">{zh ? "请选择" : "Choose An App"}</option>
-                {profiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {!profiles.length && (
-              <p>
-                {zh
-                  ? "没有可用 App。请先到设置创建或启用 Relay App。"
-                  : "No eligible app. Create or enable a Relay App in Settings first."}
-              </p>
+            {entry.account_scope ? (
+              <section>
+                <h2>
+                  {zh ? "账号标识" : "Account Reference"} ·{" "}
+                  {entry.account_scope.slice(-8)}
+                </h2>
+                {entry.personal?.blocked || !entry.personal ? (
+                  <p role="alert">
+                    {entry.personal?.blocked === "relay_off"
+                      ? zh
+                        ? "请在设置中打开 App Relay，然后重新连接。"
+                        : "Turn on App Relay in Settings, then reconnect."
+                      : entry.personal?.blocked === "sign_in"
+                        ? zh
+                          ? "请在 Vaenyx 登录主模型的订阅，再连接。"
+                          : "Sign in to the main subscription in Vaenyx, then reconnect."
+                        : zh
+                          ? "此连接需要将主模型设为已登录的 Codex 或 Claude 订阅。不会使用付费 API。"
+                          : "Select a signed-in Codex or Claude subscription as your main model. This connection cannot use paid APIs."}
+                  </p>
+                ) : (
+                  <>
+                    <strong>
+                      {zh ? "跟随 Vaenyx" : "Follow Vaenyx"} ·{" "}
+                      {entry.personal.engine === "openai-cli"
+                        ? "Codex"
+                        : "Claude"}{" "}
+                      ·{" "}
+                      {entry.personal.model ||
+                        (zh ? "订阅默认型号" : "Subscription Default")}
+                    </strong>
+                    <p>
+                      {zh
+                        ? "只给本人使用。此网站可使用这份订阅的可用功能，也能选择同一订阅的其他型号。调用会消耗订阅额度。"
+                        : "For your own use only. This website can use available features and choose other models on this subscription. Requests consume your allowance."}
+                    </p>
+                    <p>
+                      {zh
+                        ? "单独授权，可随时在 App Relay 吊销。网站不会收到你的登录密码、记忆或其他对话。"
+                        : "Revoke this connection separately in App Relay. Your sign-in password, memory and other chats stay private."}
+                    </p>
+                  </>
+                )}
+              </section>
+            ) : (
+              <>
+                <ul>
+                  <li>
+                    {zh
+                      ? "交接现有 App Key；不改变它的权限、型号或订阅登录。"
+                      : "Hands over the existing App Key without changing its permissions, model or subscription login."}
+                  </li>
+                  <li>
+                    {zh
+                      ? "这不是当前设备专用钥匙。轮换或撤销会影响同一 App 的其他设备。"
+                      : "This is not a device-only key. Rotating or revoking it affects other devices using this app key."}
+                  </li>
+                  <li>
+                    {zh
+                      ? "不运行研究，不传递 Owner 记忆、其他会话或业务资料。"
+                      : "Does not run research or transfer Owner memory, other conversations or business data."}
+                  </li>
+                </ul>
+                <label>
+                  {zh ? "已有 App" : "Existing App"}
+                  <select
+                    value={selected}
+                    disabled={busy || finished || entry.status !== "pending"}
+                    onChange={(e) => setSelected(e.target.value)}
+                  >
+                    <option value="">{zh ? "请选择" : "Choose An App"}</option>
+                    {profiles.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {!profiles.length && (
+                  <p>
+                    {zh
+                      ? "没有可用 App。请先到设置创建或启用 Relay App。"
+                      : "No eligible app. Create or enable a Relay App in Settings first."}
+                  </p>
+                )}
+              </>
             )}
             <p>
               <button
                 disabled={
-                  !selected || busy || finished || entry.status !== "pending"
+                  (entry.account_scope
+                    ? !entry.personal || !!entry.personal.blocked
+                    : !selected) ||
+                  busy ||
+                  finished ||
+                  entry.status !== "pending"
                 }
                 onClick={() => void act(true)}
               >

@@ -9,6 +9,7 @@ const address = Type.String({ minLength: 1, maxLength: 2048 });
 export const RelayConnectStartSchema = Type.Object(
   {
     version: Type.Literal(1),
+    account_scope: Type.Optional(Type.String({ pattern: "^[a-f0-9]{64}$" })),
     client_name: Type.String({ minLength: 1, maxLength: 80 }),
     client_origin: address,
     return_uri: address,
@@ -38,6 +39,13 @@ export interface RelayConnectRequestView {
   version: 1;
   request_id: string;
   client_name: string;
+  account_scope?: string;
+  personal?: {
+    engine: "openai-cli" | "claude-cli" | null;
+    model: string | null;
+    confirmation: string;
+    blocked: "relay_off" | "subscription_required" | "sign_in" | null;
+  };
   client_origin: string;
   return_uri: string;
   expires_at: string;

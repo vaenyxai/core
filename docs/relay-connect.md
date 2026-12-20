@@ -1,9 +1,46 @@
 # App Connection Handover
 
-This optional protocol connects an Owner's existing Relay App without copying
-its Model Key. It does not create profiles, sign in subscriptions, invoke models,
-grant business access, share Owner memory or change the existing Tailnet boundary.
-Other apps keep their own identities, rules, data, model choices and results.
+Two modes share a private browser handover. Neither grants business access,
+shares Owner memory or runs a model at connection time. Apps keep their own
+identities, rules, data and results.
+
+## Personal Connection
+
+Use the shared client in [packages/relay-client](../packages/relay-client/README.md).
+Start with an optional `account_scope` of 64 lowercase hex characters. The app
+server assigns the stable opaque reference per origin, tenant and user.
+Authenticate the actual user in the calling app on every operation. The reference
+is a label for isolation, never proof of identity. The user supplies the Serve
+address from App Relay. Never route customers through a shared Owner.
+
+With this field the Owner checks the site, account suffix and subscription.
+Approval uses `profile_id: "new"`, the exact `confirmed_origin` and the server's
+`personal.confirmation`. Exchange checks the unchanged offer and Tailscale login,
+creates a fresh Relay profile and grants it an independent copy of the approved
+subscription login on this computer. The app receives the usual response plus
+`account_scope`. The subscription login stays on the computer. A personal key
+cannot be selected for existing profile handover or administer credentials.
+
+For authenticated requests send the bearer token and `X-Vaenyx-Account` matching
+the scope, from the approved Origin and initiating Tailscale user. Each browser
+record has its own encryption key. Switching accounts drops the active handle.
+Revalidate before reopening a stored record. Disconnect clears that browser copy.
+Revoke in App Relay to invalidate the grant at the computer.
+
+Read `GET /v1/relay/routing` before running. For `selection: "configured"`, send
+the exact current primary engine, model and routing_revision. A missing primary
+means that following is unavailable. For `selection: "app"`, test the selected
+subscription model via `POST /v1/relay/models/test` first. Send the tested model
+and effort with the revision to `POST /v1/ai/run`. A text test only proves text.
+The response identifies the revision and selection_source. A stale revision,
+unapproved engine or failed test stops the request. No automatic retry or fallback.
+Personal errors include `RELAY_CONNECT_IDENTITY_CHANGED`, `RELAY_CONNECT_SETTINGS_CHANGED`
+and `RELAY_CONNECT_PERSONAL_REQUIRED`.
+
+## Existing Profile Handover
+
+Omit `account_scope` to use the original flow below. It hands over an existing
+key without creating a profile or signing into a subscription.
 
 ## Start From The Calling App
 

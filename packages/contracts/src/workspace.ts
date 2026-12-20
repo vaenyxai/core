@@ -1499,6 +1499,7 @@ export const AppProfileSchema = Type.Object(
     id: Type.String(),
     name: Type.String(),
     tokenPrefix: Type.String(),
+    personalEngine: Type.Optional(Type.Union([Type.Literal("openai-cli"), Type.Literal("claude-cli")])),
     // An App Profile has NO project binding: it is scoped only by what it may use
     // (Methods or one Routine) + fetchRecipe, and has no project / chat / memory.
     kind: AppProfileKindSchema,
@@ -3774,7 +3775,7 @@ export const RelayCapabilitySchema = Type.Union([
 
 export const RelayRunRequestSchema = Type.Object(
   {
-    selection: Type.Optional(Type.Literal("configured")),
+    selection: Type.Optional(Type.Union([Type.Literal("configured"), Type.Literal("app")])),
     routing_revision: Type.Optional(
       Type.String({ minLength: 1, maxLength: 80 }),
     ),
@@ -3836,7 +3837,7 @@ export const RelayRunRequestSchema = Type.Object(
 export const RelayRunResponseSchema = Type.Object(
   {
     routing_revision: Type.Optional(Type.String()),
-    selection_source: Type.Optional(Type.Literal("app_profile")),
+    selection_source: Type.Optional(Type.Union([Type.Literal("app_profile"), Type.Literal("app")])),
     research: Type.Optional(ResearchResponseSchema),
     text: Type.String(),
     engine: RelayAnyEngineSchema,

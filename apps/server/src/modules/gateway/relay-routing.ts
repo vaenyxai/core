@@ -1,4 +1,9 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
+import { relayBinding } from "../core/relay-binding.js";
+import {
+  personalRouting,
+  preparePersonalDefault,
+} from "../core/personal-relay.js";
 import { Type } from "@sinclair/typebox";
 import type { DatabaseHandle } from "../../db/database.js";
 import {
@@ -40,7 +45,17 @@ export function registerRelayRoutingRoutes(
     const profile = options.authorize(req, reply);
     if (!profile) return;
     reply.header("Cache-Control", "no-store");
-    return readAppRouting(db, profile);
+    const binding = relayBinding(db, profile);
+    if (!binding) return readAppRouting(db, profile);
+    try {
+      await preparePersonalDefault(secrets, profile, binding);
+      if (options.authorize(req, reply) !== profile) return;
+      return personalRouting(secrets, profile, binding);
+    } catch {
+      return reply
+        .code(503)
+        .send({ error: "RELAY_MODEL_CATALOGUE_UNAVAILABLE" });
+    }
   });
   app.get(
     "/v1/app-profiles/:profile/relay-model-proofs",
@@ -110,14 +125,12 @@ export function registerRelayRoutingRoutes(
         return value;
       } catch (error) {
         if (reply.sent) return;
-        return reply
-          .code(400)
-          .send({
-            error:
-              error instanceof ApiRelayError
-                ? error.message
-                : "RELAY_ROUTING_SAVE_FAILED",
-          });
+        return reply.code(400).send({
+          error:
+            error instanceof ApiRelayError
+              ? error.message
+              : "RELAY_ROUTING_SAVE_FAILED",
+        });
       }
     },
   );
@@ -172,14 +185,12 @@ export function registerRelayRoutingRoutes(
           engine: req.body.engine,
         });
       } catch (error) {
-        return reply
-          .code(400)
-          .send({
-            error: publicRelayError(
-              error,
-              req.body.engine as "openai-cli" | "claude-cli",
-            ),
-          });
+        return reply.code(400).send({
+          error: publicRelayError(
+            error,
+            req.body.engine as "openai-cli" | "claude-cli",
+          ),
+        });
       }
     },
   );

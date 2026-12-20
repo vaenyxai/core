@@ -27,6 +27,72 @@ static module tree and server source tree. Commit the generated manifest. Use
 JavaScript or automatic latest-version update is used. Credentials never enter
 the SDK source, manifests or synchronization process.
 
+## Personal Connection In A Browser
+
+Sync client 1.5.0 with `scripts/Vaenyx-Sync-Relay-Client.mjs` into a pinned
+first-party module directory. Each household connects its own computer.
+Use a dedicated HTTPS settings page with `Referrer-Policy: strict-origin`.
+Allow the user's approved HTTPS Tailscale origin for form submission and
+requests. Keep the return page free of analytics, body logging and caching.
+
+The only identity adapter is the app's own authenticated endpoint. Check
+current tenant, user and permissions for each operation. For writes enforce
+the app's normal CSRF protection. Return version 1, client_origin, return_uri,
+scope and session_binding. Generate separate opaque 64-character lowercase hex
+references for the stable tenant/user scope and the current session. Do not
+return cookies, session tokens, email or passwords. Optional relay_origin pins
+a previously verified private address. Never accept an identity from a form.
+
+```js
+// Browser module shared by settings and the same-origin return document.
+import { createPersonalRelay } from "./personal.mjs";
+import { mountPersonalRelay, finishPersonalReturn } from "./personal-ui.mjs";
+
+export async function connectSettings(authorize, root, lang) {
+  const relay = await createPersonalRelay({
+    authorize, clientName: document.title, returnPath: "/ai/return",
+  });
+  if (document.getElementById("vaenyx-return")) {
+    await finishPersonalReturn(relay);
+    location.replace("/settings/ai");
+    return;
+  }
+  const unmount = await mountPersonalRelay(root, relay, { lang });
+  return { relay, unmount };
+}
+```
+
+On the app server route POST /ai/return to the shared response helper.
+Use the app's configured canonical origin. The module served at the given
+path calls connectSettings with the same trusted authorize adapter.
+Handle failed returns with a link back to settings. Do not resend a code.
+
+```js
+import { personalReturnPage } from "./return.mjs";
+
+export function callback(request, origin) {
+  return personalReturnPage(request, {
+    origin, returnPath: "/ai/return", modulePath: "/ai/connect.mjs",
+  });
+}
+```
+
+The helper checks the private address format. The browser matches the exact
+initiating PC, single-use state and current session before exchange. For QR
+support supply a scan function that returns the scanned address to the mount.
+Unmount and discard handles on account switches, and recreate for the
+current account. Call relay.disconnect() before explicit sign-out on a
+shared device. The user can also revoke the grant on the computer.
+
+Call `relay.run({task:"summary", capability:"text_analysis", prompt})` from the
+authorized app. The client reads routing before every job. For an optional
+job-specific choice, pass the same job ID as the second argument of run and
+choose, or as the job option of mountPersonalRelay. Clearing a job choice
+inherits the app selection. Clearing the app selection follows Vaenyx.
+This route is subscription-only. It never triggers paid backup. Old manual
+connections and Direct API remain separate. See the
+[connection protocol](../../docs/relay-connect.md) for the wire contract.
+
 ## Two Independent Routes
 
 The local Vaenyx instance owns each Relay App profile's selected engine/model. Use selection: "configured" and send task requirements; GET /v1/relay/routing reports its revision. An explicitly selected old client remains compatible until that App is configured; then it cannot override the Owner's choice.

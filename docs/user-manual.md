@@ -909,7 +909,22 @@ Read this inside the app: **Settings → Manual**.
   retired shared key spent, shown as "Door key". Call counts are always real;
   token counts appear only where an engine truly reports them — never
   estimated.
-- **Every app has its own Model Key and its own account** — press **Add App**,
+- **Connect My Other Apps** — Set up the Owner once on the computer running
+  Vaenyx. Sign in to your Codex or Claude subscription, select it as your main
+  model and open **AI Settings → App Relay**. Use your own Tailscale login on
+  both devices. If needed, select **Enable Private Access** on the computer.
+  This uses an unused Serve configuration only. Keep existing phone access as is.
+- In a compatible app, select **Connect Vaenyx**. Paste the computer address
+  or scan its address QR if supported. Check the receiving website and the last
+  eight characters of your account reference. Approve on Vaenyx. No key to copy.
+  A work and a personal account can each connect to one Owner. Another person
+  connects their own computer. Revoke a connection by its reference in App Relay.
+- **Follow Vaenyx** tracks your main model within the approved subscription.
+  **Choose Model → Test And Use** makes a text request, then saves the choice
+  for this app account in this browser. Calls use subscription allowance.
+  Select **Follow Vaenyx** to reset. Reconnect to approve a different provider.
+  This personal connection cannot use a paid API or a local model.
+- **Manual connection** — press **Add App**,
   give it a name, and hand the key over. The key stays on the app's row —
   hidden behind ••••, with Show and Copy beside it. The app then signs
   in with its own ChatGPT or Claude subscription, from inside that app,
@@ -925,7 +940,7 @@ Read this inside the app: **Settings → Manual**.
   while your own side has no login to copy.
 - **The old shared key is retired.** Every app carries its own Model Key; a
   call on the old shared one is simply refused.
-- **Connect without copying a key** — an app implementing the
+- **Existing profile handover** — an app implementing the
   [connection handover](relay-connect.md) opens an Owner confirmation page.
   Check the exact website and choose its existing Relay App before approving.
   A short-lived, single-use exchange passes that App Key to the app, without
@@ -1215,7 +1230,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.34-dev** · last updated 2026-12-20.
+Manual for **v0.4.14.35-dev** · last updated 2026-12-20.
 Keep this file up to date whenever a feature changes.
 
 

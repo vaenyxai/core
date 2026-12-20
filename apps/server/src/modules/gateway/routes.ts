@@ -599,6 +599,8 @@ import {
   suggestForkName,
   toFolderId,
 } from "../core/fork-method.js";
+import { relayBinding } from "../core/relay-binding.js";
+import { forgetPersonalLogin } from "../core/personal-relay.js";
 import { listExampleProvenance } from "../core/example-origin.js";
 import {
   ensureInboxThread,
@@ -6660,7 +6662,7 @@ export async function registerGatewayRoutes(
     if (!origin) return;
     reply.header("access-control-allow-origin", origin);
     reply.header("vary", "origin");
-    reply.header("access-control-allow-headers", "authorization,content-type");
+    reply.header("access-control-allow-headers", "authorization,content-type,x-vaenyx-account");
     reply.header("access-control-allow-methods", "GET,POST,OPTIONS");
     reply.header("access-control-max-age", "600");
   }
@@ -6988,7 +6990,7 @@ export async function registerGatewayRoutes(
             ? {
                 ...result,
                 routing_revision: resolved.binding.revision!,
-                selection_source: "app_profile" as const,
+                selection_source: request.body.selection === "app" ? "app" as const : "app_profile" as const,
               }
             : result;
         };
@@ -7159,6 +7161,12 @@ export async function registerGatewayRoutes(
         context.database,
         profile.id,
       );
+      if (profile.personalEngine) {
+        const engines = subscriptionStatus.engines.filter(e => e.id === profile.personalEngine);
+        return {...subscriptionStatus, engines, configured_selection: true,
+          key: appProfileKeyInfo(context.database, profile.id),
+          capabilities: engines.flatMap(e => e.capabilities)};
+      }
       const status = {
         ...subscriptionStatus,
         engines: [
@@ -7210,6 +7218,10 @@ export async function registerGatewayRoutes(
       const owner = requireOwner(request);
       if (!owner) {
         reply.code(401).send({ error: "Owner login required." });
+        return null;
+      }
+      if (owner.modeId) {
+        reply.code(403).send({error:"Owner User Mode login required."});
         return null;
       }
       const profileId = (request.params as { profile?: string }).profile;
@@ -7309,6 +7321,9 @@ export async function registerGatewayRoutes(
         profile.id,
         { force: request.query.refresh === "1" },
       );
+      if (profile.personalEngine) return {
+        ...catalogue, engines: catalogue.engines.filter(e => e.engine === profile.personalEngine),
+      };
       return {
         ...catalogue,
         engines: [
@@ -7354,6 +7369,8 @@ export async function registerGatewayRoutes(
       }
       const started = Date.now();
       try {
+        if (profile.personalEngine && request.body.engine !== profile.personalEngine)
+          return reply.code(403).send({error: "RELAY_SELECTION_MANAGED"});
         const result = isApiEngine(request.body.engine)
           ? await testApiModel(
               context.database,
@@ -8589,6 +8606,11 @@ export async function registerGatewayRoutes(
         return reply.code(401).send({ error: "Owner login required." });
       }
       try {
+        const binding = relayBinding(context.database, request.params.id);
+        if (binding) {
+          if (owner.modeId) return reply.code(403).send({error:"Owner User Mode login required."});
+          forgetPersonalLogin(request.params.id, binding.engine);
+        }
         deleteAppProfile(context.database, request.params.id);
         appActions.invalidate(request.params.id);
         recordAudit(context.database, {

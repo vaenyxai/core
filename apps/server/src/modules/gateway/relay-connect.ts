@@ -18,7 +18,17 @@ import {
   createRelayConnectStore,
   RelayConnectError,
 } from "../core/relay-connect.js";
-import { authenticateOwner } from "../guard/auth.js";
+import { networkUser } from "../core/relay-binding.js";
+import {
+  privateRelayStatus,
+  enablePrivateRelay,
+} from "../core/phone-access.js";
+import {
+  personalOffer,
+  provisionPersonal,
+  checkOffer,
+} from "../core/personal-relay.js";
+import { authenticateOwner, isLocalDirectRequest } from "../guard/auth.js";
 import { recordAudit } from "../guard/audit.js";
 
 export function registerRelayConnectRoutes(
@@ -44,10 +54,13 @@ export function registerRelayConnectRoutes(
               name: p.name,
               kind: p.kind,
               enabled: p.enabled,
+              personal: Boolean(p.personalEngine),
               version: appProfileKeyInfo(context.database, id).version,
             }
           : null;
       },
+      provision: (entry, confirmation, identity) =>
+        provisionPersonal(context, entry, confirmation, identity),
       token(id) {
         return revealAppProfileToken(
           context.database,
@@ -112,6 +125,7 @@ export function registerRelayConnectRoutes(
           const result = store.start(
             input as RelayConnectStart,
             request.headers.origin ?? "",
+            networkUser(request.headers["tailscale-user-login"]),
           );
           return reply.code(303).redirect(result.authorization_path);
         } catch (caught) {
@@ -152,7 +166,11 @@ export function registerRelayConnectRoutes(
             .code(400)
             .send({ error: "RELAY_CONNECT_INVALID_REQUEST" });
         try {
-          const result = store.exchange(request.body, request.headers.origin!);
+          const result = store.exchange(
+            request.body,
+            request.headers.origin!,
+            networkUser(request.headers["tailscale-user-login"]),
+          );
           recordAudit(context.database, {
             actorType: "app",
             actorId: result.profile_id,
@@ -194,13 +212,59 @@ export function registerRelayConnectRoutes(
       }
       return owner;
     };
+    scope.get(
+      "/v1/app-profiles/relay-address",
+      { config: { cors: false } },
+      async (request, reply) => {
+        if (!ownerGate(request, reply)) return;
+        const local =
+          isLocalDirectRequest(request) &&
+          !request.headers["tailscale-user-login"];
+        return { ...(await privateRelayStatus()), local };
+      },
+    );
+    scope.post(
+      "/v1/app-profiles/relay-address",
+      { config: { cors: false } },
+      async (request, reply) => {
+        const owner = ownerGate(request, reply);
+        if (!owner) return;
+        if (
+          !isLocalDirectRequest(request) ||
+          request.headers["tailscale-user-login"] ||
+          request.headers["sec-fetch-site"] !== "same-origin" ||
+          request.headers["x-vaenyx-action"] !== "1" ||
+          request.headers.origin !== "http://" + request.headers.host ||
+          !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(request.headers.host ?? "")
+        )
+          return reply.code(403).send({ error: "LOCAL_OWNER_REQUIRED" });
+        recordAudit(context.database, {
+          actorType: "owner",
+          actorId: owner.id,
+          actorName: owner.name,
+          action: "relay.address.setup",
+          decision: "allowed",
+          reason:
+            "Local Owner requested a private Serve address on an unused configuration.",
+          resourceType: "system",
+        });
+        return { ...(await enablePrivateRelay()), local: true };
+      },
+    );
     scope.get<{ Params: { id: string } }>(
       "/v1/app-profiles/connect/:id",
       { schema: { params }, config: { cors: false } },
       async (request, reply) => {
         if (!ownerGate(request, reply)) return;
         try {
-          return store.inspect(request.params.id);
+          const entry = store.inspect(
+            request.params.id,
+            networkUser(request.headers["tailscale-user-login"]),
+          );
+          if (!entry.account_scope) return entry;
+          if (outsideTailnet(request))
+            throw new RelayConnectError("RELAY_TAILNET_REQUIRED", 403);
+          return { ...entry, personal: personalOffer(context, entry) };
         } catch (caught) {
           return error(reply, caught);
         }
@@ -208,7 +272,11 @@ export function registerRelayConnectRoutes(
     );
     scope.post<{
       Params: { id: string };
-      Body: { profile_id: string; confirmed_origin: string };
+      Body: {
+        profile_id: string;
+        confirmed_origin: string;
+        confirmation?: string;
+      };
     }>(
       "/v1/app-profiles/connect/:id/approve",
       {
@@ -219,6 +287,9 @@ export function registerRelayConnectRoutes(
             {
               profile_id: Type.String({ minLength: 1, maxLength: 128 }),
               confirmed_origin: Type.String({ maxLength: 2048 }),
+              confirmation: Type.Optional(
+                Type.String({ minLength: 43, maxLength: 43 }),
+              ),
             },
             { additionalProperties: false },
           ),
@@ -228,14 +299,23 @@ export function registerRelayConnectRoutes(
         const owner = ownerGate(request, reply);
         if (!owner) return;
         try {
-          const entry = store.inspect(request.params.id);
+          const entry = store.inspect(
+            request.params.id,
+            networkUser(request.headers["tailscale-user-login"]),
+          );
           if (entry.client_origin !== request.body.confirmed_origin)
             return reply
               .code(403)
               .send({ error: "RELAY_CONNECT_ORIGIN_MISMATCH" });
+          if (entry.account_scope) {
+            if (outsideTailnet(request))
+              throw new RelayConnectError("RELAY_TAILNET_REQUIRED", 403);
+            checkOffer(context, entry, request.body.confirmation);
+          }
           const result = store.approve(
             request.params.id,
             request.body.profile_id,
+            request.body.confirmation,
           );
           recordAudit(context.database, {
             actorType: "owner",
@@ -243,10 +323,15 @@ export function registerRelayConnectRoutes(
             actorName: owner.name,
             action: "relay.connect.approved",
             decision: "allowed",
-            reason:
-              "Owner approved an existing App Profile connection handover.",
-            resourceType: "app_profile",
-            resourceId: request.body.profile_id,
+            reason: entry.account_scope
+              ? "Owner approved an independent personal subscription connection."
+              : "Owner approved an existing App Profile connection handover.",
+            resourceType: entry.account_scope
+              ? "relay_connection"
+              : "app_profile",
+            resourceId: entry.account_scope
+              ? entry.request_id
+              : request.body.profile_id,
           });
           return result;
         } catch (caught) {
@@ -266,6 +351,10 @@ export function registerRelayConnectRoutes(
       async (request, reply) => {
         if (!ownerGate(request, reply)) return;
         try {
+          store.inspect(
+            request.params.id,
+            networkUser(request.headers["tailscale-user-login"]),
+          );
           return store.deny(request.params.id);
         } catch (caught) {
           return error(reply, caught);

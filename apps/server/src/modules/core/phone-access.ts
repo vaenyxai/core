@@ -279,6 +279,54 @@ export function parseServeStatus(jsonText: string): ParsedServeStatus {
   }
 }
 
+// An App uses Serve inside the Tailnet. Never enable Funnel or start a service here.
+export function privateRelayAddress(json: string): string | null {
+  try {
+    const { Web } = JSON.parse(json);
+    for (const [host, entry] of Object.entries(Web ?? {}) as [string, ParsedRelayEntry][]) {
+      if (!/^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net:(443|8443|10000)$/i.test(host)) continue;
+      if (/^https?:\/\/127\.0\.0\.1:3000\/?$/.test(entry?.Handlers?.["/"]?.Proxy ?? ""))
+        return new URL("https://" + host).origin;
+    }
+  } catch { /* No usable private route. */ }
+  return null;
+}
+type ParsedRelayEntry = { Handlers?: Record<string, { Proxy?: string }> };
+export function unusedServeConfig(value: string) {
+  try {
+    const cfg = JSON.parse(value);
+    return cfg === null || (typeof cfg === "object" && !Array.isArray(cfg) &&
+      Object.keys(cfg).length === 0);
+  } catch { return false; }
+}
+export async function privateRelayStatus() {
+  const command = findTailscaleCommand();
+  if (!command) return {address:null, state:"install"};
+  const status = await run(command, ["status", "--json"], 4000);
+  const backend = parseBackendStatus(status.stdout);
+  if (!status.ok || backend.backendState !== "Running") return {address:null, state:"login"};
+  const result = await run(command, ["serve", "status", "--json"], 4000);
+  if (!result.ok) return {address:null, state:"unavailable"};
+  const address = privateRelayAddress(result.stdout);
+  if (address && backend.dnsName && new URL(address).hostname === backend.dnsName.toLowerCase())
+    return {address, state:"ready"};
+  return {address:null, state:unusedServeConfig(result.stdout) ? "setup" : "occupied"};
+}
+let settingUpRelay = false;
+// Local Owner action only. Never overwrite another Serve or Funnel configuration.
+export async function enablePrivateRelay() {
+  if (settingUpRelay) return {address:null, state:"busy"};
+  settingUpRelay = true;
+  try {
+    const before = await privateRelayStatus();
+    const command = findTailscaleCommand();
+    if (!command || before.state !== "setup") return before;
+    await run(command, ["serve", "--bg", String(LOCAL_PORT)], 15000);
+    const after = await privateRelayStatus();
+    return after.state === "setup" ? {address:null,state:"unavailable"} : after;
+  } finally { settingUpRelay = false; }
+}
+
 // ── Install (winget, same pattern as the Node install in setup) ──────────
 
 interface InstallState {

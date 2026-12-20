@@ -1,6 +1,7 @@
 import { silentRecording } from "./voice-silence";
 import {RelayModelRouting} from "./RelayModelRouting";
 import {RelayApiConnections} from "./RelayApiConnections";
+import { RelayAddress } from "./RelayAddress.js";
 import { RelayConnectPanel } from "./RelayConnectPanel.js";
 import { ReportReplyMenu } from "./ReportReplyMenu.js";
 import { AiReportInbox } from "./AiReportInbox.js";
@@ -14484,29 +14485,7 @@ function SubscriptionDoorPanel() {
         />
       </div>
 
-      <h3 className="door-subhead">
-        {lang === "zh" ? "给 app 填的地址" : "Address for your apps"}
-      </h3>
-      {/* One line: what gets pasted into an app's settings next to its key.
-          The loopback twin was noise — an app on another device can never
-          reach 127.0.0.1 here (Oskar, 2026-08-06). */}
-      <div className="door-address">
-        <code>{window.location.origin}</code>
-        <button
-          className="door-copy"
-          onClick={() =>
-            void navigator.clipboard?.writeText(window.location.origin)
-          }
-          type="button"
-        >
-          Copy
-        </button>
-        <span>
-          {lang === "zh"
-            ? "跟它的模型钥匙一起填进 app 的设置里"
-            : "goes into the app's settings beside its Model Key"}
-        </span>
-      </div>
+      <RelayAddress zh={lang === "zh"} qr={address => <PhoneQrCode url={address} />} />
 
       <h3 className="door-subhead">Your apps</h3>
       <ul className="settings-dots">
@@ -14566,7 +14545,7 @@ function SubscriptionDoorPanel() {
           <details className="door-app" key={appProfile.id}>
             <summary className="door-app-head">
               <strong>{appProfile.name}</strong>
-              {engineRows.map((row) => (
+              {engineRows.filter(row => !appProfile.personalEngine || row.engine === appProfile.personalEngine).map((row) => (
                 <span
                   className={
                     appLogin?.[row.engine] === true
@@ -14579,6 +14558,9 @@ function SubscriptionDoorPanel() {
                 </span>
               ))}
             </summary>
+            {appProfile.personalEngine ? (
+              <p>{lang === "zh" ? "独立账号连接 · 默认跟随 Vaenyx，也可以在该 App 自己选订阅型号。吊销仅影响这一份连接。" : "Personal connection · Follows Vaenyx unless you choose a model in this app. Revoking affects only this connection."}</p>
+            ) : <>
             <div className="door-address door-key-row">
               <code>
                 {shownKeys.has(appProfile.id) && revealedKeys[appProfile.id]
@@ -14623,8 +14605,9 @@ function SubscriptionDoorPanel() {
             {keyErrors[appProfile.id] ? (
               <p className="form-error">{keyErrors[appProfile.id]}</p>
             ) : null}
+            </>}
             <div className="door-app-actions">
-              {logins ? (
+              {!appProfile.personalEngine && logins ? (
                 <>
                   <button
                     className="door-copy"
@@ -14679,6 +14662,7 @@ function SubscriptionDoorPanel() {
                 </button>
               )}
             </div>
+            {!appProfile.personalEngine && <>
             {logins ? (
               <div className="door-app-engines">
                 {engineRows.map((row) => {
@@ -14721,6 +14705,7 @@ function SubscriptionDoorPanel() {
             ) : null}
             <RelayApiConnections profileId={appProfile.id} lang={lang}/>
             <RelayModelRouting profileId={appProfile.id} lang={lang}/>
+            </>}
           </details>
         );
       })}

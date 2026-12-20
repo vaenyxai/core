@@ -2,7 +2,13 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as codex from "../src/modules/harness/codex.js";
+import {
+  privateRelayAddress,
+  unusedServeConfig,
+} from "../src/modules/core/phone-access.js";
+import { writeEngineChoice } from "../src/modules/models/engine-slots.js";
 import { buildApp } from "../src/app.js";
 import type { AppConfig } from "../src/config.js";
 
@@ -76,6 +82,7 @@ describe("relay connection HTTP boundary", () => {
   });
   afterEach(async () => {
     await app.close();
+    vi.restoreAllMocks();
     delete process.env.VAENYX_DATA_DIR;
     rmSync(config.repositoryRoot, { recursive: true, force: true });
   });
@@ -144,6 +151,338 @@ describe("relay connection HTTP boundary", () => {
         ...extra,
       },
     });
+  function configureSubscription() {
+    vi.spyOn(codex, "getCodexStatus").mockReturnValue({
+      installed: true,
+      loggedIn: true,
+      authMethod: "chatgpt",
+      version: null,
+    });
+    vi.spyOn(codex, "codexProfileSignedIn").mockReturnValue(true);
+    vi.spyOn(codex, "codexLoginConnectedAt").mockReturnValue(
+      "2026-01-01T00:00:00Z",
+    );
+    vi.spyOn(codex, "grantCodexLoginToProfile").mockImplementation(() => {});
+    vi.spyOn(codex, "disconnectCodexProfile").mockImplementation(() => {});
+    vi.spyOn(codex, "listCodexRelayModels").mockResolvedValue(
+      ["alpha", "beta"].map((id) => ({
+        id,
+        displayName: id,
+        isDefault: id === "alpha",
+        hidden: false,
+        upgradeTo: null,
+        efforts: ["medium"],
+        defaultEffort: "medium",
+        inputModalities: ["text"],
+      })),
+    );
+    vi.spyOn(codex, "runCodexRelay").mockImplementation(
+      async (prompt, _files, _profile, _web, effort, model) => ({
+        text: prompt.includes("PONG") ? "PONG" : "answer",
+        model: model!,
+        provider: "openai",
+        modelReportedByEngine: false,
+        reasoningEffort: effort ?? "medium",
+        searchEvidence: [],
+      }),
+    );
+    writeEngineChoice(config.secretsDirectory, "chat", "primary", {
+      provider: "codex",
+      model: "alpha",
+    });
+  }
+  async function enable() {
+    const res = await app.inject({
+      method: "PUT",
+      url: "/v1/relay/settings",
+      headers: { cookie },
+      payload: { enabled: true },
+    });
+    expect(res.statusCode).toBe(200);
+  }
+  async function beginPersonal(scope: string) {
+    const r = await start("&account_scope=" + scope);
+    expect(r.statusCode).toBe(303);
+    const id = new URL(
+      String(r.headers.location),
+      "https://core.example",
+    ).searchParams.get("connect");
+    const path = "/v1/app-profiles/connect/" + id;
+    const view = await app.inject({
+      method: "GET",
+      url: path,
+      headers: { cookie, ...tailnet },
+    });
+    expect(view.statusCode).toBe(200);
+    const offer = view.json().personal;
+    return {
+      path,
+      offer,
+      approveNew: async (profile = "new") =>
+        app.inject({
+          method: "POST",
+          url: path + "/approve",
+          headers: { cookie, ...tailnet },
+          payload: {
+            profile_id: profile,
+            confirmed_origin: origin,
+            confirmation: offer.confirmation,
+          },
+        }),
+    };
+  }
+  it("reads private Serve addresses without a public tunnel or a loopback address", () => {
+    const parse = (host: string, proxy: string) =>
+      privateRelayAddress(
+        JSON.stringify({
+          Web: { [host]: { Handlers: { "/": { Proxy: proxy } } } },
+        }),
+      );
+    expect(parse("desk.home.ts.net:443", "http://127.0.0.1:3000")).toBe(
+      "https://desk.home.ts.net",
+    );
+    expect(parse("desk.home.ts.net:8443", "http://127.0.0.1:3000/")).toBe(
+      "https://desk.home.ts.net:8443",
+    );
+    expect(parse("desk.home.ts.net:443", "http://127.0.0.1:3010")).toBeNull();
+    expect(parse("example.com:443", "http://127.0.0.1:3000")).toBeNull();
+    expect(privateRelayAddress("broken")).toBeNull();
+    expect(unusedServeConfig("{}")).toBe(true);
+    expect(unusedServeConfig("broken")).toBe(false);
+    expect(unusedServeConfig('{"Web":{}}')).toBe(false);
+    expect(unusedServeConfig('{"AllowFunnel":{"example":true}}')).toBe(false);
+  });
+  it("only allows setup from an explicit local Owner action", async () => {
+    const url = "/v1/app-profiles/relay-address";
+    expect((await app.inject({ method: "GET", url })).statusCode).toBe(401);
+    const headers = {
+      cookie,
+      origin: "http://localhost:3000",
+      host: "localhost:3000",
+      "x-vaenyx-action": "1",
+      "sec-fetch-site": "same-origin",
+    };
+    for (const blocked of [
+      { ...headers, ...tailnet },
+      { ...headers, "x-forwarded-for": "127.0.0.1" },
+      { ...headers, "x-vaenyx-action": "" },
+      { ...headers, origin },
+    ]) {
+      expect(
+        (await app.inject({ method: "POST", url, headers: blocked }))
+          .statusCode,
+      ).toBe(403);
+    }
+    expect(
+      (await app.inject({ method: "POST", url, headers })).json(),
+    ).toMatchObject({ state: "install", address: null });
+  });
+  it("requires an unchanged subscription, private network and separate Owner confirmation", async () => {
+    configureSubscription();
+    const scope = "a".repeat(64);
+    expect((await start("&account_scope=x")).statusCode).toBe(400);
+    const closed = await beginPersonal(scope);
+    expect(closed.offer.blocked).toBe("relay_off");
+    expect((await closed.approveNew()).statusCode).toBe(409);
+    await enable();
+    const pending = await beginPersonal(scope);
+    expect(
+      (
+        await app.inject({
+          method: "GET",
+          url: pending.path,
+          headers: { cookie },
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await app.inject({
+          method: "GET",
+          url: pending.path,
+          headers: { cookie, "tailscale-user-login": "other@example.test" },
+        })
+      ).statusCode,
+    ).toBe(403);
+    expect((await pending.approveNew(profileId)).statusCode).toBe(409);
+    writeEngineChoice(config.secretsDirectory, "chat", "primary", {
+      provider: "codex",
+      model: "beta",
+    });
+    expect((await pending.approveNew()).statusCode).toBe(409);
+    const approved = await (await beginPersonal(scope)).approveNew();
+    expect(approved.statusCode).toBe(200);
+    writeEngineChoice(config.secretsDirectory, "chat", "primary", {
+      provider: "other",
+      model: "api-only",
+    });
+    expect((await exchange(approved.json().code)).statusCode).toBe(409);
+    expect((await beginPersonal(scope)).offer.blocked).toBe(
+      "subscription_required",
+    );
+    expect(codex.grantCodexLoginToProfile).not.toHaveBeenCalled();
+    expect(codex.runCodexRelay).not.toHaveBeenCalled();
+  });
+  it("isolates two accounts from start through actual routing, selection, reversion and revoke", async () => {
+    configureSubscription();
+    await enable();
+    async function pair(scope: string) {
+      const { approveNew } = await beginPersonal(scope);
+      const approval = await approveNew();
+      expect(approval.statusCode).toBe(200);
+      const code = approval.json().code;
+      const result = await exchange(code);
+      expect(result.statusCode).toBe(200);
+      expect((await exchange(code)).statusCode).toBe(403);
+      const grant = result.json();
+      expect(grant.account_scope).toBe(scope);
+      const headers = {
+        authorization: "Bearer " + grant.token,
+        origin,
+        ...tailnet,
+        "x-vaenyx-account": scope,
+      };
+      return { id: grant.profile_id, headers };
+    }
+    const a = await pair("a".repeat(64)),
+      b = await pair("b".repeat(64));
+    expect(a.id).not.toBe(b.id);
+    expect(a.headers.authorization).not.toBe(b.headers.authorization);
+    expect(codex.runCodexRelay).not.toHaveBeenCalled();
+    const route = (headers: Record<string, string>) =>
+      app.inject({ method: "GET", url: "/v1/relay/routing", headers });
+    const legacy = await start();
+    const path =
+      "/v1/app-profiles/connect/" +
+      String(legacy.headers.location).split("=")[1] +
+      "/approve";
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: path,
+          headers: { cookie },
+          payload: { profile_id: a.id, confirmed_origin: origin },
+        })
+      ).statusCode,
+    ).toBe(409);
+    expect(
+      (
+        await route({
+          ...a.headers,
+          "x-vaenyx-account": b.headers["x-vaenyx-account"],
+        })
+      ).statusCode,
+    ).toBe(401);
+    expect(
+      (await route({ ...a.headers, origin: "https://other.example" }))
+        .statusCode,
+    ).toBe(401);
+    expect(
+      (await route({ ...a.headers, "tailscale-user-login": "" })).statusCode,
+    ).toBe(403);
+    expect(
+      (
+        await route({
+          ...a.headers,
+          "tailscale-user-login": "other@example.test",
+        })
+      ).statusCode,
+    ).toBe(401);
+    expect(
+      (
+        await app.inject({
+          method: "GET",
+          url: "/v1/relay/providers",
+          headers: a.headers,
+        })
+      ).statusCode,
+    ).toBe(401);
+    const before = (await route(a.headers)).json();
+    expect(before.primary.model).toBe("alpha");
+    const run = (payload: Record<string, unknown>, headers = a.headers) =>
+      app.inject({
+        method: "POST",
+        url: "/v1/ai/run",
+        headers,
+        payload: {
+          task: "text",
+          prompt: "hello",
+          capability: "text_analysis",
+          engine: "openai-cli",
+          selection: "configured",
+          model: "alpha",
+          routing_revision: before.revision,
+          ...payload,
+        },
+      });
+    const first = await run({});
+    expect(first.json()).toMatchObject({
+      requested_model: "alpha",
+      selection_source: "app_profile",
+      fallback_occurred: false,
+    });
+    expect((await run({ model: "beta" })).json().error).toBe(
+      "RELAY_SELECTION_MANAGED",
+    );
+    const chosen = { selection: "app", model: "beta", effort: "medium" };
+    expect((await run(chosen)).json().error).toBe("RELAY_MODEL_TEST_REQUIRED");
+    const test = await app.inject({
+      method: "POST",
+      url: "/v1/relay/models/test",
+      headers: a.headers,
+      payload: {
+        engine: "openai-cli",
+        model: "beta",
+        effort: "medium",
+        capability: "text_analysis",
+      },
+    });
+    expect(test.json().status).toBe("ok");
+    expect((await run(chosen)).json()).toMatchObject({
+      selection_source: "app",
+      requested_model: "beta",
+    });
+    expect((await run({})).json().requested_model).toBe("alpha");
+    const other = (await route(b.headers)).json();
+    expect(
+      (
+        await run({ ...chosen, routing_revision: other.revision }, b.headers)
+      ).json().error,
+    ).toBe("RELAY_MODEL_TEST_REQUIRED");
+    expect(
+      (
+        await run(chosen, { ...a.headers, authorization: "Bearer " + token })
+      ).json().error,
+    ).toBe("RELAY_SELECTION_MANAGED");
+    writeEngineChoice(config.secretsDirectory, "chat", "primary", {
+      provider: "codex",
+      model: "beta",
+    });
+    expect((await run({})).json().error).toBe("RELAY_ROUTING_CHANGED");
+    expect((await route(b.headers)).json().primary.model).toBe("beta");
+    writeEngineChoice(config.secretsDirectory, "chat", "primary", {
+      provider: "codex",
+    });
+    expect((await route(b.headers)).json().primary.model).toBe("alpha");
+    writeEngineChoice(config.secretsDirectory, "chat", "primary", {
+      provider: "other",
+      model: "fee",
+    });
+    expect((await route(b.headers)).json().primary).toBeNull();
+    expect(
+      (
+        await app.inject({
+          method: "DELETE",
+          url: "/v1/app-profiles/" + a.id,
+          headers: { cookie },
+        })
+      ).statusCode,
+    ).toBeLessThan(300);
+    expect(codex.disconnectCodexProfile).toHaveBeenCalledWith(a.id);
+    expect((await route(a.headers)).statusCode).toBe(401);
+    expect((await route(b.headers)).statusCode).toBe(200);
+  });
   it("denies unapproved CORS even when general application CORS permits that origin", async () => {
     const preflight = await app.inject({
       method: "OPTIONS",
