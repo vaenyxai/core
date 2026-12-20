@@ -20,6 +20,7 @@ export interface DraftAttachment {
   serverId: string | null;
   pages?: number | null;
   acknowledged?: boolean;
+  needsCostGate?: boolean;
 }
 
 export interface ComposerDraft extends DraftScope {

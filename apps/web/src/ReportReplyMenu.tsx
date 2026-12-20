@@ -1,6 +1,12 @@
 import { openAiReport } from "./ai-report.mjs";
 
-export function ReportReplyMenu({ language }: { language: "en" | "zh" }) {
+export function ReportReplyMenu({
+  language,
+  save,
+}: {
+  language: "en" | "zh";
+  save?: () => void;
+}) {
   const chinese = language === "zh";
 
   return (
@@ -16,6 +22,19 @@ export function ReportReplyMenu({ language }: { language: "en" | "zh" }) {
       }}
     >
       <summary aria-label={chinese ? "回复选项" : "Reply Options"}>⋯</summary>
+      {save && (
+        <button
+          type="button"
+          className="family-save"
+          onClick={(e) => {
+            const parent = e.currentTarget.closest("details");
+            if (parent) parent.open = false;
+            save();
+          }}
+        >
+          {chinese ? "以后都这样做" : "Save as a Button"}
+        </button>
+      )}
       <button
         type="button"
         onClick={(event) => {

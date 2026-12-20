@@ -665,7 +665,6 @@ import {
   retryTask,
   getLatestTaskRunProgress,
   setTaskSchedule,
-  stampTaskMode,
 } from "../core/tasks.js";
 import { listGoals, saveGoal } from "../core/task-goals.js";
 import { activityPreferences,changePreferences,routineSpaces,changeSpace } from "../core/activity-preferences.js";
@@ -806,6 +805,8 @@ import { listMonthUsage, usageMonth } from "../core/relay-usage.js";
 import { ocrEngineConnected } from "../core/ocr.js";
 
 import { registerRoutineShelfRoutes } from "./routine-shelf.js";
+import { registerFamilyHomeRoutes, familyTools } from "./family-home.js";
+import { recordInlineResult, inlineResults } from "../core/inline-results.js";
 import { registerRelayConnectRoutes } from "./relay-connect.js";
 import { registerOwnerAnalysis } from "./owner-analysis.js";
 import { createAppActions } from "../core/app-actions.js";
@@ -913,6 +914,19 @@ export async function registerGatewayRoutes(
 ): Promise<void> {
   const requireOwner = (request: Parameters<typeof authenticateOwner>[1]) =>
     authenticateOwner(context.database, request);
+
+  // Custom modes use approved tools in their own chats. Shared recipes,
+  // training examples and changes to the catalogue stay in User Mode.
+  app.addHook("preHandler", async (request,reply)=>{
+    const route=request.routeOptions.url ?? "";
+    if(route==="/v1/methods" && request.method==="GET") return;
+    if(route==="/v1/routines" && request.method==="GET") return;
+    if(!(/^(?:\/v1\/(?:methods|routines|creation-drafts)(?:\/|$)|\/v1\/library\/(?:methods|routines|catalogue|updates|checks|corrections)(?:\/|$))/.test(route)
+      || route.endsWith("/routine-draft")))return;
+    if(route.endsWith("/run")||route.endsWith("/feedback"))return;
+    if(!requireOwner(request)?.modeId)return;
+    return reply.code(403).send({error:"Manage shared tools in User Mode."});
+  });
 
   // Custom Mode M3 (spec §6, "lock settings"): with the flag on, a session
   // inside that mode cannot reach ANY settings mutation — enforced here in
@@ -3739,6 +3753,9 @@ export async function registerGatewayRoutes(
           .send({ error: "Conversation title is required." });
       }
 
+      if (owner.modeId && request.body.routineId && !familyTools(context, owner.modeId).some(r => r.id === request.body.routineId)) {
+        return reply.code(404).send({error: "Tool not available in this mode."});
+      }
       try {
         const conversation = createAskVaenyxConversation(
           context.database,
@@ -3794,7 +3811,7 @@ export async function registerGatewayRoutes(
         return reply.code(404).send({ error: "Chat not found." });
       }
       if (!thread.routineId) {
-        return { journal: [], gallery: [], inputFields: [] };
+        return inlineResults(context.database, request.params.id);
       }
       return {
         journal: listJournalEntries(
@@ -3852,10 +3869,13 @@ export async function registerGatewayRoutes(
       if (!thread) {
         return reply.code(404).send({ error: "Chat not found." });
       }
-      if (!thread.routineId) {
-        return reply
-          .code(400)
-          .send({ error: "This chat is not linked to a routine." });
+      const inline = request.body.inlineToolId;
+      const routineId = thread.routineId ?? inline;
+      if (!routineId || (inline && (thread.kind !== "chat" || thread.routineId))) {
+        return reply.code(400).send({error:"This chat is not linked to a routine."});
+      }
+      if ((owner.modeId || inline) && !familyTools(context,owner.modeId).some(r => r.id === routineId)) {
+        return reply.code(404).send({error:"Tool unavailable in this mode."});
       }
 
       const controller = new AbortController();
@@ -3911,7 +3931,7 @@ export async function registerGatewayRoutes(
             runLanguage,
             routineAnnotateFocus(
               context.config.routinesDirectory,
-              thread.routineId,
+              routineId,
             ),
           ).catch(() => null);
           const marksOutcome = await marksPromise;
@@ -4000,14 +4020,14 @@ export async function registerGatewayRoutes(
         // The Owner edited the parsed fields before running — save this as a
         // local, private few-shot example so future parses of similar messages
         // improve. Never uploaded; rides the local backup.
-        if (request.body.learn) {
+        if (!owner.modeId && request.body.learn) {
           const routineForRev = loadRoutine(
             context.config.routinesDirectory,
             context.config.libraryDirectory,
-            thread.routineId,
+            routineId,
           );
           addParseExample(context.database, {
-            routineId: thread.routineId,
+            routineId,
             message: request.body.content,
             input: request.body.input,
             // Bound to the step-1 input schema it corrects (Edit Routine v1):
@@ -4024,7 +4044,7 @@ export async function registerGatewayRoutes(
         const wrapped = buildChatRoutineInput(
           context.config.routinesDirectory,
           context.config.libraryDirectory,
-          thread.routineId,
+          routineId,
           effectiveContent,
         );
         if (wrapped.ok) {
@@ -4063,21 +4083,21 @@ export async function registerGatewayRoutes(
             const routineForRev = loadRoutine(
               context.config.routinesDirectory,
               context.config.libraryDirectory,
-              thread.routineId,
+              routineId,
             );
             const parsed = await parseChatRoutineInput(
               context.config.routinesDirectory,
               context.config.libraryDirectory,
-              thread.routineId,
+              routineId,
               effectiveContent,
               controller.signal,
               undefined,
               // Only corrections made under the CURRENT step-1 input schema
               // (Edit Routine v1) — examples for renamed fields would steer
               // the parse wrong.
-              listParseExamples(
+              owner.modeId ? [] : listParseExamples(
                 context.database,
-                thread.routineId,
+                routineId,
                 3,
                 routineForRev
                   ? routineInputSchemaRev(
@@ -4115,12 +4135,13 @@ export async function registerGatewayRoutes(
           context.database,
           context.config.routinesDirectory,
           context.config.libraryDirectory,
-          thread.routineId,
+          routineId,
           journalInput,
           controller.signal,
           {
             chatId: request.params.id,
             imageId: request.body.imageId ?? null,
+            skipOwnerExamples: Boolean(owner.modeId),
             // The marks as they stand for THIS run — the Owner's corrections
             // included — frozen onto its rows, so re-marking the photo later
             // cannot rewrite what this run showed.
@@ -4180,6 +4201,9 @@ export async function registerGatewayRoutes(
             },
           },
         );
+        if (inline) {
+          recordInlineResult(context.database,request.params.id,owner.id,request.body.content,result,runLanguage === "zh");
+        }
         touchChatThread(
           context.database,
           request.params.id,
@@ -4195,7 +4219,7 @@ export async function registerGatewayRoutes(
             ? "Owner ran a routine chat; output matched its schema."
             : "Owner ran a routine chat; output did not match its schema.",
           resourceType: "routine",
-          resourceId: thread.routineId,
+          resourceId: routineId,
         });
         return result;
       } catch (error) {
@@ -4248,6 +4272,9 @@ export async function registerGatewayRoutes(
       if (!owner) {
         return reply.code(401).send({ error: "Owner login required." });
       }
+      if (owner.modeId && !familyTools(context, owner.modeId).some(r => r.id === request.body.routineId)) {
+        return reply.code(404).send({error: "Tool not available in this mode."});
+      }
 
       const routine = loadRoutine(
         context.config.routinesDirectory,
@@ -4258,7 +4285,7 @@ export async function registerGatewayRoutes(
         return reply.code(404).send({ error: "Routine not found." });
       }
 
-      const thread = listVaenyxThreads(context.database, owner.id).find(
+      const thread = listVaenyxThreads(context.database, owner.id, owner.modeId).find(
         (candidate) => candidate.conversationId === request.params.id,
       );
       if (!thread) {
@@ -4715,6 +4742,8 @@ export async function registerGatewayRoutes(
           // a vision engine is connected AND this conversation has a photo.
           getVisionStatus(context.config.secretsDirectory).connected &&
             conversationHasPhoto(context.database, request.params.id),
+          new Set(familyTools(context, owner.modeId).map((r) => r.id)),
+          Boolean(owner.modeId),
         );
       } catch {
         return {
@@ -4758,7 +4787,7 @@ export async function registerGatewayRoutes(
       if (!owner) {
         return reply.code(401).send({ error: "Owner login required." });
       }
-      const thread = listVaenyxThreads(context.database, owner.id).find(
+      const thread = listVaenyxThreads(context.database, owner.id, owner.modeId).find(
         (candidate) => candidate.conversationId === request.params.id,
       );
       if (!thread?.routineId) {
@@ -4766,6 +4795,7 @@ export async function registerGatewayRoutes(
           .code(400)
           .send({ error: "This chat is not bound to a routine." });
       }
+      if (owner.modeId) return {decision:"feed" as const};
       const routine = loadRoutine(
         context.config.routinesDirectory,
         context.config.libraryDirectory,
@@ -6038,13 +6068,10 @@ export async function registerGatewayRoutes(
       try {
         const task =
           request.body.executionMode === "forge-readonly"
-            ? await createForgeTask(context.database, request.body, owner.id)
+            ? await createForgeTask(context.database, request.body, owner.id, owner.modeId)
             : request.body.executionMode === "research"
-              ? createResearchTask(context.database, request.body, owner.id)
-              : createMockTask(context.database, request.body, null, owner.id);
-        // Custom Mode M2: the task (and its thread) belongs to the mode the
-        // session created it in.
-        stampTaskMode(context.database, task.id, owner.modeId);
+              ? createResearchTask(context.database, request.body, owner.id, owner.modeId)
+              : createMockTask(context.database, request.body, null, owner.id, owner.modeId);
         recordAudit(context.database, {
           actorType: "owner",
           actorId: owner.id,
@@ -11205,11 +11232,13 @@ export async function registerGatewayRoutes(
         return reply.code(401).send({ error: "Owner login required." });
       }
 
+      if (requireOwner(request)?.modeId) return [];
       return listMethodSummaries(context.config.libraryDirectory);
     },
   );
 
   registerRoutineShelfRoutes(app, context);
+  registerFamilyHomeRoutes(app, context);
   registerHouseholdSourceRoutes(app, context, capabilityRefusal);
 
   // Owner-facing Routine catalogue (Library v2). Summaries only, like Methods.
@@ -11224,10 +11253,12 @@ export async function registerGatewayRoutes(
       },
     },
     async (request, reply) => {
-      if (!requireOwner(request)) {
+      const owner = requireOwner(request);
+      if (!owner) {
         return reply.code(401).send({ error: "Owner login required." });
       }
 
+      if (owner.modeId) return familyTools(context,owner.modeId);
       return listRoutineSummaries(context.config.routinesDirectory);
     },
   );

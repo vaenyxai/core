@@ -140,7 +140,10 @@ Read this inside the app: **Settings → Manual**.
 
 ## 3. Chatting
 
-- **Ask anything** — type in the box at the bottom and press **Send**.
+- **Home** — type a question and press **Send**, or use **Talk**, **Camera**, **Photos** or **File**. Voice and photo controls appear when their engines are connected.
+- **Talk Back and Forth** — in a regular chat, turn it on to start listening. Press **Send** at the end of each turn. Listening resumes after the spoken reply finishes. Tap **End** or leave the chat to stop. Leaving the app cancels recording. Press **Listen** or **Slower** on a reply to hear it again at your pace.
+- **My Lists** — try “Make a shopping list, eggs, milk”. Check the preview and save. Tick an item, remove one or undo your last change. You can keep 12 lists with up to 100 items each. Lists are stored on your Vaenyx computer separately for each Mode. Reload if another device edited first. Spoken entries use the configured hearing engine.
+- **My History** opens earlier chats in this Mode. **My Schedule** shows recurring work. Check the task and adjust the time. Confirming runs it once now, then repeats on the computer’s local clock. Cancel to change the request. Each run can use model credit.
 - **Enter sends; Shift+Enter makes a new line** — the usual chat convention.
   While typing Chinese, Enter picks the candidate word and never fires the
   message. On a phone, the Send button is the send.
@@ -171,16 +174,16 @@ Read this inside the app: **Settings → Manual**.
   happened — your corrections included — and shows it: what it will do, what
   you give it, the corrections it keeps, its steps and Capabilities. If
   something essential is unclear it asks one question first; skipping it saves
-  nothing. **Save Routine** saves it and makes this conversation its home, so
-  the next one sent here is handled the same way; **Cancel** leaves nothing.
-- **Ask for a new Routine or Method in one sentence** — "make me a Routine that
-  sorts the school notices every week", or name a Method the same way. Vaenyx
+  nothing. You can also open **⋯ → Save as a Button** under the latest reply in a regular chat. You can change the button name before saving. **Save** keeps the helper in **My Tools**. **Save and Pin to Home**
+  puts a button on Home if there is room. This chat stays open for other questions.
+- **Make a button** — say “Make a button that turns school notices into a checklist”.
+  You can also request a Method by name. Vaenyx
   drafts it and shows the same review: what it will do, what you give it, its
   steps and Capabilities. If one essential detail is missing it asks one
   question first; skipping it drafts nothing. Nothing is saved and nothing
   appears in the Library until you press **Save**; **Cancel** leaves nothing.
-- **Send a photo** — the camera button (take one) or the picture button (choose
-  one), always available. The model reads the photo itself; you do not have to
+- **Send a photo** — use Camera or Photos with a connected vision engine.
+  You can send a photo on its own. You do not have to
   describe it — a photo with no words at all is a complete message.
 - **Share into Vaenyx (Android)** — with Vaenyx installed on an Android phone,
   it appears in the system **Share** sheet. Share a PDF from a mail app, a link
@@ -333,9 +336,7 @@ Read this inside the app: **Settings → Manual**.
   access") and a **Take me there** button appears under the reply. Tapping it
   jumps to the right screen; nothing is ever changed for you, and ignoring the
   button costs nothing.
-- **Say "use <a Routine>" in any chat** and the request travels to that
-  Routine's own conversation, runs there, and you jump with it. The chat you
-  spoke in keeps a one-line receipt saying what went where.
+- **Ask to use a tool** in an ordinary chat. When Vaenyx recognises it, the result appears alongside your question. You can keep talking here. A dedicated tool button still opens its own workspace.
 
 ## 5. Vaenyx Me
 
@@ -371,7 +372,7 @@ Read this inside the app: **Settings → Manual**.
 
 - **Keep modular layouts** — renaming a Routine preserves its module layout, table columns and translated labels. If Dinner was saved by an earlier editor and reverted to a plain chat, use **Edit → Use Dinner Modules → Save New Version** to restore its module page. Historical results keep their saved presentation.
 - **Organise Routines** — new installs include **Dinner**, **Family Notices** and **Warranty**. Choose old items in **Organise Library**, then **Remove Selected From Library**. They move to **Removed**, where you can restore them. This only organises the main shelf: Methods, chats, photos and results stay; existing conversations and schedules are not stopped. The local server saves this choice for both phone and computer. Updates add the two new packages once without replacing custom packages or restoring items you removed.
-- **Home suggestions** — the blank New screen offers installed modular Dinner, Family Notices and Warranty, with Dinner first. Open it to resume your latest active Dinner conversation, or start one if none exists. Removed or non-modular packages do not appear. Suggestions stay out of Custom Mode and hide while you have a draft or attachment.
+- **Edit Home** — in User Mode, choose your own Home or a family Mode. Pick up to six favourites, change their order, choose a symbol and turn examples on or off. Save to the named Home. Buttons stay in order across devices. Family Modes use their selected tools within the existing permission limits. Editing a layout does not display family lists. Removed packages stay off Home. Entering text or attaching a file keeps the focus on your draft.
 - **Family Notices** — open the suggestion or Library item, photograph/upload a notice or paste text, then choose **Organise Notice**. Separate cards show dates, places and preparations. Missing or ambiguous details are marked for checking; nothing is sent or added to a calendar.
 - **Warranty** — add a receipt, product label or manual, then choose **Organise Records**. Product details and explicitly stated warranty terms become a reference card. It does not decide eligibility or invent expiry dates. Use the optional corrections section for details you know.
 - **Household sources** — both Routines accept up to five JPG/PNG/WebP, PDF, TXT or Markdown files, 20 MB each. Images use Dinner's compression and annotation viewer. Reading starts automatically; expand a source card to correct the extracted text or retry. A source can contain up to 12,000 extracted characters; larger documents require relevant excerpts. Scanned documents need OCR enabled; scans of ten or more pages require a shorter file or pasted text. Originals remain available with saved records. Source quotes can be expanded beside result fields; unmatched quotes are marked for review.
@@ -406,14 +407,12 @@ Read this inside the app: **Settings → Manual**.
   repeat the exact input. A correction makes a new Journal entry and Gallery
   result; the old record stays unchanged. Corrections teach only that Routine's
   local input parser and never rewrite its Method.
-- **Make one** — describe the steps in chat. One step becomes a Method, several
-  become a Routine. Vaenyx drafts it and offers a test run before saving.
+- **Make one** — describe what you want to do. Check what the tool needs before saving it. Saving a tool leaves scheduling off.
 - **Improve one** — just say so. In the Routine's own chat, say what should
   change ("give me three options from now on") and Vaenyx tells a change apart
   from content to run on — when it genuinely can't tell, it asks with a big
   two-way choice instead of guessing. Or say it in the main chat ("make the
-  dinner planner list what's missing") and Vaenyx jumps to that Routine's
-  conversation. Either way you get the same proposal card — a plain-language
+  dinner planner list what's missing"). The proposal opens right there with a plain-language
   summary and the changed lines, with **Try It First** (a real run that writes
   nothing) and a Confirm button; nothing saves until you confirm. Method edits
   use the exact same card. The Library's **Edit** page remains for hands-on
@@ -421,9 +420,8 @@ Read this inside the app: **Settings → Manual**.
   same history, and old results keep the look they were made with. Vaenyx
   numbers the versions itself. If the behaviour changed, any app keys granted
   to this Routine stop working until you re-grant them under Tokens — never
-  silently. Community Routines cannot be edited in place. And when you save a
-  new Routine drafted in a chat, that conversation becomes the Routine's first
-  conversation — keep feeding it right there.
+  silently. Community Routines cannot be edited in place.
+  Find the full Library under **My Tools → Advanced → Routines and Methods**.
 - **Where they live** — the **Library** screen, in four tabs: Routines, Tokens,
   Methods, Community. Each tab says what it is on its own first line, and each
   has the same two buttons above its list: make a new one, or find one in the
@@ -1217,7 +1215,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.32-dev** · last updated 2026-12-19.
+Manual for **v0.4.14.33-dev** · last updated 2026-12-20.
 Keep this file up to date whenever a feature changes.
 
 

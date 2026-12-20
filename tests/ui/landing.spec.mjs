@@ -21,6 +21,7 @@ test("conversations open at the bottom; an unread one opens at its first unread"
   page,
 }) => {
   test.setTimeout(180_000);
+  page.setDefaultTimeout(12_000);
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "Create your Vaenyx." }),
@@ -52,7 +53,7 @@ test("conversations open at the bottom; an unread one opens at its first unread"
     await expect(composer).toBeVisible({ timeout: 10_000 });
     for (let index = 0; index < 5; index += 1) {
       await composer.fill(`${title} #${index + 1}\n${long}`);
-      await composer.press("Shift+Enter");
+      await composer.press("Enter");
       await page.waitForTimeout(1_200);
     }
   }

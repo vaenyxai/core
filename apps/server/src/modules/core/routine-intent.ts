@@ -82,6 +82,8 @@ export async function classifyRoutineIntent(
   libraryDirectory?: string,
   imageEngineConnected = false,
   photoAvailable = false,
+  available?: ReadonlySet<string>,
+  familyMode = false,
 ): Promise<ClassifyRoutineResponse> {
   const none: ClassifyRoutineResponse = {
     decision: "none",
@@ -98,7 +100,7 @@ export async function classifyRoutineIntent(
     note: "",
   };
 
-  const routines = listRoutineSummaries(routinesDirectory);
+  const routines = listRoutineSummaries(routinesDirectory).filter(r=>!available || available.has(r.id));
   const catalogue =
     routines.length > 0
       ? routines
@@ -111,7 +113,7 @@ export async function classifyRoutineIntent(
 
   // Installed Methods are listed too, so "make the quote one include GST" can
   // be matched to a Method the Owner actually has.
-  const methods = libraryDirectory ? listMethodSummaries(libraryDirectory) : [];
+  const methods = !familyMode && libraryDirectory ? listMethodSummaries(libraryDirectory) : [];
   const methodCatalogue =
     methods.length > 0
       ? methods
@@ -160,12 +162,11 @@ export async function classifyRoutineIntent(
     "  or (b) just AGREED to a previous offer to make a background task. Set",
     "  taskRequest to the thing to do. A clear recurring request needs no prior",
     "  offer — take it directly.",
-    '- "create-method": wants to BUILD a new single capability (one reusable',
-    "  skill/step — e.g. 建一个/create/make a method, a converter, an extractor)",
-    "  that no installed Routine covers — set createDescription.",
-    '- "create-routine": wants to BUILD a new multi-step helper (a repeatable',
-    "  workflow with several steps) that nothing installed covers — set",
-    "  createDescription.",
+    '- "create-method": only for an explicit request to build a Method (方法).',
+    '- "create-routine": build a reusable button or helper (做个按钮, 放到首页),',
+    "  even for a single step. Set createDescription. If the job is unclear,",
+    "  ask one short question with clarify-create. A one-off job is not creation.",
+    "  A request to pin an already completed job is save-routine.",
     '- "save-routine": Vaenyx has ALREADY DONE a job in the recent conversation',
     "  (the Owner gave an input, Vaenyx produced a result, maybe the Owner",
     "  corrected it) and the Owner now wants it done THE SAME WAY from now on",
@@ -239,7 +240,7 @@ export async function classifyRoutineIntent(
     "If the Owner asked for something REPEATING (every morning / 每天 / weekly /",
     "每周 / at 7am / 定时), also fill taskSchedule so the task is scheduled in the",
     'same step. Read the time they said: "早上7点" and "7am" are time "07:00";',
-    'a bare "每天早上" with no hour is time "07:00" as a sensible default. Use',
+    'leave missing times or days null for the Owner to choose. Use',
     "cadence hourly/daily/weekly/monthly; for weekly set dayOfWeek (0=Sunday), for",
     "monthly set dayOfMonth. If nothing repeating was asked for, taskSchedule null.",
     "",

@@ -210,8 +210,8 @@ export function RoutineSpaces({
       {items?.length === 0 && (
         <p>
           {t(
-            "Start a Routine from Library to see its results here.",
-            "从资源库使用一个 Routine，结果会显示在这里。",
+            "Open a tool from Home and run it to see its results here.",
+            "从首页打开一个工具，用过后就能在这里看到结果。",
           )}
         </p>
       )}

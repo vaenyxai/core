@@ -16,10 +16,11 @@ import { ComposerOptions } from "./composer-options";
 import { shouldReland, type LandingPosition } from "./chat-landing";
 import { editedRoutineView, withDinnerModules } from "./routine-edit-view";
 import { RoutineShelf } from "./routine-shelf";
-import {
-  SuggestedRoutines,
-  existingRoutineConversation,
-} from "./suggested-routines";
+import {existingRoutineConversation} from "./suggested-routines";
+import {FamilyHomePanel, FamilyLists, pinSavedTool, toolName} from "./family-home";
+import {listRequest, type ListDraft} from "./family-lists";
+import { ScheduleReview, type FamilySchedule } from "./family-schedule";
+import {prepareHouseholdTurn} from "./family-input";
 import { DinnerPlanner } from "./dinner-planner";
 import { DinnerJournalContent } from "./dinner-journal";
 import { isDinnerView, readDinnerInput } from "./dinner-planner-data";
@@ -208,7 +209,6 @@ import {
   testRoutineEdit,
   saveRoutineEditDraft,
   classifyRoutineChatIntent,
-  attachRoutineToChat,
   type RoutineEditDraft,
   type RoutineEditProposal,
   type RoutineEditTestResult,
@@ -1447,7 +1447,7 @@ function CameraButton({
         title={error ?? t("photo.take")}
         type="button"
       >
-        {busy ? <IconSpinner /> : <IconCamera />}
+        {busy ? <IconSpinner /> : <IconCamera />} <span className="family-caption">{lang==="zh"?"拍照":"Camera"}</span>
       </button>
       <button
         aria-label={t("photo.choose")}
@@ -1457,8 +1457,9 @@ function CameraButton({
         title={error ?? t("photo.choose")}
         type="button"
       >
-        <IconAlbum />
+        <IconAlbum /><span className="family-caption">{lang==="zh"?"相册":"Photos"}</span>
       </button>
+      {error&&<span className="family-error" role="alert">{error}</span>}
     </>
   );
 }
@@ -1677,6 +1678,7 @@ function SpeakButton({
   className,
   engine = "browser",
   onAutoConsumed,
+  onFinished,
   prewarm,
   text,
 }: {
@@ -1684,6 +1686,7 @@ function SpeakButton({
   autoStart?: boolean;
   className?: string;
   engine?: "none" | "browser" | "gemini" | "local";
+  onFinished?: () => void;
   onAutoConsumed?: () => void;
   prewarm?: SpeechPrewarm | null;
   text: string;
@@ -1692,6 +1695,10 @@ function SpeakButton({
   const [state, setState] = useState<"idle" | "loading" | "playing" | "paused">(
     "idle",
   );
+  const [slow,setSlow]=useState(false);
+  const rate=useRef(1);
+  const finishRef=useRef<(()=>void)|undefined>(undefined);
+  function finished(){const fn=finishRef.current;finishRef.current=undefined;fn?.();}
   // Playing back a recording the Owner made is not Vaenyx speaking, so only
   // the synthesised paths sit under the Speaking switch — the clip is the
   // Owner's own voice and belongs to Hearing's side of the app.
@@ -1751,6 +1758,7 @@ function SpeakButton({
     if (!request) {
       indexRef.current = 0;
       setState("idle");
+      if(sessionRef.current===session)finished();
       return;
     }
     try {
@@ -1783,6 +1791,7 @@ function SpeakButton({
       audio.src = `/v1/voice/audio/${clipId}`;
       audio.currentTime = 0;
       currentReplyAudio = audio;
+      audio.playbackRate=rate.current;
       await audio.play();
       setState("playing");
     } catch {
@@ -1820,10 +1829,12 @@ function SpeakButton({
         const clean = cleanSpeechText(text);
         if (!clean) return;
         const utterance = new SpeechSynthesisUtterance(clean.slice(0, 4000));
+        utterance.rate=rate.current;
         utterance.lang = /[一-鿿]/.test(clean) ? "zh-CN" : "en-US";
         utterance.onend = () => {
           utteranceRef.current = null;
           setState("idle");
+          if(sessionRef.current===session)finished();
         };
         utteranceRef.current = utterance;
         window.speechSynthesis.speak(utterance);
@@ -1936,6 +1947,7 @@ function SpeakButton({
   useEffect(() => {
     if (!autoStart || autoConsumedRef.current) return;
     autoConsumedRef.current = true;
+    finishRef.current=onFinished;
     onAutoConsumed?.();
     void play();
   }, [autoStart]);
@@ -1950,10 +1962,10 @@ function SpeakButton({
       <button
         aria-label={
           state === "playing"
-            ? "Pause"
+            ? lang === "zh" ? "暂停" : "Pause"
             : state === "paused"
-              ? "Resume"
-              : "Play as speech"
+              ? lang === "zh" ? "继续" : "Resume"
+              : lang === "zh" ? "听一听" : "Play as speech"
         }
         className="voice-bubble-play"
         disabled={state === "loading"}
@@ -1971,10 +1983,16 @@ function SpeakButton({
         ) : (
           <IconPlay />
         )}
+        {synthesises&&<span className="family-caption">{state==="playing"?(lang==="zh"?"暂停":"Pause"):state==="paused"?(lang==="zh"?"继续":"Resume"):(lang==="zh"?"听一听":"Listen")}</span>}
       </button>
+      {synthesises&&<button className="family-rate" type="button" aria-pressed={slow} onClick={()=>{
+          rate.current=slow?1:0.8;setSlow(!slow);
+          if(audioRef.current)audioRef.current.playbackRate=rate.current;
+          if(utteranceRef.current){stop();void play();}
+        }}>{slow?(lang==="zh"?"正常速度":"Normal Speed"):(lang==="zh"?"慢一点":"Slower")}</button>}
       {state === "playing" || state === "paused" ? (
         <button
-          aria-label="Stop"
+          aria-label={lang === "zh" ? "停止朗读" : "Stop"}
           className="voice-bubble-play voice-bubble-stop"
           onClick={stop}
           type="button"
@@ -2100,7 +2118,7 @@ function DocumentButton({
   disabled?: boolean;
   onLocalPicked: (file: File) => void;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   return (
@@ -2125,7 +2143,7 @@ function DocumentButton({
         title={t("document.add")}
         type="button"
       >
-        <IconDocument />
+        <IconDocument /><span className="family-caption">{lang==="zh"?"文件":"File"}</span>
       </button>
     </>
   );
@@ -2141,11 +2159,9 @@ function DocumentButton({
 // months, and a new chat had no document button until today. A button added
 // here appears everywhere by construction.
 //
-// Folded behind ONE "+" on every screen (Oskar, 2026-08-06 — previously only
-// on phones): the tools open UPWARD over the conversation, so the message box
-// keeps its size whether two tools exist or five.
+// Keep talk and camera in the same place on every screen.
 function ComposerTools({
-  canAttachPhoto = true,
+  recording, onRecordingChange, resumeListening, handsFree, canAttachPhoto = true,
   disabled,
   lang,
   multiplePhotos = false,
@@ -2157,7 +2173,8 @@ function ComposerTools({
   showCamera,
   showMic,
 }: {
-  canAttachPhoto?: boolean;
+  resumeListening?:number;handsFree?:boolean;canAttachPhoto?: boolean;
+  recording: boolean; onRecordingChange: (recording: boolean) => void;
   disabled: boolean;
   lang: string;
   multiplePhotos?: boolean;
@@ -2174,85 +2191,13 @@ function ComposerTools({
   showCamera: boolean;
   showMic: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  // A recording in progress keeps the row open whatever is tapped (Oskar,
-  // 2026-09-16: 语音输入时点外面不要关掉): its controls live in the row, and
-  // folding it away mid-recording hid the only way to send or cancel.
-  const [recording, setRecording] = useState(false);
-  const shellRef = useRef<HTMLSpanElement>(null);
-
-  // Anywhere else on the screen closes it. Without this the only way out was
-  // the same "+" you came in by — which is not where anyone's thumb goes when
-  // they have changed their mind (Oskar, 2026-08-07). Capture phase, so a tap
-  // that lands on some other control both closes this and does its own job.
-  useEffect(() => {
-    if (!open || recording) return;
-    const closeIfOutside = (event: PointerEvent) => {
-      if (!shellRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", closeIfOutside, true);
-    return () =>
-      document.removeEventListener("pointerdown", closeIfOutside, true);
-  }, [open, recording]);
-
-  // A tool that DID something folds the row away (Oskar, 2026-08-16: 选完
-  // 照片就收起来). The system pickers fire no pointerdown on the page, so
-  // the outside-tap close above never sees a chosen photo — this wrapper
-  // closes on the callback itself. The mic stays open while recording (its
-  // UI lives in the row) and closes when the words land.
-  function closeThen<A extends unknown[]>(
-    handler: (...args: A) => void,
-  ): (...args: A) => void {
-    return (...args) => {
-      setOpen(false);
-      handler(...args);
-    };
-  }
-
-  return (
-    <span
-      className="composer-tools"
-      data-open={open || recording ? "true" : "false"}
-      ref={shellRef}
-    >
-      <button
-        aria-expanded={open}
-        aria-label={open ? "Fewer options" : "More options"}
-        className="composer-tools-toggle"
-        onClick={() => setOpen((current) => !current)}
-        type="button"
-      >
-        {/* One glyph, not two: the plus TURNS into the close cross (45°), so
-            opening and closing is a movement rather than a swap. */}
-        <LineIcon>
-          <path d="M12 5v14M5 12h14" />
-        </LineIcon>
-      </button>
-      <span className="composer-tools-row">
-        {showCamera ? (
-          <CameraButton
-            disabled={disabled}
-            lang={lang}
-            multiple={multiplePhotos}
-            onLocalPhoto={canAttachPhoto ? closeThen(onLocalPhoto) : undefined}
-            onPreview={canAttachPhoto ? closeThen(onPhotoPreview) : undefined}
-            onText={closeThen(onTranscribed)}
-          />
-        ) : null}
-        <DocumentButton
-          disabled={disabled}
-          onLocalPicked={closeThen(onLocalDocument)}
-        />
-        {showMic ? (
-          <MicButton
-            disabled={disabled}
-            onRecordingChange={setRecording}
-            onText={closeThen(onSpoken)}
-          />
-        ) : null}
-      </span>
-    </span>
-  );
+  return <span className="family-actions" data-recording={recording}>
+    {showMic&&<MicButton disabled={disabled} onRecordingChange={onRecordingChange} onText={onSpoken} resumeListening={resumeListening} handsFree={handsFree}/>}
+    {showCamera&&<CameraButton disabled={disabled||recording} lang={lang} multiple={multiplePhotos}
+      onLocalPhoto={canAttachPhoto?onLocalPhoto:undefined}
+      onPreview={canAttachPhoto?onPhotoPreview:undefined} onText={onTranscribed}/>}
+    <DocumentButton disabled={disabled||recording} onLocalPicked={onLocalDocument}/>
+  </span>;
 }
 
 // THE COMPOSER. One of them, for every place a message is written: a new chat,
@@ -2267,6 +2212,7 @@ function ComposerTools({
 // the attachment trays, the tools, Enter-to-send, Stop, the rule that a photo
 // or a PDF alone is a whole message — exists once.
 function Composer({
+  resumeListening,handsFree,
   attachDisabled = false,
   boxClassName = "ask-vaenyx-composer-box",
   busy,
@@ -2291,6 +2237,7 @@ function Composer({
   value,
   onValueChange,
 }: {
+  resumeListening?:number;handsFree?:boolean;
   attachDisabled?: boolean;
   /** The new-chat panel has a taller box of its own; everything else matches. */
   boxClassName?: string;
@@ -2323,6 +2270,7 @@ function Composer({
   onValueChange: (next: string) => void;
 }) {
   // A photo or a PDF on its own is a complete message, everywhere.
+  const [recording, setRecording] = useState(false);
   const hasAttachment = Boolean(photoTray.length > 0 || documentTray);
 
   // The <form> stays with the caller: the new-chat panel is already a form of
@@ -2359,7 +2307,7 @@ function Composer({
           ))}
         </div>
       ) : null}
-      <div className={boxClassName}>
+      <div className={boxClassName+" family-compose"}>
         <textarea
           maxLength={10_000}
           onChange={(event) => onValueChange(event.target.value)}
@@ -2376,7 +2324,7 @@ function Composer({
               !event.nativeEvent.isComposing
             ) {
               event.preventDefault();
-              if (!busy && (value.trim() || hasAttachment)) {
+              if (!busy && !recording && (value.trim() || hasAttachment)) {
                 onSubmit(event as unknown as FormEvent<HTMLFormElement>);
               }
             }
@@ -2415,7 +2363,8 @@ function Composer({
           rows={2}
           value={value}
         />
-        <ComposerTools
+        <ComposerTools recording={recording} onRecordingChange={setRecording}
+          resumeListening={resumeListening} handsFree={handsFree}
           canAttachPhoto={!attachDisabled}
           disabled={busy}
           lang={lang}
@@ -2434,12 +2383,12 @@ function Composer({
             onClick={onStop}
             type="button"
           >
-            Stop
+            {lang==="zh"?"停止":"Stop"}
           </button>
         ) : (
           <button
             className="primary-button"
-            disabled={!value.trim() && !hasAttachment}
+            disabled={recording || (!value.trim() && !hasAttachment)}
             type="submit"
           >
             {submitLabel}
@@ -2452,10 +2401,12 @@ function Composer({
 }
 
 function MicButton({
+  resumeListening=0,handsFree=false,
   disabled,
   onRecordingChange,
   onText,
 }: {
+  resumeListening?:number;handsFree?:boolean;
   disabled?: boolean;
   // Told when a recording starts and ends, so the row it lives in can stay
   // open for the whole of it.
@@ -2467,7 +2418,7 @@ function MicButton({
   const { lang } = useI18n();
   const [state, setState] = useState<"idle" | "recording" | "busy">("idle");
   useEffect(() => {
-    onRecordingChange?.(state === "recording");
+    onRecordingChange?.(state !== "idle");
   }, [onRecordingChange, state]);
   const [error, setError] = useState<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -2503,7 +2454,19 @@ function MicButton({
   const supported =
     typeof MediaRecorder !== "undefined" &&
     Boolean(navigator.mediaDevices?.getUserMedia);
-  if (!supported) return null;
+  const lastResume=useRef(resumeListening);
+  const automatic=useRef(false);
+  useEffect(()=>{
+    if(!handsFree&&automatic.current) {
+      automatic.current=false;recordingGeneration.current++;stop(true);setState("idle");
+    }
+    if(lastResume.current===resumeListening)return;
+    if(!handsFree||!supported||document.hidden||state!=="idle") {lastResume.current=resumeListening;return;}
+    if(disabled)return;
+    lastResume.current=resumeListening;
+    if(!document.querySelector("dialog[open], [role=dialog]"))void start(true);
+  },[handsFree,resumeListening,disabled,supported,state]);
+  if (!supported) return <span className="family-error">{lang==="zh"?"当前设备不能录音，可以打字。":"Type here if the microphone is unavailable."}</span>;
 
   function startMeter(stream: MediaStream) {
     try {
@@ -2542,7 +2505,8 @@ function MicButton({
     audioContextRef.current = null;
   }
 
-  async function start() {
+  async function start(auto=false) {
+    automatic.current=auto;setState("busy");
     setError(null);
     // Pressing the mic SILENCES whatever is still talking (Oskar, 2026-08-31:
     // 点击输入语音,正在播放的语音要马上停止) — recording over the app's own
@@ -2554,6 +2518,7 @@ function MicButton({
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (generation !== recordingGeneration.current || document.hidden) {
         stream.getTracks().forEach((track) => track.stop());
+        setState("idle");
         return;
       }
       acquired = stream;
@@ -2571,7 +2536,7 @@ function MicButton({
       recorder.onstop = () => {
         stopMeter();
         stream.getTracks().forEach((track) => track.stop());
-        if (discardRef.current) {
+        if (discardRef.current||generation!==recordingGeneration.current) {
           discardRef.current = false;
           chunksRef.current = [];
           setState("idle");
@@ -2583,7 +2548,11 @@ function MicButton({
         setState("busy");
         void transcribeAudio(blob, lang)
           .then(({ text, audioId }) => {
-            if (text) onText(text, audioId);
+            automatic.current=false;
+            if(generation===recordingGeneration.current&&!document.hidden){
+              if(text.trim())onText(text,audioId);
+              else setError(lang==="zh"?"没有听清，请再试一次。":"I didn't catch that. Please try again.");
+            }
             setState("idle");
           })
           .catch((nextError) => {
@@ -2622,14 +2591,15 @@ function MicButton({
     return (
       <span className="mic-record-group">
         <button
-          aria-label="Cancel recording"
+          aria-label={lang==="zh"?"取消录音":"Cancel recording"}
           className="mic-button mic-button--cancel"
           onClick={() => stop(true)}
           title="Cancel"
           type="button"
         >
-          <IconX />
+          <IconX />{lang==="zh"?"取消":"Cancel"}
         </button>
+        <span role="status">{lang==="zh"?"正在听":"Listening"}</span>
         <span aria-hidden="true" className="mic-bars">
           {[0, 1, 2, 3, 4].map((index) => (
             <span
@@ -2641,21 +2611,21 @@ function MicButton({
           ))}
         </span>
         <button
-          aria-label="Send recording"
+          aria-label={lang==="zh"?"说完了":"Send recording"}
           className="mic-button mic-button--recording"
           onClick={() => stop(false)}
           title="Send"
           type="button"
         >
-          <IconCheck />
+          <IconCheck />{lang==="zh"?"说完了":"Send"}
         </button>
       </span>
     );
   }
 
   return (
-    <button
-      aria-label="Voice input"
+    <><button
+      aria-label={lang==="zh"?"点这里说话":"Voice input"}
       className={`mic-button mic-button--${state}`}
       disabled={disabled || state === "busy"}
       onClick={() => void start()}
@@ -2663,7 +2633,8 @@ function MicButton({
       type="button"
     >
       {state === "busy" ? <IconSpinner /> : <IconMic />}
-    </button>
+      <span className="family-caption">{state==="busy"?(lang==="zh"?"请稍等…":"One moment…"):(lang==="zh"?"说话":"Talk")}</span>
+    </button>{error&&<span className="family-error" role="alert">{error}</span>}</>
   );
 }
 
@@ -6612,6 +6583,19 @@ function AskVaenyxPanel({
   workspace: Workspace;
 }) {
   const { lang, t } = useI18n();
+  const [homeIcon,setHomeIcon]=useState("☀");
+  const [listDraft,setListDraft]=useState<{draft:ListDraft|null; restore?:()=>void}|null>(null);
+  const [handsFree,setHandsFree]=useState(false);
+  const [listenTurn,setListenTurn]=useState(0);
+  const [pendingSchedule,setPendingSchedule]=useState<{
+    conversationId: string; request: string; schedule: FamilySchedule;
+    approve: (confirmed: FamilySchedule) => Promise<void>; cancel: () => void;
+  }|null>(null);
+  useEffect(()=>{
+    const hide=()=>{if(document.hidden)setHandsFree(false);};
+    document.addEventListener("visibilitychange",hide);
+    return ()=>document.removeEventListener("visibilitychange",hide);
+  },[]);
   // C2 health gate: acceptance is durable (until the consent floor moves); "Not
   // Now" only withholds for this session and re-fires next health chat.
   const [healthAck, setHealthAck] = useState(
@@ -6785,6 +6769,7 @@ function AskVaenyxPanel({
   // gated document without it, so the gate is not just a screen.
   const [pendingDocument, setPendingDocument] =
     useState<PendingDocumentAttachment | null>(null);
+  const [savingDocumentChoice, setSavingDocumentChoice] = useState(false);
   const [documentGate, setDocumentGate] =
     useState<PendingDocumentAttachment | null>(null);
   const [documentNeedsOcr, setDocumentNeedsOcr] = useState<string | null>(null);
@@ -7001,6 +6986,11 @@ function AskVaenyxPanel({
   >(conversations[0]?.id ?? null);
   const activeConversationIdRef = useRef(activeConversationId);
   const [messages, setMessages] = useState<AskVaenyxMessage[]>([]);
+  useEffect(()=>{setHandsFree(false);},[activeConversationId, view]);
+  const [inlineResults,setInlineResults]=useState<Record<string,string>>({});
+  const listDialog=listDraft?<FamilyLists zh={lang==="zh"} key={"lists-"+(workspace.mode?.id??"user")}
+    start={listDraft.draft} modeId={workspace.mode?.id??null} close={saved=>{if(!saved)listDraft.restore?.();setListDraft(null);}}
+    voice={voiceReady?(receive)=><MicButton onText={receive}/>:undefined}/>:null;
   // The Vaenyx Me conversation: its cards arrive a little AFTER the reply
   // (the reading runs once the answer is out, never before it), so look
   // again a few times after every exchange rather than once.
@@ -7053,25 +7043,14 @@ function AskVaenyxPanel({
   // confirm card (AI-parsed values as strings, booleans as checks).
   const [routineInputConfirm, setRoutineInputConfirm] =
     useState<RoutineInputConfirmState | null>(null);
-  // Load a routine chat's Journal + Gallery whenever the open chat (or its
-  // routine binding) changes; clear them for an ordinary chat.
+  // Inline cards and dedicated tool chats use the same scoped history.
   useEffect(() => {
     const conversationId = activeConversationId;
     if (!conversationId) {
       setRoutineJournal([]);
       setRoutineGallery([]);
       setRoutineInputFields([]);
-      return;
-    }
-    const thread = workspace.threads.find(
-      (candidate) =>
-        candidate.kind === "chat" &&
-        candidate.conversationId === conversationId,
-    );
-    if (!thread?.routineId) {
-      setRoutineJournal([]);
-      setRoutineGallery([]);
-      setRoutineInputFields([]);
+      setInlineResults({});
       return;
     }
     let active = true;
@@ -7079,6 +7058,7 @@ function AskVaenyxPanel({
       try {
         const data = await fetchChatRoutineData(conversationId);
         if (active) {
+          setInlineResults(data.inline??{});
           setRoutineJournal(data.journal);
           setRoutineGallery(data.gallery);
           setRoutineInputFields(data.inputFields);
@@ -7325,71 +7305,47 @@ function AskVaenyxPanel({
     }
   }
 
-  async function saveRoutineDraft(): Promise<void> {
-    const pending = routineDraft;
-    if (!pending?.draft) return;
-    setRoutineDraft({ ...pending, saving: true });
-    if (pending.source === "description") {
-      try {
-        await saveDescribedCreation(
-          pending.conversationId,
-          pending.kind,
-          pending.draft.plan,
-        );
-        setRoutineDraft(null);
-      } catch (saveError) {
-        setError(
-          saveError instanceof Error
-            ? saveError.message
-            : lang === "zh"
-              ? "没能保存。"
-              : "It could not be saved.",
-        );
-        setRoutineDraft({ ...pending, saving: false });
-      }
+  async function saveRoutineDraft(pin=false):Promise<void>{
+    const pending=routineDraft;
+    if(!pending?.draft||pending.saving||workspace.mode)return;
+    const zh=lang==="zh";
+    const plan = { ...pending.draft.plan, name: pending.draft.plan.name.trim() };
+    if (!plan.name) return;
+    const method=pending.kind==="method";
+    const exists=!method&&libraryRoutines.find(r=>r.name.trim().toLowerCase()===plan.name.trim().toLowerCase());
+    if(exists){
+      showErrorToast(zh?"已有同名工具。请告诉我要怎样修改它，或给新工具换个名字。":"That name is taken. Rename this tool or ask to change the existing one.");
       return;
     }
-    try {
-      const created = await createRoutine(pending.draft.plan);
-      // The Conversation that taught it becomes its home, the same way the
-      // create-from-description path binds it — never stealing a chat that
-      // already belongs to another Routine, and never the permanent one.
-      const thread = workspace.threads.find(
-        (candidate) => candidate.conversationId === pending.conversationId,
-      );
-      let bound = false;
-      if (thread && thread.kind === "chat" && !thread.routineId) {
-        try {
-          await attachRoutineToChat(pending.conversationId, created.id);
-          bound = true;
-        } catch {
-          // Saved either way; binding is the convenience.
-        }
+    setRoutineDraft({...pending,saving:true});
+    let name:string,id:string;
+    try{
+      if(method){
+        const step=plan.steps[0]?.method;
+        if(!step)throw Error("ROUTINE_DRAFT_INVALID");
+        const created=await createMethod(step);
+        name=created.name;id=created.id;
+      }else{
+        const created=await createRoutine(plan);
+        name=created.name;id=created.id;
       }
-      const note =
-        lang === "zh"
-          ? bound
-            ? `✔ Routine「${created.name}」已保存,这个对话现在就是它的对话 —— 下次同样的内容直接发在这里,就会照这次的做法处理。`
-            : `✔ Routine「${created.name}」已保存到资源库。说「用 ${created.name}」就能用它。`
-          : bound
-            ? `✔ The Routine "${created.name}" is saved, and this conversation is now its home — send the next one here and it is handled the same way.`
-            : `✔ The Routine "${created.name}" is saved to your Library. Say "use ${created.name}" to run it.`;
-      try {
-        const saved = await appendConversationNote(pending.conversationId, note);
-        setMessages((current) =>
-          activeConversationId === pending.conversationId
-            ? [...current, saved]
-            : current,
-        );
-      } catch {
-        // The Routine is saved; the note is a courtesy.
-      }
-      setRoutineDraft(null);
-      void onWorkspaceRefresh();
-      onLibraryRefresh();
-    } catch {
-      setRoutineDraft({ ...pending, saving: false });
+    }catch(err){
+      setRoutineDraft({...pending,saving:false});
+      if(err instanceof Error)setError(err.message);
+      return;
     }
+    setRoutineDraft(null);
+    onLibraryRefresh();
+    const pinned=pin && !method && await pinSavedTool(id).catch(()=>false);
+    const note=method?(zh?"已保存步骤「"+name+"」。":"Saved step “"+name+"”."):
+      (zh?"已保存「"+name+"」。":"Saved “"+name+"”. ")+
+      (pinned?(zh?"已经放到首页。":"Added to Home."):pin?
+       (zh?"没能放到首页。在「布置首页」里可以调整位置。":"Could not pin it. Use Edit Home to make room."):
+       (zh?"下次直接说「用"+name+"」，或从「我的工具」打开。":"Open it in My Tools or ask for it by name."));
+    const saved=await appendConversationNote(pending.conversationId,note).catch(()=>null);
+    if(!saved)showErrorToast(note);
+    else if(activeConversationIdRef.current===pending.conversationId)setMessages(current=>[...current,saved]);
+    void onWorkspaceRefresh();
   }
 
   async function answerStructuredQuestion(
@@ -7727,7 +7683,7 @@ function AskVaenyxPanel({
         name: document.name,
         pages: document.pages ?? null,
         acknowledged: document.acknowledged ?? false,
-        needsCostGate: false,
+        needsCostGate: document.needsCostGate ?? (document.pages != null && document.pages >= 10),
       });
     }
   }
@@ -8017,7 +7973,15 @@ function AskVaenyxPanel({
     document: PendingDocumentAttachment | null,
     draftLifecycle?: DraftSendLifecycle,
   ): Promise<PendingDocumentAttachment | null> {
-    if (!document || document.documentId) return document;
+    if (!document) return null;
+    if (document.documentId) {
+      if (document.needsCostGate && !document.acknowledged) {
+        await draftLifecycle?.restore(false);
+        setDocumentGate(document);
+        return null;
+      }
+      return document;
+    }
     const file = new File([document.local.blob], document.name, {
       type: document.local.type,
     });
@@ -8030,6 +7994,7 @@ function AskVaenyxPanel({
           ...document.local,
           serverId: picked.documentId,
           pages: picked.pages,
+          needsCostGate: picked.needsCostGate,
         },
         name: picked.name,
         pages: picked.pages,
@@ -8038,11 +8003,13 @@ function AskVaenyxPanel({
       setPendingDocument(uploaded);
       await draftLifecycle?.attachmentReady(uploaded.local);
       if (picked.needsCostGate && !uploaded.acknowledged) {
+        await draftLifecycle?.restore(false);
         setDocumentGate(uploaded);
         return null;
       }
       return uploaded;
     } catch (error) {
+      await draftLifecycle?.restore(false);
       const message = error instanceof Error ? error.message : "";
       if (message.startsWith("DOCUMENT_NEEDS_OCR:")) {
         setDocumentNeedsOcr(message.slice("DOCUMENT_NEEDS_OCR:".length));
@@ -8590,7 +8557,12 @@ function AskVaenyxPanel({
     learn?: boolean,
     imageId?: string,
     speakResult?: boolean,
+    inline=false,
+    lifecycle?:DraftSendLifecycle,
   ): Promise<void> {
+    const runController=new AbortController();
+    streamControllerRef.current=runController;
+    let finished=false;
     setSending(true);
     setError(null);
     setPrompt("");
@@ -8628,7 +8600,14 @@ function AskVaenyxPanel({
         learn,
         imageId,
         lang,
+        inline?routineId:undefined,
+        runController.signal,
       );
+      if(inline) {
+        finished=true;
+        await lifecycle?.accepted();
+        if(activeConversationIdRef.current!==conversationId)return;
+      }
       if (result && typeof result === "object" && "needsInput" in result) {
         // Nothing ran yet: take the pending note back out and open the confirm
         // card prefilled with the AI-parsed fields.
@@ -8668,6 +8647,7 @@ function AskVaenyxPanel({
         const confirmPayload = {
           conversationId,
           routineId,
+          inline,
           // What the parser actually read (typed words + a photo's extracted
           // lines) — the confirm round sends it back so the learn example
           // pairs the parse with its real source.
@@ -8707,7 +8687,7 @@ function AskVaenyxPanel({
           !marks &&
           Object.values(values).every((value) => value.trim() === "") &&
           Object.values(checks).every((checked) => !checked);
-        if (parsedNothing) {
+        if (!inline && parsedNothing) {
           setRoutineFeedOrEdit({
             conversationId,
             routineId,
@@ -8722,6 +8702,14 @@ function AskVaenyxPanel({
         return;
       }
       const data = await fetchChatRoutineData(conversationId);
+      if(inline) {
+        const fresh=await fetchAskVaenyxMessages(conversationId);
+        if(activeConversationIdRef.current!==conversationId)return;
+        setMessages(fresh);
+        setInlineResults(data.inline??{});
+        const reply=fresh.at(-1);
+        if(speakResult&&reply?.role==="assistant")setAutoSpeak({messageId:reply.id,prewarm:null});
+      }
       setRoutineJournal(data.journal);
       setRoutineGallery(data.gallery);
       setRoutineInputFields(data.inputFields);
@@ -8729,7 +8717,7 @@ function AskVaenyxPanel({
       // Tab switches alone keep the in-progress form mounted.
       setRoutineRestore(null);
       setRoutineRunRevision((revision) => revision + 1);
-      if (speakResult) {
+      if (!inline && speakResult) {
         const newest = [...data.gallery].sort((a, b) =>
           b.createdAt.localeCompare(a.createdAt),
         )[0];
@@ -8748,6 +8736,14 @@ function AskVaenyxPanel({
       setRoutineJournal((current) =>
         current.filter((entry) => entry.id !== tempId),
       );
+      if(inline){
+        if(!finished)await lifecycle?.restore();
+        if(activeConversationIdRef.current!==conversationId)return;
+        if(!finished&&!lifecycle)setPrompt(content);
+        setError(finished?(lang==="zh"?"已经处理，请重新打开对话查看，不用再发。":"Completed. Reopen this chat to see the result."):
+          (nextError instanceof Error?nextError.message:(lang==="zh"?"没能确认结果，请检查记录。":"Check your history before retrying.")));
+        return;
+      }
       // A run that died mid-flight (phone network, restart) still WROTE the
       // journal entry before it ran — reload the truth instead of showing
       // nothing, and say what happened in the chat itself.
@@ -8843,11 +8839,12 @@ function AskVaenyxPanel({
     void runRoutineMessage(
       confirm.conversationId,
       confirm.routineId,
-      confirm.content,
+      confirm.inline?confirm.typedContent:confirm.content,
       input,
       edited,
       confirm.imageId ?? undefined,
       confirm.speakResult,
+      confirm.inline,
     );
   }
 
@@ -9307,126 +9304,25 @@ function AskVaenyxPanel({
     }
   }
 
-  // Save a reviewed description draft: what the background build used to do
-  // straight after drafting, now only on the Owner's Save. A failure throws
-  // back to the review, which stays open.
-  async function saveDescribedCreation(
-    conversationId: string,
-    kind: "method" | "routine",
-    plan: RoutinePlan,
-  ): Promise<void> {
-    setBuilding({ conversationId, kind });
-    let note: string;
-    try {
-      let builtName: string;
-      let boundHere = false;
-      let openedHome = false;
-      if (kind === "method") {
-        const method = plan.steps[0]?.method;
-        if (!method) throw new Error("ROUTINE_DRAFT_INVALID");
-        const created = await createMethod(method);
-        builtName = created.name;
-      } else {
-        const created = await createRoutine(plan);
-        builtName = created.name;
-        // Owner model (2026-08-16): the conversation that created a Routine
-        // IS that Routine's first conversation. Bind it — but never steal a
-        // chat that already belongs to another routine, and never a
-        // non-chat thread (inbox).
-        const thread = workspace.threads.find(
-          (candidate) => candidate.conversationId === conversationId,
-        );
-        if (!thread || (thread.kind === "chat" && !thread.routineId)) {
-          try {
-            await attachRoutineToChat(conversationId, created.id);
-            boundHere = true;
-          } catch {
-            // Binding is a convenience; the build itself succeeded.
-          }
-        }
-        // The conversation IS the routine (Owner model). Built from somewhere
-        // that cannot become its home — the permanent conversation, or a chat
-        // already bound to another routine — it used to land in the Library
-        // only, and the Owner had to go and dig it out (2026-08-21: 不是存在
-        // Library 后面,我还要手动去打开). So its own conversation opens NOW,
-        // greeted with what it does and an invitation to feed it — and the
-        // view jumps there, but only if the Owner is still sitting in the
-        // conversation that asked for the build.
-        if (!boundHere) {
-          try {
-            const home = await createAskVaenyxConversation({
-              routineId: created.id,
-              title: created.name,
-            });
-            const about = (created.description ?? "").trim();
-            const greeting =
-              lang === "zh"
-                ? `Routine「${created.name}」建好了。${
-                    about
-                      ? `
-${about}`
-                      : ""
-                  }
-这里就是它的对话 —— 喂点内容进来试试;以后要改它,也直接在这里说。`
-                : `The Routine "${created.name}" is ready.${
-                    about
-                      ? `
-${about}`
-                      : ""
-                  }
-This conversation is its home — feed it something to try it, and ask for changes here too.`;
-            await appendConversationNote(home.id, greeting).catch(
-              () => undefined,
-            );
-            onConversationsChange([
-              home,
-              ...conversations.filter((item) => item.id !== home.id),
-            ]);
-            openedHome = true;
-            if (activeConversationId === conversationId) {
-              onDraftConversationStarted(home.id);
-            }
-          } catch {
-            // Fall back to the Library wording below.
-          }
-        }
-      }
-      note = boundHere
-        ? lang === "zh"
-          ? `✔ Routine「${builtName}」已建好。这个对话现在就是它的对话 —— 直接在这里喂内容用它;想细调,去 Settings → Library 打开它。`
-          : `✔ The Routine "${builtName}" is built. This conversation is now its conversation — feed it here to use it; to fine-tune, open it under Settings → Library.`
-        : openedHome
-          ? lang === "zh"
-            ? `✔ Routine「${builtName}」已建好,它自己的对话已经开好 —— 在那里喂内容用它,要改它也在那里说。`
-            : `✔ The Routine "${builtName}" is ready — its own conversation is open. Feed it there, and ask for changes there too.`
-          : lang === "zh"
-            ? `✔ ${kind === "method" ? "Method" : "Routine"}「${builtName}」已建好,已存入你的资源库。直接说"用它"就可以开始用;想细调,去 Settings → Library 打开它。`
-            : `✔ The ${kind === "method" ? "Method" : "Routine"} "${builtName}" is built and saved to your Library. Just ask to use it; to fine-tune it, open it under Settings → Library.`;
-    } finally {
-      setBuilding((current) =>
-        current?.conversationId === conversationId ? null : current,
-      );
-    }
-    try {
-      const message = await appendConversationNote(conversationId, note);
-      setMessages((current) =>
-        activeConversationId === conversationId
-          ? [...current, message]
-          : current,
-      );
-    } catch {
-      // The note could not be stored; the Library still has the result.
-    } finally {
-      void onWorkspaceRefresh();
-      onLibraryRefresh();
-    }
-  }
 
   async function sendChatContent(
     content: string,
     voiceAudioId?: string,
     draftLifecycle?: DraftSendLifecycle,
   ): Promise<void> {
+    if(!activeThread?.routineId && !pendingPhotos.length&&!pendingDocument){
+      const draft=listRequest(content,lang==="zh");
+      if(draft) {
+        setHandsFree(false);
+        setListDraft({draft, restore: () => {
+          if (view === "new") setStartWorkPrompt(content);
+          else setPrompt(content);
+        }});
+        await draftLifecycle?.accepted();
+        setPrompt("");setStartWorkPrompt("");
+        return;
+      }
+    }
     // Phase B: a pending photo rides on this message; a photo alone is a
     // valid message too. A Run pressed while the upload is still in flight
     // waits for the imageId here instead of dropping the photo. Up to five
@@ -9443,13 +9339,15 @@ This conversation is its home — feed it something to try it, and ask for chang
       pendingDocument,
       draftLifecycle,
     );
-    if (pendingDocument && !document) {
-      await draftLifecycle?.restore(false);
-      return;
-    }
+    if (pendingDocument && !document) return;
     if (!content.trim()) {
       if (!imageId && !document) return;
       content = document ? `(Document: ${document.name})` : "(Photo)";
+    }
+    if (activeThread?.routineId && document) {
+      setError(lang === "zh" ? "请在工具的资料区添加文件，或在普通对话里发文件。" : "Use the tool’s file area or attach the document in a regular chat.");
+      await draftLifecycle?.restore(false);
+      return;
     }
     clearPendingPhoto();
     setPendingDocument(null);
@@ -9555,10 +9453,7 @@ This conversation is its home — feed it something to try it, and ask for chang
       return;
     }
 
-    // AI-driven: in an ongoing plain chat, let Vaenyx judge whether this calls for
-    // a Routine or a background Task. use-routine → turn this chat into a routine
-    // chat and run now; use-task → start a background task; suggest-* → reply
-    // normally but briefly offer it; none → plain reply. Conservative, best-effort.
+    // Use tools in this chat for one turn. A repeat always needs confirmation.
     let suggestRoutineId: string | undefined;
     let suggestTask = false;
     let suggestCreate: "method" | "routine" | undefined;
@@ -9680,192 +9575,80 @@ This conversation is its home — feed it something to try it, and ask for chang
         // outlives the message it answered becomes a mystery button.
         setGoOffer(null);
       }
-      if (verdict?.decision === "use-routine" && verdict.routineId) {
-        try {
-          // JUMP TO WHERE THE ROUTINE LIVES (Oskar, 2026-08-09). Saying "use
-          // the quote checker on this" used to convert the CURRENT chat into
-          // that Routine's chat — which buries a general conversation under
-          // one job and scatters the Routine's history across whichever chats
-          // it was mentioned in. Now the message travels to the Routine's own
-          // conversation and runs there, and this chat gets a receipt.
-          //
-          // Already IN that Routine's chat? Run in place — jumping from a
-          // thing to itself is motion with no destination.
-          if (activeThread?.routineId === verdict.routineId) {
-            await runRoutineMessage(
-              classifyConversationId,
-              verdict.routineId,
-              content,
-            );
-            setSending(false);
-            await draftLifecycle?.accepted();
-            return;
-          }
-          // The Routine's newest existing conversation, or a fresh one. The
-          // message is sent VERBATIM, not summarised: it is one message he
-          // just typed, and a summary can only lose something he said.
-          const existing = workspace.threads
-            .filter(
-              (thread) =>
-                thread.routineId === verdict.routineId &&
-                thread.kind === "chat" &&
-                thread.status !== "archived" &&
-                thread.conversationId,
-            )
-            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-          let targetId = existing?.conversationId ?? null;
-          if (!targetId) {
-            const routineName = libraryRoutines.find(
-              (routine) => routine.id === verdict.routineId,
-            )?.name;
-            const created = await createAskVaenyxConversation({
-              routineId: verdict.routineId,
-              ...(routineName ? { title: routineName } : {}),
-            });
-            onConversationsChange([
-              created,
-              ...conversations.filter((item) => item.id !== created.id),
-            ]);
-            targetId = created.id;
-          }
-          // The receipt in the chat he spoke in, BEFORE the jump, so it is
-          // there when he comes back — a day later he can still tell what was
-          // sent where.
-          const targetName =
-            libraryRoutines.find((routine) => routine.id === verdict.routineId)
-              ?.name ?? verdict.routineId;
-          await appendConversationNote(
-            classifyConversationId,
-            lang === "zh"
-              ? `→ 已把你的要求发给「${targetName}」,并跳了过去。`
-              : `→ Sent your request to "${targetName}" and jumped there.`,
-          ).catch(() => {});
-          await onWorkspaceRefresh();
-          await openConversation(targetId);
-          setSending(false);
-          await runRoutineMessage(targetId, verdict.routineId, content);
-          await draftLifecycle?.accepted();
-          return;
-        } catch {
-          // Jump/run failed — fall through to a normal reply here instead.
-        }
+      if(workspace.mode && verdict && ["create-routine","create-method","save-routine","edit-routine","edit-method"].includes(verdict.decision)){
+        setSending(false);await draftLifecycle?.restore(false);
+        setError(lang==="zh"?"让家人在主模式里帮你布置工具。":"Ask the owner to set up this tool in User Mode.");
+        return;
       }
-      if (
-        verdict?.decision === "edit-routine" &&
-        verdict.routineId &&
-        verdict.editRequest
-      ) {
-        try {
-          // Same jump discipline as use-routine — the Routine's newest chat,
-          // or a fresh one — but what travels is a CHANGE request: the
-          // destination opens the proposal card, and nothing saves until the
-          // Owner confirms there.
-          const editRoutineId = verdict.routineId;
-          const editAsk = verdict.editRequest;
-          if (activeThread?.routineId === editRoutineId) {
-            setSending(false);
-            await startRoutineChatEdit(
-              classifyConversationId,
-              editRoutineId,
-              editAsk,
-            );
-            await draftLifecycle?.restore(false);
-            return;
-          }
-          const existing = workspace.threads
-            .filter(
-              (thread) =>
-                thread.routineId === editRoutineId &&
-                thread.kind === "chat" &&
-                thread.status !== "archived" &&
-                thread.conversationId,
-            )
-            .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-          let targetId = existing?.conversationId ?? null;
-          if (!targetId) {
-            const routineName = libraryRoutines.find(
-              (routine) => routine.id === editRoutineId,
-            )?.name;
-            const created = await createAskVaenyxConversation({
-              routineId: editRoutineId,
-              ...(routineName ? { title: routineName } : {}),
-            });
-            onConversationsChange([
-              created,
-              ...conversations.filter((item) => item.id !== created.id),
-            ]);
-            targetId = created.id;
-          }
-          const targetName =
-            libraryRoutines.find((routine) => routine.id === editRoutineId)
-              ?.name ?? editRoutineId;
-          await appendConversationNote(
-            classifyConversationId,
-            lang === "zh"
-              ? `→ 去「${targetName}」改它 —— 先看修改提案,你确认才会保存。`
-              : `→ Off to change "${targetName}" — review the proposal there; nothing saves until you confirm.`,
-          ).catch(() => {});
-          await onWorkspaceRefresh();
-          await openConversation(targetId);
-          setSending(false);
-          await startRoutineChatEdit(targetId, editRoutineId, editAsk);
+      if(verdict?.decision==="use-routine"&&verdict.routineId){
+        const routineId=verdict.routineId;
+        try{
+          const prepared=await prepareHouseholdTurn(routineId,content,photoIds,document,lang==="zh",turnController.signal);
+          if(turnController.signal.aborted)throw Error(lang==="zh"?"已停止。":"Stopped.");
+          if(prepared?.notes.length)showErrorToast(prepared.notes.join(" · "));
+          await runRoutineMessage(classifyConversationId,routineId,content,prepared?.input,false,prepared?undefined:imageId,Boolean(voiceAudioId||voiceReplies),true,draftLifecycle);
+        }catch(err){
           await draftLifecycle?.restore(false);
-          return;
-        } catch {
-          // Jump failed — fall through to a normal reply here instead.
-        }
-      }
-      if (verdict?.decision === "use-task" && verdict.taskRequest) {
-        try {
-          // onCreateTask creates the task and opens its detail view, so the
-          // Owner lands straight on the new task — no hunting in the list.
-          const task = await onCreateTask(
-            verdict.taskRequest,
-            classifyConversationId,
-            activeThread?.projectId ?? null,
-            verdict.taskTitle ?? undefined,
-          );
-          // Recurring ask ("every morning at 7"): schedule it in the same step
-          // and tell the Owner in the chat, so it never silently stays one-off.
-          if (verdict.taskSchedule) {
-            const schedule = verdict.taskSchedule;
-            try {
-              await setTaskSchedule(task.id, {
-                cadence: schedule.cadence,
-                enabled: true,
-                ...(schedule.time ? { time: schedule.time } : {}),
-                ...(schedule.dayOfWeek !== null
-                  ? { dayOfWeek: schedule.dayOfWeek }
-                  : {}),
-                ...(schedule.dayOfMonth !== null
-                  ? { dayOfMonth: schedule.dayOfMonth }
-                  : {}),
-              });
-              await appendConversationNote(
-                classifyConversationId,
-                lang === "zh"
-                  ? `✔ 已建好定时任务并开启:${describeIntentSchedule(schedule, "zh")}。结果会在每次运行后出现在这个任务里。`
-                  : `✔ Scheduled task created and switched on: ${describeIntentSchedule(schedule, "en")}. Each run's result lands in this task.`,
-              ).catch(() => {});
-              await onWorkspaceRefresh();
-            } catch {
-              // The task exists but could not be scheduled; say so rather than
-              // letting the Owner believe it repeats.
-              await appendConversationNote(
-                classifyConversationId,
-                lang === "zh"
-                  ? "⚠ 任务已建好,但定时没设成功。可在 Scheduled 页面手动设定。"
-                  : "⚠ The task was created but could not be scheduled. Set it on the Scheduled screen.",
-              ).catch(() => {});
-            }
-          }
-          setPrompt("");
+          setError(err instanceof Error?err.message:"Tool unavailable.");
           setSending(false);
-          await draftLifecycle?.accepted();
-          return;
-        } catch {
-          // Task creation failed — fall through to a normal reply.
         }
+        return;
+      }
+      if(verdict?.decision==="edit-routine"&&verdict.routineId&&verdict.editRequest&&!imageId&&!document){
+        setSending(false);
+        await startRoutineChatEdit(classifyConversationId,verdict.routineId,verdict.editRequest);
+        await draftLifecycle?.accepted();
+        return;
+      }
+      if(verdict?.decision==="use-task"&&verdict.taskRequest&&!imageId&&!document){
+        const schedule=verdict.taskSchedule;
+        const job=verdict.taskRequest;
+        const title=verdict.taskTitle;
+        let started=false;
+        const cancel=()=>{
+          setPendingSchedule(null);setSending(false);
+          if(draftLifecycle)void draftLifecycle.restore(false);else setPrompt(content);
+        };
+        if (!schedule && /每天|每日|每周|每星期|每月|每小时|定时|\b(?:every|daily|weekly|monthly|hourly)\b/i.test(content)) {
+          cancel();
+          showErrorToast(lang === "zh" ? "还没定时。请说明哪天、几点，比如每天早上七点。" : "Nothing scheduled. Add a day and time, such as every day at 7 am.");
+          return;
+        }
+        const approve=async(confirmed?: FamilySchedule)=>{
+          if(started)return;
+          started=true;setPendingSchedule(null);setSending(true);
+          try{
+            const task=await onCreateTask(job,classifyConversationId,activeThread?.projectId??null,title??undefined);
+            await draftLifecycle?.accepted();
+            if(confirmed){
+              let note:string;
+              try{
+                await setTaskSchedule(task.id, {
+                  cadence: confirmed.cadence,
+                  enabled: true,
+                  ...(confirmed.time ? { time: confirmed.time } : {}),
+                  ...(confirmed.dayOfWeek != null ? {dayOfWeek: confirmed.dayOfWeek} : {}),
+                  ...(confirmed.dayOfMonth != null ? {dayOfMonth: confirmed.dayOfMonth} : {}),
+                });
+                note=lang==="zh"?"已开启，"+describeIntentSchedule(confirmed,"zh")+"。可在「我的安排」暂停。":"Scheduled · "+describeIntentSchedule(confirmed,"en")+". Pause in My Schedule.";
+              }catch{
+                note=lang==="zh"?"任务已建立，没能确认定时。请在「我的安排」核对。":"Task created. Check My Schedule before retrying.";
+                showErrorToast(note);
+              }
+              await appendConversationNote(classifyConversationId,note).catch(()=>undefined);
+              void onWorkspaceRefresh();
+            }
+            setPrompt("");
+          }catch(err){
+            await draftLifecycle?.restore();
+            setError(err instanceof Error?err.message:"Check My Schedule before retrying.");
+          }finally{setSending(false);}
+        };
+        if(schedule){
+          setHandsFree(false);setSending(false);
+          setPendingSchedule({conversationId:classifyConversationId,request:job,schedule,approve,cancel});
+        }else await approve();
+        return;
       }
       if (verdict?.decision === "suggest-routine" && verdict.routineId) {
         suggestRoutineId = verdict.routineId;
@@ -10289,10 +10072,7 @@ This conversation is its home — feed it something to try it, and ask for chang
       pendingDocument,
       draftLifecycle,
     );
-    if (pendingDocument && !document) {
-      await draftLifecycle?.restore(false);
-      return;
-    }
+    if (pendingDocument && !document) return;
     let trimmed = content.trim();
     if (!trimmed) {
       // A photo or a PDF on its own is a complete message here too.
@@ -10501,6 +10281,7 @@ This conversation is its home — feed it something to try it, and ask for chang
   // idle in the same tick. Telling the server is best-effort and never
   // something the Owner waits on.
   function stopStreaming() {
+    setHandsFree(false);
     streamControllerRef.current?.abort();
     setStreamStatus(null);
     setStreamThinking("");
@@ -10716,7 +10497,117 @@ This conversation is its home — feed it something to try it, and ask for chang
     }
   }
 
+  // A decision and its local draft must agree even if the phone is closed
+  // immediately. Keep any text and photos when declining a document.
+  async function chooseDocument(allow: boolean) {
+    if (!documentGate || savingDocumentChoice) return;
+    const next = allow ? {
+      ...documentGate, acknowledged: true,
+      local: {...documentGate.local, acknowledged: true},
+    } : null;
+    const snapshot = createComposerDraft(currentDraftScope, {
+      clientMessageId: draftClientMessageId,
+      text: draftText(),
+      attachments: [...pendingPhotos.map(photo => photo.local), ...(next ? [next.local] : [])],
+      projectId: view === "new" ? composeProjectId || null : null,
+      deliveryState: "editing",
+      attachmentOmittedNames: draftOmittedNames,
+    });
+    setSavingDocumentChoice(true);
+    draftSnapshotRef.current = snapshot;
+    setPendingDocument(next);
+    setDraftRecovered(false);
+    setDraftUncertain(false);
+    try {
+      const result = await saveDraft(snapshot);
+      setDraftOmittedNames(result.attachmentOmittedNames);
+    } catch {
+      showErrorToast(lang === "zh" ? "无法保存这次选择，请检查草稿。" : "Check your draft. This choice could not be saved.");
+    } finally {
+      setDocumentGate(null);
+      setSavingDocumentChoice(false);
+    }
+  }
+
+  function documentDialogs() {
+    return (
+      <>
+        {documentNeedsOcr ? (
+          <Modal
+            onClose={() => setDocumentNeedsOcr(null)}
+            title={lang === "zh" ? "这份是扫描件" : "This one is a scan"}
+          >
+            <p className="settings-card-copy">{documentNeedsOcr}</p>
+            <div className="modal-actions">
+              <button
+                className="primary-button"
+                disabled={ocrFlipBusy}
+                onClick={() => {
+                  setOcrFlipBusy(true);
+                  void updateCapabilities({ ocr: true }, lang)
+                    .then(() => {
+                      setDocumentNeedsOcr(null);
+                      showErrorToast(
+                        lang === "zh"
+                          ? "「图转文」打开了 —— 文件还在草稿里，再按一次发送。"
+                          : "OCR is on — the file is still in your draft. Send again.",
+                      );
+                    })
+                    .catch(() => undefined)
+                    .finally(() => setOcrFlipBusy(false));
+                }}
+                type="button"
+              >
+                {lang === "zh" ? "打开图转文" : "Turn on OCR"}
+              </button>
+            </div>
+          </Modal>
+        ) : null}
+
+        {/* M1 — the document cost gate. Full-screen and blocking, never a
+            toast and never small print (private + Oskar: it has to be
+            impossible to miss). The page count is the file's REAL count, and
+            neither choice is preselected. */}
+        {documentGate ? (
+          <div className="document-gate" role="dialog" aria-modal="true">
+            <div className="document-gate-card">
+              <p className="eyebrow">{t("document.gate.title")}</p>
+              <h2>{documentGate.name}</h2>
+              {t("legal.gate.document.pageCost")
+                .replace("{n}", String(documentGate.pages))
+                .split("\n\n")
+                .map((paragraph, index) => (
+                  <p className="document-gate-copy" key={index}>
+                    {paragraph.replace(/\*\*/g, "")}
+                  </p>
+                ))}
+              <div className="document-gate-actions">
+                <button
+                  className="secondary-button"
+                  disabled={savingDocumentChoice}
+                  onClick={() => void chooseDocument(true)}
+                  type="button"
+                >
+                  {t("document.gate.read")}
+                </button>
+                <button
+                  className="secondary-button"
+                  disabled={savingDocumentChoice}
+                  onClick={() => void chooseDocument(false)}
+                  type="button"
+                >
+                  {t("document.gate.cancel")}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </>
+    );
+  }
+
   function renderSimpleCompose() {
+    const zh=lang==="zh";
     const newChatEffective =
       chatProviders.find((candidate) => candidate.id === newChatProviderId) ??
       defaultChatProvider;
@@ -10734,46 +10625,15 @@ This conversation is its home — feed it something to try it, and ask for chang
         ? textDefault?.model
         : null) ?? newChatEffective?.model;
     return (
-      <div className="simple-compose-shell">
+      <div className="simple-compose-shell family-shell">
+        {listDialog}
+        {documentDialogs()}
         <form className="simple-compose-panel" onSubmit={startWork}>
           <div className="simple-compose-header">
-            <h2>Where should we begin?</h2>
+            <span aria-hidden="true" className="family-sun">{homeIcon}</span>
+            <h2>{zh?"你好，我是"+agentName:"Hi, I’m "+agentName}</h2>
           </div>
-
-          {view === "new" &&
-          !workspace.mode &&
-          !requestedProjectId &&
-          !startWorkPrompt.trim() &&
-          !pendingPhotos.length &&
-          !pendingDocument &&
-          !draftRecovered &&
-          !draftOmittedNames.length &&
-          !sending ? (
-            <SuggestedRoutines
-              routines={libraryRoutines}
-              language={lang}
-              onStart={async (routine) => {
-                setCapabilityTab("chat");
-                setRoutineChatMode(false);
-                setRoutineRestore(null);
-                const existing = existingRoutineConversation(
-                  workspace.threads,
-                  routine.id,
-                );
-                if (existing) {
-                  onDraftConversationStarted(existing);
-                  return;
-                }
-                const conversation = await createAskVaenyxConversation({
-                  routineId: routine.id,
-                  title: routine.name,
-                });
-                onConversationsChange([conversation, ...conversations]);
-                onDraftConversationStarted(conversation.id);
-                void onWorkspaceRefresh().catch(() => undefined);
-              }}
-            />
-          ) : null}
+          <p className="family-intro">{zh?"今天想让我帮你做什么？":"What can I help with today?"}</p>
           {renderDraftRecoveryNotice()}
           <Composer
             attachDisabled={!defaultCanAttach}
@@ -10797,10 +10657,10 @@ This conversation is its home — feed it something to try it, and ask for chang
             }
             onValueChange={setStartWorkPrompt}
             photoTray={photoTray}
-            placeholder="Ask anything"
+            placeholder={zh?"在这里打字，或点下面的按钮":"Ask anything"}
             showCamera={visionReady}
             showMic={voiceReady}
-            submitLabel={sending ? "Sending" : "Send"}
+            submitLabel={zh?"发送":sending?"Sending":"Send"}
             value={startWorkPrompt}
           />
 
@@ -10817,7 +10677,7 @@ This conversation is its home — feed it something to try it, and ask for chang
           ) : chatProviders.length > 1 ? (
             // Identical to the conversation composer's picker row (Oskar,
             // dev.159): backend · model version · reasoning level.
-            <div className="composer-status">
+            <details className="family-model"><summary>{zh?"选择模型":"Choose Model"}</summary><div className="composer-status">
               <Picker
                 ariaLabel="Model"
                 className="composer-level-select"
@@ -10892,7 +10752,7 @@ This conversation is its home — feed it something to try it, and ask for chang
                   </>
                 );
               })()}
-            </div>
+            </div></details>
           ) : null}
 
           {/* The home screen is a composer too, and the copy pack puts this
@@ -10904,6 +10764,33 @@ This conversation is its home — feed it something to try it, and ask for chang
 
           {error ? <p className="form-error">{error}</p> : null}
         </form>
+        {!requestedProjectId&&!sending&&!startWorkPrompt.trim()&&!pendingPhotos.length&&!pendingDocument&&!draftRecovered&&!draftOmittedNames.length&&
+        <FamilyHomePanel key={workspace.mode?.id??"user"} modeId={workspace.mode?.id??null} zh={zh}
+          routines={libraryRoutines} threads={workspace.threads} icon={setHomeIcon} openChat={onDraftConversationStarted} go={onGoTo}
+          compose={words=>{setStartWorkPrompt(words);requestAnimationFrame(()=>document.querySelector<HTMLTextAreaElement>(".family-shell textarea")?.focus());}}
+          start={async id=>{
+            if(id==="@lists"){setListDraft({draft:null});return;}
+            const routine=libraryRoutines.find(r=>r.id===id);
+            if(!routine)throw Error(zh?"工具暂时不可用。":"Tool unavailable.");
+                setCapabilityTab("chat");
+                setRoutineChatMode(false);
+                setRoutineRestore(null);
+                const existing = existingRoutineConversation(
+                  workspace.threads,
+                  routine.id,
+                );
+                if (existing) {
+                  onDraftConversationStarted(existing);
+                  return;
+                }
+                const conversation = await createAskVaenyxConversation({
+                  routineId: routine.id,
+                  title: routine.name,
+                });
+                onConversationsChange([conversation, ...conversations]);
+                onDraftConversationStarted(conversation.id);
+                void onWorkspaceRefresh().catch(() => undefined);
+          }}/>}
       </div>
     );
   }
@@ -11120,6 +11007,20 @@ This conversation is its home — feed it something to try it, and ask for chang
             : "ask-vaenyx-chat"
         }
       >
+        {listDialog}
+        {pendingSchedule && pendingSchedule.conversationId === activeConversationId && (
+          <ScheduleReview
+            {...pendingSchedule}
+            zh={zh}
+            duplicate={workspace.tasks.some(task => task.scheduleCadence && task.request.trim() === pendingSchedule.request.trim())}
+            describe={describeIntentSchedule}
+          >
+            {looksLikeMedicationTask(pendingSchedule.request) && <>
+              <p className="context-disclaimer">{t("legal.disclaimer.health.banner")}</p>
+              <p className="context-disclaimer">{t("legal.disclaimer.health.reminderReliability")}</p>
+            </>}
+          </ScheduleReview>
+        )}
         {/* A deep link (notification, refresh) must go splash → conversation
             with nothing in between. The splash covers ONLY the chat area — the
             first version covered the whole viewport, which over Tailscale on a
@@ -11576,107 +11477,29 @@ This conversation is its home — feed it something to try it, and ask for chang
           />
         ) : null}
 
-        {documentNeedsOcr ? (
-          <Modal
-            onClose={() => setDocumentNeedsOcr(null)}
-            title={lang === "zh" ? "这份是扫描件" : "This one is a scan"}
-          >
-            <p className="settings-card-copy">{documentNeedsOcr}</p>
-            <div className="modal-actions">
-              <button
-                className="primary-button"
-                disabled={ocrFlipBusy}
-                onClick={() => {
-                  setOcrFlipBusy(true);
-                  void updateCapabilities({ ocr: true }, lang)
-                    .then(() => {
-                      setDocumentNeedsOcr(null);
-                      showErrorToast(
-                        lang === "zh"
-                          ? "「图转文」打开了 —— 文件还在草稿里，再按一次发送。"
-                          : "OCR is on — the file is still in your draft. Send again.",
-                      );
-                    })
-                    .catch(() => undefined)
-                    .finally(() => setOcrFlipBusy(false));
-                }}
-                type="button"
-              >
-                {lang === "zh" ? "打开图转文" : "Turn on OCR"}
-              </button>
-            </div>
-          </Modal>
-        ) : null}
-
-        {/* M1 — the document cost gate. Full-screen and blocking, never a
-            toast and never small print (private + Oskar: it has to be
-            impossible to miss). The page count is the file's REAL count, and
-            neither choice is preselected. */}
-        {documentGate ? (
-          <div className="document-gate" role="dialog" aria-modal="true">
-            <div className="document-gate-card">
-              <p className="eyebrow">{t("document.gate.title")}</p>
-              <h2>{documentGate.name}</h2>
-              {t("legal.gate.document.pageCost")
-                .replace("{n}", String(documentGate.pages))
-                .split("\n\n")
-                .map((paragraph, index) => (
-                  <p className="document-gate-copy" key={index}>
-                    {paragraph.replace(/\*\*/g, "")}
-                  </p>
-                ))}
-              <div className="document-gate-actions">
-                <button
-                  className="secondary-button"
-                  onClick={() => {
-                    setPendingDocument({
-                      ...documentGate,
-                      acknowledged: true,
-                      local: {
-                        ...documentGate.local,
-                        acknowledged: true,
-                      },
-                    });
-                    setDocumentGate(null);
-                  }}
-                  type="button"
-                >
-                  {t("document.gate.read")}
-                </button>
-                <button
-                  className="secondary-button"
-                  onClick={() => {
-                    setDocumentGate(null);
-                    setPendingDocument(null);
-                  }}
-                  type="button"
-                >
-                  {t("document.gate.cancel")}
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : null}
+        {documentDialogs()}
 
         {routineDraft ? (
           <Modal
             onClose={() => {
               if (!routineDraft.saving) setRoutineDraft(null);
             }}
-            title={
-              routineDraft.source === "description"
-                ? zh
-                  ? `保存这个 ${routineDraft.kind === "method" ? "Method" : "Routine"} 之前先看一眼`
-                  : `Check This ${routineDraft.kind === "method" ? "Method" : "Routine"} Before Saving`
-                : zh
-                  ? "存成 Routine 之前先看一眼"
-                  : "Check Before Saving As A Routine"
-            }
+            title={zh?"把它存下来吗？":"Save This Helper?"}
           >
             {routineDraft.draft ? (
               <div className="routine-draft-review">
                 <p className="routine-draft-name">
-                  <strong>{routineDraft.draft.plan.name}</strong>
+                  {routineDraft.kind === "routine" ? (
+                    <label>{zh ? "按钮名字" : "Button Name"}
+                      <input value={routineDraft.draft.plan.name} maxLength={120} disabled={routineDraft.saving}
+                        onChange={event => {
+                          const name = event.currentTarget.value;
+                          setRoutineDraft(prev => prev?.draft ? {
+                            ...prev, draft: { ...prev.draft, plan: { ...prev.draft.plan, name } },
+                          } : prev);
+                        }} />
+                    </label>
+                  ) : <strong>{routineDraft.draft.plan.name}</strong>}
                 </p>
                 <dl>
                   <dt>{zh ? "它会做什么" : "What it will do"}</dt>
@@ -11712,28 +11535,24 @@ This conversation is its home — feed it something to try it, and ask for chang
                       </dd>
                     </>
                   ) : null}
-                  <dt>{zh ? "步骤" : "Steps"}</dt>
-                  <dd>
+                  <dt>{zh?"怎么做":"How It Works"}</dt>
+                  <dd><details><summary>{zh?"查看步骤":"Show Steps"}</summary>
                     <ol>
                       {routineDraft.draft.plan.steps.map((step, index) => (
                         <li key={`${index}-${step.title}`}>{step.title}</li>
                       ))}
                     </ol>
-                  </dd>
-                  <dt>{zh ? "能力" : "Capabilities"}</dt>
+                  </details></dd>
+                  <dt>{zh?"需要用到":"What It Uses"}</dt>
                   <dd>
                     {routineDraft.draft.summary.capabilities.length > 0
-                      ? routineDraft.draft.summary.capabilities.join(", ")
+                      ? routineDraft.draft.summary.capabilities.map(id => CAPABILITY_WORDS[id]?.[zh ? 1 : 0] ?? id).join(zh ? "、" : ", ")
                       : zh
-                        ? "未请求任何能力"
-                        : "No Capabilities requested"}
+                        ? "不需要额外功能"
+                        : "No extra tools needed"}
                   </dd>
                 </dl>
-                <p className="routine-draft-note">
-                  {zh
-                    ? "按「保存」之前什么都不会存。它只是菜谱和格式说明,不含任何可以运行的代码,也不会被分享出去。"
-                    : "Nothing is saved until you press Save. It is a recipe and a format description only — no code that can run — and it is not shared anywhere."}
-                </p>
+                <p className="routine-draft-note">{zh?"保存后由你点开使用。不会自动运行。":"Run it when you choose. Saving sets no schedule."}</p>
                 <div className="modal-actions">
                   <button
                     className="text-button"
@@ -11745,7 +11564,7 @@ This conversation is its home — feed it something to try it, and ask for chang
                   </button>
                   <button
                     className="primary-button"
-                    disabled={routineDraft.saving}
+                    disabled={routineDraft.saving || !routineDraft.draft.plan.name.trim()}
                     onClick={() => void saveRoutineDraft()}
                     type="button"
                   >
@@ -11753,10 +11572,9 @@ This conversation is its home — feed it something to try it, and ask for chang
                       ? zh
                         ? "保存中…"
                         : "Saving…"
-                      : zh
-                        ? `保存 ${routineDraft.kind === "method" ? "Method" : "Routine"}`
-                        : `Save ${routineDraft.kind === "method" ? "Method" : "Routine"}`}
+                      : zh?"保存":"Save"}
                   </button>
+                  {routineDraft.kind==="routine"&&<button className="primary-button" disabled={routineDraft.saving || !routineDraft.draft.plan.name.trim()} type="button" onClick={()=>void saveRoutineDraft(true)}>{zh?"保存并放到首页":"Save and Pin to Home"}</button>}
                 </div>
               </div>
             ) : (
@@ -11785,7 +11603,7 @@ This conversation is its home — feed it something to try it, and ask for chang
               }
               setRoutineInputConfirm(null);
             }}
-            title={t("routine.confirm.title")}
+            title={routineInputConfirm.inline?(zh?"帮我核对一下":"Check These Details"):t("routine.confirm.title")}
           >
             <p className="settings-card-copy">{t("routine.confirm.copy")}</p>
             {/* A failed photo read is said OUT LOUD, in the provider's own
@@ -12351,8 +12169,8 @@ This conversation is its home — feed it something to try it, and ask for chang
             </div>
           ) : messages.length === 0 ? (
             <div className="empty-state">
-              <strong>Start with any question</strong>
-              <p>Vaenyx Chat will answer through your ChatGPT / Codex login.</p>
+              <strong>{zh ? "今天想做什么？" : "What can I help with?"}</strong>
+              <p>{zh ? "说一句话、拍张照片，或者打字告诉我。" : "Speak, take a photo or type a question."}</p>
             </div>
           ) : (
             messages.map((message, index) => (
@@ -12425,7 +12243,12 @@ This conversation is its home — feed it something to try it, and ask for chang
                   </div>
                 ) : message.role === "owner" ? (
                   <p>{message.content}</p>
-                ) : message.content ? (
+                ) : inlineResults[message.id] ? (()=>{
+                  const item=routineGallery.find(g=>g.id===inlineResults[message.id]);
+                  return item?<section className="family-result"><h3>{toolName(item.routineId,libraryRoutines,zh)}</h3>
+                   <RoutineResultView language={lang} output={item.output} input={sourceForRoutineResult(item)?.content} outputValid={item.outputValid} view={item.viewSnapshot}/>
+                  </section>:<MarkdownMessage content={visibleMessageContent(message)} />;
+                })() : message.content ? (
                   <MarkdownMessage content={visibleMessageContent(message)} />
                 ) : (
                   <ThinkingIndicator
@@ -12462,6 +12285,7 @@ This conversation is its home — feed it something to try it, and ask for chang
                     {formatTime(message.createdAt)}
                     <SpeakButton
                       autoStart={autoSpeak?.messageId === message.id}
+                      onFinished={handsFree&&autoSpeak?.messageId===message.id?()=>{if(!document.hidden&&activeConversationIdRef.current===message.conversationId)setListenTurn(n=>n+1);}:undefined}
                       className="message-speak"
                       engine={voiceOutput?.engine ?? "browser"}
                       onAutoConsumed={() => setAutoSpeak(null)}
@@ -12473,7 +12297,11 @@ This conversation is its home — feed it something to try it, and ask for chang
                       text={message.content}
                     />
                     {message.status === "completed" ? (
-                      <ReportReplyMenu language={lang} />
+                      <ReportReplyMenu language={lang}
+                        save={!workspace.mode && !sending && !isMeChat && index === messages.length - 1
+                          ? () => { setHandsFree(false); void openRoutineDraft(message.conversationId); }
+                          : undefined}
+                      />
                     ) : null}
                   </div>
                 ) : null}
@@ -12559,7 +12387,10 @@ This conversation is its home — feed it something to try it, and ask for chang
           onSubmit={sendMessage}
         >
           {renderDraftRecoveryNotice()}
-          <Composer
+          {voiceReady&&!isRoutine&&<button type="button" className="family-talk-toggle" aria-pressed={handsFree}
+            onClick={()=>{if(!handsFree)setListenTurn(n=>n+1);setHandsFree(v=>!v);}}>
+            {handsFree?(zh?"读完会继续听 · 点这里结束":"Listening after replies · End"):(zh?"连续对话":"Talk Back and Forth")}</button>}
+          <Composer key={activeConversationId} handsFree={handsFree&&!listDraft&&!pendingSchedule&&!routineInputConfirm} resumeListening={listenTurn}
             busy={sending}
             documentTray={pendingDocument}
             lang={lang}
@@ -12577,10 +12408,10 @@ This conversation is its home — feed it something to try it, and ask for chang
             }
             onValueChange={setPrompt}
             photoTray={photoTray}
-            placeholder={isRoutine ? "Type or paste a note…" : "Ask anything"}
+            placeholder={zh?"在这里打字":isRoutine ? "Type or paste a note…" : "Ask anything"}
             showCamera={visionReady}
             showMic={voiceReady}
-            submitLabel={isRoutine ? "Run" : "Send"}
+            submitLabel={zh?(isRoutine?"开始":"发送"):isRoutine ? "Run" : "Send"}
             value={prompt}
           >
             <ComposerOptions
@@ -13213,12 +13044,13 @@ This conversation is its home — feed it something to try it, and ask for chang
           </div>
           <JumpToLatest resetKey={focusedTaskId ?? ""} targetRef={taskEndRef} />
 
+          {documentDialogs()}
           <form
             className="ask-vaenyx-composer"
             onSubmit={sendFocusedTaskMessage}
           >
             {renderDraftRecoveryNotice()}
-            <Composer
+            <Composer key={focusedTaskId}
               busy={sendingTaskMessage}
               documentTray={pendingDocument}
               lang={lang}
@@ -23681,6 +23513,7 @@ function CreateRoutinePanel({
 // Owner is asked first, and "feed it" then opens exactly this card to fill
 // by hand instead of re-running into the same emptiness.
 interface RoutineInputConfirmState {
+  inline?: boolean;
   conversationId: string;
   routineId: string;
   content: string;
@@ -25158,7 +24991,7 @@ function describeIntentSchedule(
   },
   lang: "zh" | "en",
 ): string {
-  const time = schedule.time ?? "07:00";
+  const time = schedule.time ?? "--:--";
   const zhDays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
   const enDays = [
     "Sunday",
@@ -25212,7 +25045,7 @@ function messageIsCreationAsk(content: string): boolean {
   return (
     /(建|新建|创建|創建|做一?个|做一?個|帮我做|幫我做|create|build|make)/i.test(
       content,
-    ) && /(method|routine|方法|流程|工具)/i.test(content)
+    ) && /(method|routine|button|按钮|按鈕|方法|流程|工具)/i.test(content)
   );
 }
 
@@ -25234,7 +25067,7 @@ function messageMaybeIntent(
   }
   // A creation ask classifies WITHOUT needing overlap with installed Routines —
   // the whole point is to build something that does not exist yet.
-  if (messageIsCreationAsk(content)) {
+  if (messageIsCreationAsk(content)||/(放到首页|存成按钮|以后这样做|pin (this|it) to home|save (this|it) as a button|今晚吃什么|晚饭怎么做|保修|看懂通知)/i.test(content)||routines.some(r=>r.name.trim().length>1&&content.toLowerCase().includes(r.name.toLowerCase()))) {
     return true;
   }
   // A clarify round in flight (spec §2a phase 2): Vaenyx just asked a question
@@ -25367,7 +25200,7 @@ function looksLikeMedicationTask(title: string): boolean {
 
 type ActivityAction = "schedule" | "monitor" | "resume";
 function ActivityPanel({
-  tasks, onOpenTask, onToggle, allowApps, onOpenChat, goals,
+  tasks, onOpenTask, onToggle, allowApps, onOpenChat, goals, scheduled,
 }: {
   tasks: Task[];
   onOpenTask: (task: Task) => void;
@@ -25375,10 +25208,11 @@ function ActivityPanel({
   allowApps: boolean;
   onOpenChat: (chatId: string, threadId: string) => void;
   goals: boolean;
+  scheduled: boolean;
 }) {
   const { lang, t } = useI18n();
   const zh = lang === "zh";
-  const [tab, setTab] = useState<"all" | "scheduled" | "goals" | "spaces" | "apps">(goals ? "goals" : "all");
+  const [tab, setTab] = useState<"all" | "scheduled" | "goals" | "spaces" | "apps">(goals ? "goals" : scheduled?"scheduled":"all");
   const scheduledOnly = tab === "scheduled";
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -29274,7 +29108,13 @@ function VaenyxWorkspace({
    * tab state and mounts fresh on every visit.
    */
   function goToTarget(target: string): void {
+    if(target==="family-schedule"){
+      setActivityFocus(-1);
+      openScreen("scheduled");
+      return;
+    }
     if (target.startsWith("library")) {
+      if (workspace?.mode) return;
       const tab =
         target === "library-methods"
           ? "methods"
@@ -29534,7 +29374,7 @@ function VaenyxWorkspace({
     const chatId = target.searchParams.get("chat");
     const taskId = target.searchParams.get("task");
     if (target.searchParams.get("view") === "scheduled" && target.searchParams.get("tab") === "goals") {
-      setActivityFocus(n => n + 1);
+      setActivityFocus(n => Math.max(0,n) + 1);
       setSelectedThreadId(null);
       setMobileSidebarOpen(false);
       setScreen("scheduled");
@@ -30091,13 +29931,13 @@ function VaenyxWorkspace({
               >
                 {t("title.scheduled")}
               </button>
-              <button
+              {!workspace.mode && <button
                 className={screen === "library" ? "active" : ""}
                 onClick={() => void openLibrary()}
                 type="button"
               >
-                {t("title.library")}
-              </button>
+                {lang==="zh"?"高级工具":"Advanced Tools"}
+              </button>}
               <button
                 className={screen === "discord" ? "active" : ""}
                 onClick={() => openScreen("discord")}
@@ -30125,6 +29965,7 @@ function VaenyxWorkspace({
 
         {screen === "ask-vaenyx" ? (
           <AskVaenyxPanel
+            key={workspace.mode?.id ?? "owner"}
             agentName={
               workspace.mode?.agentName?.trim() ||
               settings?.agentName?.trim() ||
@@ -30230,7 +30071,7 @@ function VaenyxWorkspace({
         ) : screen === "scheduled" ? (
           <ActivityPanel
             key={(workspace.mode?.id ?? "owner") + ":" + activityFocus}
-            goals={!!activityFocus}
+            goals={activityFocus>0} scheduled={activityFocus<0}
             allowApps={!workspace.mode && viewerIsOnServerMachine()}
             onOpenChat={openSourceConversation}
             tasks={workspace.tasks}

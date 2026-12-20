@@ -781,7 +781,15 @@ export function searchConversations(
 
 // Library v2 (Routine in Chat): the Journal + Gallery for a routine chat, scoped
 // to this conversation.
+export function fetchFamilyHome(modeId?:string) {
+  return requestJson<import("@vaenyx/contracts").FamilyHome>("/v1/family-home" + (modeId ? "?modeId="+encodeURIComponent(modeId):""),{cache:"no-store"});
+}
+export function changeFamilyHome(change:import("@vaenyx/contracts").HomeChange) {
+  return requestJson<import("@vaenyx/contracts").FamilyHome>("/v1/family-home",{method:"POST",body:JSON.stringify(change)});
+}
+
 export function fetchChatRoutineData(conversationId: string): Promise<{
+  inline?: Record<string,string>;
   journal: RoutineJournalEntry[];
   gallery: RoutineGalleryItem[];
   inputFields: RoutineInputField[];
@@ -804,13 +812,17 @@ export function runRoutineInChat(
   learn?: boolean,
   imageId?: string,
   language?: string,
+  inlineToolId?: string,
+  signal?: AbortSignal,
 ): Promise<RoutineRunResult | RoutineRunNeedsInput> {
   return requestJson<RoutineRunResult | RoutineRunNeedsInput>(
     `/v1/ask-vaenyx/conversations/${conversationId}/routine-run`,
     {
       method: "POST",
+      ...(signal ? {signal} : {}),
       body: JSON.stringify({
         content,
+        ...(inlineToolId ? {inlineToolId} : {}),
         ...(input ? { input, ...(learn ? { learn: true } : {}) } : {}),
         ...(imageId ? { imageId } : {}),
         ...(language ? { language } : {}),
@@ -2920,6 +2932,7 @@ export function readHouseholdSource(
   assetId: string,
   kind: "image" | "document",
   language: "en" | "zh",
+  signal?: AbortSignal,
 ) {
   return requestJson<{
     text: string;
@@ -2927,6 +2940,7 @@ export function readHouseholdSource(
     engineNote: string;
   }>("/v1/household/sources/read", {
     method: "POST",
+    ...(signal?{signal}:{}),
     body: JSON.stringify({ assetId, kind, language }),
   });
 }

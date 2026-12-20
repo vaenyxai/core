@@ -8,6 +8,27 @@ import {
 } from "./routine-result-view";
 
 describe("RoutineResultView", () => {
+  it("renders simple records as rows without treating output as markup or losing missing fields", () => {
+    const html = renderToStaticMarkup(
+      <RoutineResultView
+        output={{
+          items: [
+            { day: "Monday", note: "<script>" },
+            { day: "Friday", count: 0 },
+          ],
+          details: { name: "Apple" },
+          due: "2026-01-01",
+        }}
+      />,
+    );
+    expect(html).toContain("<table");
+    expect(html).toContain("count");
+    expect(html).toContain("Unknown");
+    expect(html).toContain("&lt;script&gt;");
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("<time");
+    expect(html).toContain("<dt>name</dt>");
+  });
   it("parses only bounded declarative fields and rejects future versions", () => {
     expect(
       parseRoutineView({

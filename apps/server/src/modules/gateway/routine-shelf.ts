@@ -7,7 +7,7 @@ import { authenticateOwner } from "../guard/auth.js";
 import { recordAudit } from "../guard/audit.js";
 
 const prefix = "routine_shelf_removed:";
-function removedIds(database: DatabaseHandle): string[] {
+export function removedIds(database: DatabaseHandle): string[] {
   return (
     database.sqlite
       .prepare(

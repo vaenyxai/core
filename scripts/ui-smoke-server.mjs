@@ -26,6 +26,10 @@ const child = spawn(process.execPath, ["apps/server/dist/index.js"], {
     NODE_ENV: "production",
     VAENYX_DATA_DIR: dataDirectory,
     VAENYX_SECRETS_DIR: secretsDirectory,
+    // New buttons must never land in the repository's fallback sample library.
+    // Start with the same shipped tools as a fresh installation.
+    VAENYX_LIBRARY_DIR: resolve(dataDirectory, "library", "methods"),
+    VAENYX_ROUTINES_DIR: resolve(dataDirectory, "library", "routines"),
     // Point the Codex backend at a binary that cannot exist, so the smoke
     // run behaves like a virgin machine no matter what the developer has
     // installed and signed into locally.

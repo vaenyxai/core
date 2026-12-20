@@ -91,6 +91,7 @@ interface TaskRow {
 }
 
 interface TaskConversationSeedRow {
+  mode_id: string | null;
   id: string;
   title: string;
   request: string;
@@ -258,7 +259,7 @@ function ensureTaskConversation(
   const task = database.sqlite
     .prepare(
       `SELECT tasks.id, tasks.title, tasks.request, tasks.result, tasks.status,
-              tasks.project_id, tasks.created_at, tasks.completed_at,
+              tasks.project_id, tasks.mode_id, tasks.created_at, tasks.completed_at,
               task_threads.id AS thread_id,
               task_threads.conversation_id
        FROM tasks
@@ -302,10 +303,10 @@ function ensureTaskConversation(
   database.sqlite
     .prepare(
       `INSERT INTO ask_vaenyx_conversations (
-        id, owner_id, title, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?)`,
+        id, owner_id, title, created_at, updated_at, mode_id
+      ) VALUES (?, ?, ?, ?, ?, ?)`,
     )
-    .run(conversationId, ownerId, task.title, task.created_at, completedAt);
+    .run(conversationId, ownerId, task.title, task.created_at, completedAt, task.mode_id);
 
   database.sqlite
     .prepare(
@@ -391,6 +392,7 @@ function getSourceChat(
   database: DatabaseHandle,
   sourceChatId: string | null | undefined,
   ownerId: string | null,
+  modeId: string | null,
 ): { id: string; title: string } | null {
   if (!sourceChatId) return null;
   if (!ownerId) throw new Error("SOURCE_CHAT_NOT_FOUND");
@@ -399,9 +401,9 @@ function getSourceChat(
     .prepare(
       `SELECT id, title
        FROM ask_vaenyx_conversations
-       WHERE id = ? AND owner_id = ?`,
+       WHERE id = ? AND owner_id = ? AND mode_id IS ?`,
     )
-    .get(sourceChatId, ownerId) as { id: string; title: string } | undefined;
+    .get(sourceChatId, ownerId, modeId) as { id: string; title: string } | undefined;
 
   if (!conversation) throw new Error("SOURCE_CHAT_NOT_FOUND");
   return conversation;
@@ -465,12 +467,13 @@ export function listSkills(database: DatabaseHandle): Skill[] {
 function listTaskProjectMemories(
   database: DatabaseHandle,
   projectId: string,
+  modeId: string | null,
 ): ReturnType<typeof listProjectMemories> {
   if (projectId === GENERAL_PROJECT_ID) {
     return [];
   }
 
-  return listProjectMemories(database, projectId);
+  return listProjectMemories(database, projectId, modeId);
 }
 
 export function listTasks(
@@ -547,6 +550,7 @@ export function createMockTask(
   input: CreateTaskRequest,
   sourceApp: AppProfile | null = null,
   ownerId: string | null = null,
+  modeId: string | null = null,
 ): Task {
   const project = database.sqlite
     .prepare("SELECT id, name FROM projects WHERE id = ?")
@@ -575,12 +579,13 @@ export function createMockTask(
     database,
     input.sourceChatId ?? null,
     ownerId,
+    modeId,
   );
   // App requests never read project memory (an App Profile has no project /
   // memory access); only the Owner's own tasks read memory.
   const memories = sourceApp
     ? []
-    : listTaskProjectMemories(database, project.id);
+    : listTaskProjectMemories(database, project.id, modeId);
   const result =
     skill?.id === "task-brief"
       ? createTaskBriefResult({
@@ -631,6 +636,7 @@ export function createMockTask(
     createdAt: now,
     updatedAt: now,
   });
+  stampTaskMode(database,id,modeId);
 
   return {
     id,
@@ -672,6 +678,7 @@ export async function createForgeTask(
   database: DatabaseHandle,
   input: CreateTaskRequest,
   ownerId: string | null = null,
+  modeId: string | null = null,
 ): Promise<Task> {
   if (input.projectId !== "vaenyx") {
     throw new Error("FORGE_PROJECT_NOT_ALLOWED");
@@ -693,11 +700,12 @@ export async function createForgeTask(
   const id = randomUUID();
   const now = new Date().toISOString();
   const title = request.length > 64 ? `${request.slice(0, 61)}...` : request;
-  const memories = listTaskProjectMemories(database, project.id);
+  const memories = listTaskProjectMemories(database, project.id, modeId);
   const sourceChat = getSourceChat(
     database,
     input.sourceChatId ?? null,
     ownerId,
+    modeId,
   );
 
   database.sqlite
@@ -728,6 +736,7 @@ export async function createForgeTask(
     createdAt: now,
     updatedAt: now,
   });
+  stampTaskMode(database,id,modeId);
 
   const prompt = buildForgePrompt({
     request,
@@ -786,6 +795,7 @@ export function createResearchTask(
   database: DatabaseHandle,
   input: CreateTaskRequest,
   ownerId: string | null = null,
+  modeId: string | null = null,
 ): Task {
   const project = database.sqlite
     .prepare("SELECT id, name FROM projects WHERE id = ?")
@@ -806,11 +816,12 @@ export function createResearchTask(
   const title =
     input.title?.trim() ||
     (request.length > 64 ? `${request.slice(0, 61)}...` : request);
-  const memories = listTaskProjectMemories(database, project.id);
+  const memories = listTaskProjectMemories(database, project.id, modeId);
   const sourceChat = getSourceChat(
     database,
     input.sourceChatId ?? null,
     ownerId,
+    modeId,
   );
 
   database.sqlite
@@ -841,6 +852,7 @@ export function createResearchTask(
     createdAt: now,
     updatedAt: now,
   });
+  stampTaskMode(database,id,modeId);
 
   const context = [
     buildResearchContext(memories),
@@ -1846,7 +1858,7 @@ function runTaskById(
   const task = database.sqlite
     .prepare(
       `SELECT tasks.id, tasks.request, tasks.skill_id, tasks.project_id,
-              tasks.agent, tasks.notify_on_change
+              tasks.agent, tasks.mode_id, tasks.notify_on_change
        FROM tasks
        WHERE tasks.id = ?
          AND tasks.harness = 'codex-harness'${scheduleFence}`,
@@ -1857,13 +1869,14 @@ function runTaskById(
         request: string;
         skill_id: string | null;
         project_id: string;
+        mode_id: string | null;
         agent: "Vaenyx" | "Forge";
         notify_on_change: number;
       }
     | undefined;
   if (!task) return false;
 
-  const memories = listTaskProjectMemories(database, task.project_id);
+  const memories = listTaskProjectMemories(database, task.project_id, task.mode_id);
   const resume =
     trigger === "manual" ? checkpointForRetry(database, taskId) : undefined;
   let run: (

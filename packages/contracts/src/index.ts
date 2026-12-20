@@ -1,3 +1,4 @@
+export * from "./family-home.js";
 export { SystemStatusSchema, type SystemStatus } from "./system-status.js";
 export {
   OWNER_SAFE_ERROR_CODES,

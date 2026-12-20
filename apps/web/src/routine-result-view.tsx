@@ -6,7 +6,6 @@ import { isDinnerView } from "./dinner-planner-data";
 import "./dinner-planner.css";
 import {
   MAX_FIELDS,
-  MAX_LIST_ITEMS,
   parseRoutineView,
   safeText,
   type ResultLanguage,
@@ -14,6 +13,7 @@ import {
 } from "./routine-result-format";
 import { legalFootnote } from "./i18n";
 import { DeclaredRoutineField } from "./routine-result-fields";
+import { FamilyValue } from "./family-value";
 
 export {
   formatRoutineValue,
@@ -103,7 +103,16 @@ export function RoutineResultView({
   if (output === null || output === undefined) {
     return <p className="settings-card-copy">{noResult}</p>;
   }
-  if (typeof output !== "object" || Array.isArray(output)) {
+  if (Array.isArray(output)) {
+    return (
+      <FamilyValue
+        label={language === "zh" ? "结果" : "Results"}
+        value={output}
+        language={language}
+      />
+    );
+  }
+  if (typeof output !== "object") {
     return <p>{safeText(output)}</p>;
   }
   const record = output as ValueRecord;
@@ -171,22 +180,16 @@ export function RoutineResultView({
         .filter(([key]) => key !== titleEntry?.[0])
         .map(([key, value]) => (
           <div className="routine-result-field" key={key}>
-            {Array.isArray(value) ? (
-              <ul>
-                {value.slice(0, MAX_LIST_ITEMS).map((item, index) => (
-                  <li key={`${key}-${index}`}>{safeText(item)}</li>
-                ))}
-              </ul>
-            ) : value !== null && typeof value === "object" ? (
-              <pre>{safeText(value)}</pre>
-            ) : (
-              <p>
-                <span className="routine-result-key">{key}: </span>
-                {safeText(value)}
-              </p>
-            )}
+            <FamilyValue label={key} value={value} language={language} />
           </div>
         ))}
+      {Object.keys(record).length > MAX_FIELDS && (
+        <p>
+          {language === "zh"
+            ? "还有更多内容未展示。"
+            : "More fields are not shown."}
+        </p>
+      )}
       {actions}
     </div>
   );

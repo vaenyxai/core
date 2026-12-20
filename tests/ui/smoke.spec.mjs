@@ -28,7 +28,9 @@ test("first run: owner setup → acceptance gate → model step → Library and 
   await expect(cont).toBeVisible({ timeout: 15_000 });
   await expect(cont).toBeDisabled();
   await expect(
-    page.getByRole("heading", { name: "Community Sharing (Not Available Yet)" }),
+    page.getByRole("heading", {
+      name: "Community Sharing (Not Available Yet)",
+    }),
   ).toBeVisible();
   const choices = page.locator(".acceptance-choices button");
   await expect(choices).toHaveText(["Interested", "Not interested"]);
@@ -53,32 +55,34 @@ test("first run: owner setup → acceptance gate → model step → Library and 
   // Completion page (spec section 4, step 4): what to try, and the phone
   // option. It must never be a dead end.
   await expect(
-    page.getByRole("heading", { name: "You're set up" }),
+    page.getByRole("heading", {
+      name: /Put Vaenyx on your phone|You're set up/,
+    }),
   ).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Start Using Vaenyx" }).click();
 
-  // Workspace loads into the chat portal; the sidebar Settings button opens
-  // the admin area whose tab row holds Library and Community side by side.
+  // Advanced Tools still reaches the library and the community browser.
+  // No outbound catalogue request is needed to check the disclosure.
+  await page.route("**/v1/library/catalogue", (r) =>
+    r.fulfill({ json: { methods: [], routines: [] } }),
+  );
   const settingsButton = page.locator(".sidebar-settings-button");
   await expect(settingsButton).toBeVisible({ timeout: 15_000 });
   await settingsButton.click();
-
-  const tabs = page.locator(".admin-tabs");
-  const libraryNav = tabs.getByRole("button", { name: "Library", exact: true });
-  const communityNav = tabs.getByRole("button", {
-    name: "Community",
-    exact: true,
-  });
-  await expect(libraryNav).toBeVisible();
-  await expect(communityNav).toBeVisible();
-
-  await libraryNav.click();
-  await expect(page.locator(".library-area").first()).toBeVisible();
-
-  await communityNav.click();
-  // The intro paragraph that states the Community-vs-Library difference.
+  await page
+    .locator(".admin-tabs")
+    .getByRole("button", { name: "Advanced Tools", exact: true })
+    .click();
+  const library = page.locator(".library-area").first();
+  await expect(library).toBeVisible();
   await expect(
-    page.getByText("published by people everywhere", { exact: false }),
+    library.getByRole("button", { name: "Community", exact: true }),
+  ).toBeVisible();
+  await library
+    .getByRole("button", { name: "+ Find in the community", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Find in the community", exact: true }),
   ).toBeVisible();
   // And the community disclaimer, which must never again imply that a person
   // reviews "Verified" items (legal v2.4 corrected exactly that overclaim).
@@ -86,10 +90,10 @@ test("first run: owner setup → acceptance gate → model step → Library and 
     page.getByText("automated checks passed", { exact: false }),
   ).toBeVisible();
 
-  // The box you type in belongs on the bottom edge of the screen, at every
-  // width. This is a layout claim, so it is measured in the browser rather
-  // than argued about. (A conversation's own composer needs a model to reach,
-  // so what is measured here is the new-chat screen — same rule, same shell.)
+  await page.getByRole("button", { name: "Close", exact: true }).last().click();
+
+  // Home puts the composer first and keeps all four initial shortcuts
+  // within reach. Verify actual geometry at phone and desktop sizes.
   await page
     .getByRole("button", { name: "Start a new Vaenyx conversation" })
     .click();
@@ -103,10 +107,11 @@ test("first run: owner setup → acceptance gate → model step → Library and 
     await page.setViewportSize(size);
     await page.waitForTimeout(150);
     const box = await composer.boundingBox();
-    const gap = size.height - (box.y + box.height);
-    expect(gap, `compose box bottom gap at ${size.width}x${size.height}`).toBeLessThan(
-      140,
-    );
-    expect(gap).toBeGreaterThanOrEqual(-2);
+    const grid = await page.locator(".family-home .family-grid").boundingBox();
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(grid.y);
+    expect(grid.y + grid.height).toBeLessThanOrEqual(size.height);
+    expect(grid.x).toBeGreaterThanOrEqual(0);
+    expect(grid.x + grid.width).toBeLessThanOrEqual(size.width);
   }
 });

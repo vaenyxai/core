@@ -1,0 +1,507 @@
+.portal-content .simple-compose-shell.family-shell {
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: min(100%, 39rem);
+  padding: clamp(2.2rem, 8vh, 5rem) 0 2rem;
+  gap: 1.3rem;
+}
+.portal-content .family-shell .simple-compose-panel {
+  flex: none;
+  gap: 0.65rem;
+  justify-content: flex-start;
+}
+.family-shell .simple-compose-header {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0 1.5rem;
+}
+.family-shell .simple-compose-header h2 {
+  font-size: clamp(1.1rem, 4vw, 1.4rem);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.family-sun {
+  font-size: 1.75rem;
+  line-height: 1;
+  color: #f2b894;
+}
+.family-intro {
+  text-align: center;
+  margin: 0 0 0.4rem;
+  font-size: 1rem;
+}
+.portal-content .family-shell .composer-disclaimer {
+  font-size: 0.78rem;
+  line-height: 1.45;
+  opacity: 1;
+  color: color-mix(in srgb, var(--text) 75%, transparent);
+}
+.portal-content .family-shell .composer-connect-hint {
+  min-height: 44px;
+  font-size: 0.9rem;
+}
+.portal-content .family-shell .simple-compose-panel {
+  padding-top: 0;
+}
+.family-shell .family-home .family-grid {
+  margin-top: 0.25rem;
+}
+.portal-content .family-compose {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border-radius: 1.3rem;
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  background: color-mix(in srgb, var(--bg-raised) 95%, var(--text));
+  gap: 0.5rem;
+  padding: 0.65rem;
+  box-shadow: 0 8px 24px #0001;
+}
+.portal-content .family-compose textarea {
+  grid-column: 1/-1;
+  min-height: 2.8rem;
+  padding: 0.25rem;
+  width: 100%;
+  font-size: 1rem;
+  color: var(--text);
+  line-height: 1.4;
+}
+.portal-content .family-compose textarea::placeholder {
+  color: color-mix(in srgb, var(--text) 68%, transparent);
+}
+.family-actions,
+.family-row,
+.family-line,
+.family-home nav,
+.family-dialog header,
+.family-check {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.family-line,
+.family-actions,
+.family-row {
+  flex-wrap: wrap;
+}
+.family-actions {
+  gap: 0.24rem;
+}
+.family-row,
+.family-dialog header {
+  justify-content: space-between;
+}
+.family-dialog .mic-button,
+.family-actions .mic-button,
+.portal-content .family-compose > .primary-button,
+.family-dialog button,
+.family-talk-toggle,
+.family-rate,
+.family-home button,
+.family-home summary,
+.family-model summary,
+.family-dialog summary,
+.family-dialog select,
+.family-dialog input:not([type="checkbox"]),
+.family-dialog textarea {
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+  background: var(--accent-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.92rem;
+  line-height: 1.3;
+  min-height: 48px;
+  padding: 0.5rem 0.8rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.family-model summary,
+.family-home summary,
+.family-dialog summary {
+  background: none;
+  padding: 0.65rem 0.25rem;
+  font-size: 0.88rem;
+  text-align: center;
+}
+.family-model .composer-status {
+  flex-wrap: wrap;
+}
+.family-home nav {
+  gap: 0.35rem;
+  margin-top: 0.85rem;
+  align-items: stretch;
+}
+.family-home nav button {
+  flex: 1;
+  padding: 0.45rem 0.1rem;
+  background: transparent;
+  border-color: var(--border);
+  font-size: 0.88rem;
+}
+.family-dialog button:disabled,
+.family-compose button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.family-dialog button.primary-button,
+.portal-content .family-compose > .primary-button,
+.family-dialog button[aria-pressed="true"],
+.family-talk-toggle[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 650;
+}
+.family-home button:hover,
+.family-dialog button:not(:disabled):hover,
+.family-actions .mic-button:hover {
+  border-color: var(--accent);
+}
+.family-actions .mic-button,
+.family-dialog .mic-button,
+.message-speak .voice-bubble-play {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  width: auto;
+  height: auto;
+  min-width: 48px;
+  padding: 0.5rem;
+  font-weight: 550;
+  font-size: 0.88rem;
+}
+.family-actions .mic-button {
+  background: transparent;
+}
+.family-actions .mic-button--idle,
+.family-dialog .mic-button--idle,
+.family-actions .mic-button--recording {
+  color: #201711;
+  background: #f2b6a2;
+  border-radius: 0.86rem;
+  padding-inline: 1rem;
+}
+.family-actions .line-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}
+.family-actions[data-recording="true"] {
+  grid-column: 1/-1;
+}
+.family-actions[data-recording="true"] > .mic-button {
+  display: none;
+}
+.family-actions .mic-record-group,
+.family-dialog .mic-record-group {
+  flex-wrap: wrap;
+  padding: 0.3rem;
+  border-radius: 1rem;
+  font-size: 0.92rem;
+}
+.family-rate,
+.family-talk-toggle,
+.message-speak .voice-bubble-play {
+  background: transparent;
+  color: inherit;
+  min-height: 44px;
+  font-size: 0.8rem;
+  padding: 0.25rem;
+}
+.family-talk-toggle[aria-pressed="true"] {
+  padding: 0.4rem 0.8rem;
+}
+.family-rate[aria-pressed="true"] {
+  text-decoration: underline;
+}
+.family-dialog .family-error,
+.family-error,
+.family-dialog [role="alert"],
+.family-home [role="alert"] {
+  color: var(--err);
+  width: 100%;
+  font-size: 0.94rem;
+  overflow-wrap: anywhere;
+}
+.family-home h3,
+.family-dialog h2,
+.family-dialog h3 {
+  margin: 0;
+  font-size: 1.12rem;
+}
+.family-home .family-link {
+  padding: 0 0.3rem;
+  background: transparent;
+  font-size: 0.85rem;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.family-grid {
+  display: grid;
+  gap: 0.65rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.family-grid .family-tile {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.7rem;
+  justify-content: flex-start;
+  min-height: 4.7rem;
+  padding: 0.75rem 1rem;
+  margin: 0;
+  letter-spacing: 0;
+  font-size: 1.04rem;
+  font-weight: 600;
+  background: var(--bg-raised);
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  border-radius: 1rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.family-tile svg {
+  flex: none;
+  color: #eeb8a0;
+}
+.family-tile svg[data-symbol="list"] {
+  color: #b6d4b1;
+}
+.family-tile svg[data-symbol="letter"] {
+  color: #abc9ed;
+}
+.family-tile svg[data-symbol="shield"] {
+  color: #d6c0ed;
+}
+.family-dialog {
+  width: min(94vw, 31rem);
+  max-height: min(88dvh, 44rem);
+  padding: 0 1rem 1rem;
+  background: var(--bg-raised);
+  color: var(--text);
+  border-radius: 1.1rem;
+  border: 1px solid var(--border);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.family-dialog::backdrop {
+  background: #000a;
+}
+.family-dialog header {
+  position: sticky;
+  top: 0;
+  background: var(--bg-raised);
+  z-index: 2;
+  padding: 0.75rem 0;
+}
+.family-dialog header button {
+  background: transparent;
+  text-decoration: underline;
+}
+.family-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+.family-dialog[open] > * {
+  flex-shrink: 0;
+}
+.family-dialog input:not([type="checkbox"]),
+.family-dialog select,
+.family-dialog textarea {
+  display: block;
+  margin-top: 0.3rem;
+  background: var(--bg);
+  border-color: var(--border);
+  font-size: 1rem;
+  cursor: auto;
+  width: 100%;
+}
+.family-dialog [type="checkbox"] {
+  width: 1.45rem;
+  height: 1.45rem;
+  accent-color: var(--accent);
+  flex: none;
+}
+.family-dialog .family-check {
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  cursor: pointer;
+}
+.family-check s {
+  opacity: 0.7;
+}
+.family-dialog .family-row {
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--border);
+}
+.family-dialog .family-row strong {
+  flex: 1;
+  min-width: 5rem;
+}
+.family-preview {
+  background: var(--bg);
+  padding: 1rem;
+  border-radius: 1rem;
+  line-height: 1.75;
+}
+.family-preview button {
+  margin-top: 0.7rem;
+  width: 100%;
+}
+.family-records {
+  display: grid;
+  gap: 0.5rem;
+}
+.family-records button {
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+.family-records small {
+  flex: none;
+}
+.family-home details button {
+  display: block;
+  width: 100%;
+  margin: 0.4rem 0;
+  text-align: left;
+}
+.family-result {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ask-vaenyx-message .message-footer {
+  flex-wrap: wrap;
+  color: var(--text-muted);
+}
+.ask-vaenyx-message .message-footer .message-speak .voice-bubble-play {
+  width: auto;
+  height: auto;
+  min-height: 44px;
+  border-radius: 12px;
+  gap: 0.3rem;
+}
+.message-footer .message-speak {
+  flex-wrap: wrap;
+}
+.message-footer .report-reply-menu[open] > button {
+  inset-inline-end: 0;
+  inset-inline-start: auto;
+  color: var(--text);
+}
+.message-footer .report-reply-menu[open] > .family-save {
+  inset-block-end: calc(100% + 3.3rem);
+}
+.routine-draft-review .modal-actions {
+  flex-wrap: wrap;
+}
+.routine-draft-name input {
+  width: 100%;
+  font-size: 1rem;
+  min-height: 48px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.5rem;
+}
+.family-result h3 {
+  font-size: 0.94rem;
+  color: var(--accent);
+  margin: 0 0 0.5rem;
+}
+.family-home :focus-visible,
+.family-dialog :focus-visible,
+.family-actions :focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 640px) {
+  .portal-content .simple-compose-shell.family-shell {
+    padding: 1.25rem 0.2rem 2rem;
+    gap: 0.6rem;
+  }
+  .family-grid {
+    gap: 0.5rem;
+  }
+  .family-grid .family-tile {
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.42rem;
+    min-height: 5.3rem;
+    font-size: 1rem;
+    padding: 0.65rem 0.25rem;
+    text-align: center;
+  }
+  .portal-content .family-compose {
+    padding: 0.5rem;
+    gap: 0.35rem;
+  }
+  .family-actions {
+    gap: 0.18rem;
+    justify-content: space-between;
+  }
+  .family-actions > .mic-button {
+    min-width: 44px;
+    padding: 0.3rem 0.22rem;
+    flex-direction: column;
+    gap: 0.19rem;
+    font-size: 0.77rem;
+  }
+  .family-actions > .mic-button--idle {
+    padding-inline: 0.6rem;
+  }
+  .portal-content .family-compose > .primary-button {
+    min-width: 48px;
+    padding: 0.45rem 0.55rem;
+  }
+  .family-actions .mic-bars {
+    display: none;
+  }
+  .family-home nav button {
+    font-size: 0.82rem;
+  }
+  .family-dialog {
+    padding-inline: 0.7rem;
+  }
+  .family-row .family-line {
+    gap: 0.15rem;
+  }
+  .family-row button {
+    padding: 0.4rem;
+  }
+  .family-dialog .mic-record-group .mic-bars {
+    display: none;
+  }
+}
+@media (max-width: 355px) {
+  .family-actions > .mic-button {
+    min-width: 44px;
+    padding-inline: 0;
+  }
+  .family-actions {
+    gap: 0.08rem;
+  }
+  .portal-content .family-compose > .primary-button {
+    padding-inline: 0.24rem;
+  }
+  .portal-content .family-compose {
+    padding: 0.35rem;
+  }
+  .family-actions > .mic-button--idle {
+    padding-inline: 0.28rem;
+  }
+  .family-actions .mic-record-group {
+    justify-content: center;
+  }
+}

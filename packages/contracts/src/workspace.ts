@@ -3382,6 +3382,8 @@ export const RoutineInputFieldSchema = Type.Object(
 export const RoutineRunChatRequestSchema = Type.Object(
   {
     content: Type.String({ minLength: 1 }),
+    // Run one tool in a normal chat without attaching it to future turns.
+    inlineToolId: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
     // Present = the Owner confirmed these parsed fields; run with them as-is.
     input: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
     // With `input`: the Owner edited the parsed fields, so save this

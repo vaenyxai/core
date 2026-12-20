@@ -73,11 +73,11 @@ export type CapabilityNarrowing = (declared: Capability[]) => Capability[];
 
 // Default: run the step's Method through the model backend with its few-shot
 // examples — the same path as the Method test-run.
-function defaultStepRunner(libraryDirectory: string): RoutineStepRunner {
+function defaultStepRunner(libraryDirectory: string, skipExamples = false): RoutineStepRunner {
   return (method, input, signal, allowed) =>
     executeMethod(
       method,
-      loadMethodExamples(libraryDirectory, method.id),
+      skipExamples ? [] : loadMethodExamples(libraryDirectory, method.id),
       input,
       signal,
       allowed,
@@ -94,6 +94,7 @@ export async function runRoutine(
   options: {
     chatId?: string | null;
     runStep?: RoutineStepRunner;
+    skipOwnerExamples?: boolean;
     // External (token) runs are stateless: run the flow, return the result, and
     // write nothing to the owner's local Journal/Gallery (the app keeps its data).
     stateless?: boolean;
@@ -128,7 +129,7 @@ export async function runRoutine(
 
   const stateless = options.stateless === true;
   const chatId = options.chatId ?? null;
-  const runStep = options.runStep ?? defaultStepRunner(libraryDirectory);
+  const runStep = options.runStep ?? defaultStepRunner(libraryDirectory, options.skipOwnerExamples);
   const narrow = options.narrow ?? ((declared: Capability[]) => declared);
 
   const journalEntry =
