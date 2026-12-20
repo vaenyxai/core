@@ -552,6 +552,11 @@ export function routinePlanPrompt(
     '      "outputSchema" (JSON Schema), "tags": [..] } }',
     "  ]",
     "}",
+    ...(extraFields.length ? [
+      "Write all visible labels and summaries in the request language. Use a short action as the name, preserving any requested name. Avoid jargon.",
+      "For a simple spoken or typed transformation, use one one-shot step with one required string named text for input and result for output. Preserve the requested output language.",
+      "Use short separate points for any list. Write a reusable recipe, never run it or promise background actions.",
+    ] : []),
     "Use as few steps as the job needs. Output ONLY the JSON object, no fences.",
     "",
     "Owner's description:",

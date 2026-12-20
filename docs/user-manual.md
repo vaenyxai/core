@@ -141,6 +141,7 @@ Read this inside the app: **Settings → Manual**.
 ## 3. Chatting
 
 - **Home** — type a question and press **Send**, or use **Talk**, **Camera**, **Photos** or **File**. Voice and photo controls appear when their engines are connected.
+- **Talk** starts listening after you grant microphone access. Wait for **Listening**, speak, then tap **Send**. **Cancel** discards the recording. If Vaenyx did not hear you, tap **Talk** to try again.
 - **Talk Back and Forth** — in a regular chat, turn it on to start listening. Press **Send** at the end of each turn. Listening resumes after the spoken reply finishes. Tap **End** or leave the chat to stop. Leaving the app cancels recording. Press **Listen** or **Slower** on a reply to hear it again at your pace.
 - **My Lists** — try “Make a shopping list, eggs, milk”. Check the preview and save. Tick an item, remove one or undo your last change. You can keep 12 lists with up to 100 items each. Lists are stored on your Vaenyx computer separately for each Mode. Reload if another device edited first. Spoken entries use the configured hearing engine.
 - **My History** opens earlier chats in this Mode. **My Schedule** shows recurring work. Check the task and adjust the time. Confirming runs it once now, then repeats on the computer’s local clock. Cancel to change the request. Each run can use model credit.
@@ -163,7 +164,7 @@ Read this inside the app: **Settings → Manual**.
   needs confirmation still needs that confirmation.
 - **Speak instead of typing** — the microphone button. Needs the **Hearing** row
   switched on with an engine (Settings → AI Settings → Capabilities).
-- **Hear the answer** — the ▶ button at the bottom-right of any reply. It reads
+- **Hear the answer** — tap **Listen** under the reply. It reads
   a summary, not the punctuation. Vaenyx speaks back on its own only when you
   spoke to it. With **Speaking** switched off (AI Settings → Capabilities) the
   button is not there at all — replaying a voice message you recorded yourself
@@ -174,13 +175,12 @@ Read this inside the app: **Settings → Manual**.
   happened — your corrections included — and shows it: what it will do, what
   you give it, the corrections it keeps, its steps and Capabilities. If
   something essential is unclear it asks one question first; skipping it saves
-  nothing. You can also open **⋯ → Save as a Button** under the latest reply in a regular chat. You can change the button name before saving. **Save** keeps the helper in **My Tools**. **Save and Pin to Home**
-  puts a button on Home if there is room. This chat stays open for other questions.
-- **Make a button** — say “Make a button that turns school notices into a checklist”.
-  You can also request a Method by name. Vaenyx
-  drafts it and shows the same review: what it will do, what you give it, its
-  steps and Capabilities. If one essential detail is missing it asks one
-  question first; skipping it drafts nothing. Nothing is saved and nothing
+  nothing. You can also choose **⋯ → Save as a Button** under the latest reply in a regular chat.
+- **Make a button** in the main workspace. Tap **Talk** and say “Make a button to translate what I say into English”. You can also type. If you just say “Make a button”, Vaenyx asks what it should do.
+  - Check the name, what it does and what to give it. Change the name if you like. **Show Steps** has the details. **Cancel** creates no button.
+  - **Add to Home** saves it and puts it on Home if there is room. **Save in My Tools Only** skips the shortcut. If Home is full, use **Edit Home** to pick your shortcuts.
+  - Tap **Use It Now**, or open the button later on Home. Speak or type your next sentence. Tap **Home** to return. Use **Listen** to hear the answer again when Speaking is on.
+  - Saving a button does not start a schedule. You can still request a Method by name and review it before saving.
   appears in the Library until you press **Save**; **Cancel** leaves nothing.
 - **Send a photo** — use Camera or Photos with a connected vision engine.
   You can send a photo on its own. You do not have to
@@ -1215,7 +1215,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.33-dev** · last updated 2026-12-20.
+Manual for **v0.4.14.34-dev** · last updated 2026-12-20.
 Keep this file up to date whenever a feature changes.
 
 

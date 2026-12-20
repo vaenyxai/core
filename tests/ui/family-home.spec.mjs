@@ -216,15 +216,60 @@ test("family home, phone controls, list recovery and repeat confirmation", async
   await page.getByLabel("Reply Options").last().click();
   await btn("Save as a Button").click();
   await page.getByLabel("Button Name").fill("Read my letters");
-  await btn("Save and Pin to Home").click();
-  await expect(page.getByText(/Added to Home/).first()).toBeVisible();
+  await btn("Add to Home").click();
+  await expect(dialog).toContainText("Added to Home");
+  await expect(btn("Use It Now")).toBeInViewport();
+  await btn("Use It Now").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(".ask-vaenyx-chat-header")).toContainText(
+    "Read my letters",
+  );
+  await page.locator(".family-go-home").click();
+  await expect(home.getByText("Read my letters")).toBeVisible();
   const data = await page.evaluate(() =>
     fetch("/v1/family-home").then((r) => r.json()),
   );
   expect(data.pins).toHaveLength(5);
+  await page.unroute("**/classify");
+  let previews = 0;
+  await page.route("**/v1/creation-drafts", (r) => {
+    previews++;
+    return r.fulfill({
+      json: {
+        kind: "routine",
+        plan: {
+          name: "My translation",
+          description: "Translate to English",
+          mode: "one-shot",
+          steps: [{ title: "Translate", reuse: "vaenyx-family-notices" }],
+        },
+        summary: {
+          does: "Translate to English",
+          input: "A sentence",
+          capabilities: [],
+          corrections: [],
+        },
+      },
+    });
+  });
+  await page
+    .getByPlaceholder("Ask anything")
+    .fill("Make a button to translate what I say into English");
+  await btn("Send").click();
+  await expect(dialog).toContainText("Translate to English");
+  await expect(btn("Add to Home")).toBeInViewport();
+  await btn("Cancel").click();
+  await expect(dialog).toHaveCount(0);
+  expect(previews).toBe(1);
+  expect(
+    await page.evaluate(
+      async () => (await (await fetch("/v1/family-home")).json()).pins,
+    ),
+  ).toEqual(data.pins);
   await page.evaluate(() => localStorage.setItem("vaenyx.lang", "zh"));
   await page.goto("/");
   await expect(page.getByText("我的常用")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
   await expect(home.getByText("Read my letters")).toBeVisible();
   await page.screenshot({ path: info.outputPath("zh.png"), fullPage: true });
   await page.getByText("我的清单", { exact: true }).click();

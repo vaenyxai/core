@@ -5,9 +5,10 @@
 // pick (~60 MB each). The voice is chosen per utterance by the text's
 // language. Deliberately OUTSIDE the database folder so backups stay small.
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { encodePinyin } from "./voice-pinyin.js";
 import { createWriteStream, existsSync, mkdirSync, rmSync } from "node:fs";
-import { rename, rm } from "node:fs/promises";
+import { readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -87,7 +88,8 @@ const VOICE_CATALOG: LocalVoice[] = [
   },
 ];
 
-export const DEFAULT_ZH_VOICE = "zh_CN-chaowen-medium";
+const PINYIN_VOICE_ID = "zh_CN-chaowen-medium";
+export const DEFAULT_ZH_VOICE = PINYIN_VOICE_ID;
 export const DEFAULT_EN_VOICE = "en_US-amy-medium";
 
 export function localVoiceCatalogEntry(id: string): LocalVoice | null {
@@ -171,9 +173,10 @@ export function getLocalTtsStatus(dataDirectory: string): {
       installed && installState.status !== "downloading"
         ? "ready"
         : installState.status,
-    progress: installed && installState.status !== "downloading"
-      ? 100
-      : installState.progress,
+    progress:
+      installed && installState.status !== "downloading"
+        ? 100
+        : installState.progress,
     detail: installState.detail,
     voices: VOICE_CATALOG.map(({ id, lang, label }) => ({
       id,
@@ -209,9 +212,7 @@ async function downloadFile(
   // name, so a crash mid-download never leaves a plausible-looking model.
   const partial = `${destination}.part`;
   await pipeline(
-    Readable.fromWeb(
-      response.body as import("node:stream/web").ReadableStream,
-    ),
+    Readable.fromWeb(response.body as import("node:stream/web").ReadableStream),
     counter,
     createWriteStream(partial),
   );
@@ -379,8 +380,8 @@ export async function synthesizeLocalSpeech(
   const wantsChinese = /[一-鿿]/.test(text);
   const lang = wantsChinese ? "zh" : "en";
   const preferred = wantsChinese
-    ? preferences?.zhVoice ?? DEFAULT_ZH_VOICE
-    : preferences?.enVoice ?? DEFAULT_EN_VOICE;
+    ? (preferences?.zhVoice ?? DEFAULT_ZH_VOICE)
+    : (preferences?.enVoice ?? DEFAULT_EN_VOICE);
   // Falls back to whatever of that language IS on disk, rather than to the
   // default id — which may itself be the one that was never downloaded.
   const voiceId =
@@ -388,47 +389,74 @@ export async function synthesizeLocalSpeech(
     firstDownloadedVoice(dataDirectory, wantsChinese ? "en" : "zh");
   if (!voiceId) throw new Error("LOCAL_TTS_NOT_INSTALLED");
   const hash = createHash("sha256")
-    .update(`local:${voiceId}\n${text}`)
+    .update(
+      `local:${voiceId === PINYIN_VOICE_ID ? "pinyin1:" : ""}${voiceId}\n${text}`,
+    )
     .digest("hex")
     .slice(0, 16);
   const audioId = `tts-${hash}.wav`;
   const directory = resolve(dataDirectory, "voice");
   const outputPath = resolve(directory, audioId);
-  if (existsSync(outputPath)) return audioId;
+  if (await usableWave(outputPath)) return audioId;
   mkdirSync(directory, { recursive: true });
 
+  // A failed Piper process can leave a zero-byte WAV. Never publish that
+  // partial output or let two concurrent requests share a scratch file.
+  const scratch = resolve(directory, randomUUID());
+  const part = scratch + ".wav";
+  const model = voicePath(dataDirectory, voiceId);
+  const args = ["--model", model, "--output_file", part];
+  let input = text.replaceAll(/\s*\n\s*/g, " ");
+  try {
+    if (voiceId === PINYIN_VOICE_ID) {
+      const config = JSON.parse(await readFile(model + ".json", "utf8"));
+      if (config.phoneme_type === "pinyin") {
+        const encoded = encodePinyin(input, config);
+        input = encoded.input;
+        await writeFile(scratch + ".json", JSON.stringify(encoded.config), {
+          flag: "wx",
+        });
+        args.push("--config", scratch + ".json");
+      }
+    }
+    await runPiper(dataDirectory, args, input);
+    if (!(await usableWave(part))) throw new Error("LOCAL_TTS_EMPTY");
+    await rename(part, outputPath);
+    return audioId;
+  } finally {
+    await Promise.all(
+      [part, scratch + ".json"].map((file) =>
+        rm(file, { force: true }).catch(() => undefined),
+      ),
+    );
+  }
+}
+
+async function usableWave(path: string) {
+  return ((await stat(path).catch(() => null))?.size ?? 0) > 44;
+}
+
+async function runPiper(dataDirectory: string, args: string[], input: string) {
   const executable = piperExecutable(dataDirectory);
   await new Promise<void>((resolvePromise, rejectPromise) => {
-    const child = spawn(
-      executable,
-      [
-        "--model",
-        voicePath(dataDirectory, voiceId),
-        "--output_file",
-        outputPath,
-      ],
-      {
-        // espeak-ng-data sits next to piper.exe; run from there so the
-        // engine finds it without extra flags.
-        cwd: resolve(localTtsRoot(dataDirectory), "piper"),
-        stdio: ["pipe", "ignore", "ignore"],
-      },
-    );
+    const child = spawn(executable, args, {
+      cwd: resolve(localTtsRoot(dataDirectory), "piper"),
+      stdio: ["pipe", "ignore", "ignore"],
+    });
     const timer = setTimeout(() => {
       child.kill();
       rejectPromise(new Error("LOCAL_TTS_TIMEOUT"));
     }, 60_000);
+    child.stdin.on("error", rejectPromise);
     child.on("error", (error) => {
       clearTimeout(timer);
       rejectPromise(error);
     });
-    child.on("exit", (code) => {
+    child.on("close", (code) => {
       clearTimeout(timer);
-      if (code === 0 && existsSync(outputPath)) resolvePromise();
+      if (code === 0) resolvePromise();
       else rejectPromise(new Error(`LOCAL_TTS_FAILED:${code}`));
     });
-    child.stdin.write(`${text.replaceAll(/\s*\n\s*/g, " ")}\n`, "utf8");
-    child.stdin.end();
+    child.stdin.end(input + "\n", "utf8");
   });
-  return audioId;
 }

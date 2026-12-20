@@ -1168,8 +1168,10 @@ export function draftRoutineFromConversation(
 export function draftFromDescription(
   kind: "method" | "routine",
   description: string,
+  signal?: AbortSignal,
 ): Promise<DescriptionDraft> {
   return requestJson<DescriptionDraft>("/v1/creation-drafts", {
+    signal,
     method: "POST",
     body: JSON.stringify({ kind, description }),
   });

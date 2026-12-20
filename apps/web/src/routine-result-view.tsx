@@ -44,7 +44,7 @@ function ResultActions({
       ) : null}
       {onRerun ? (
         <button className="text-button" onClick={onRerun} type="button">
-          {language === "zh" ? "重跑" : "Rerun"}
+          {language === "zh" ? "再做一次" : "Rerun"}
         </button>
       ) : null}
     </div>
@@ -164,6 +164,16 @@ export function RoutineResultView({
   const entries = Object.entries(record).slice(0, MAX_FIELDS);
   if (entries.length === 0) {
     return <p className="settings-card-copy">{noResult}</p>;
+  }
+  const single = entries.length === 1 ? entries[0] : null;
+  if (single && /^(?:result|text|translation|translated|translated_?text|answer|output)$/i.test(single[0])
+      && typeof single[1] === "string" && single[1].trim()) {
+    return (
+      <div className="routine-result">
+        <p className="family-answer">{single[1]}</p>
+        {actions}
+      </div>
+    );
   }
   const titleEntry = entries.find(
     ([key, value]) =>

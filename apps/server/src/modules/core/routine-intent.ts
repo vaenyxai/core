@@ -17,6 +17,7 @@ import type { DatabaseHandle } from "../../db/database.js";
 import { getDefaultProvider } from "../models/registry.js";
 
 import { listAskVaenyxMessages } from "./ask-vaenyx.js";
+import { askButtonPurpose, buttonDescription, buttonRequest } from "./button-request.js";
 import { listMethodSummaries } from "./methods.js";
 import { listRoutineSummaries } from "./routines.js";
 
@@ -100,6 +101,18 @@ export async function classifyRoutineIntent(
     note: "",
   };
 
+  const messages = listAskVaenyxMessages(database, conversationId, ownerId);
+  if (!familyMode && !signal.aborted) {
+    const description = buttonDescription(content, messages.at(-1));
+    const request = buttonRequest(description);
+    if (request === "draft") {
+      return { ...none, decision: "create-routine", createDescription: description.trim() };
+    }
+    if (request === "ask") {
+      return { ...none, decision: "clarify-create", clarifyQuestion: askButtonPurpose(/[一-鿿]/.test(content)) };
+    }
+  }
+
   const routines = listRoutineSummaries(routinesDirectory).filter(r=>!available || available.has(r.id));
   const catalogue =
     routines.length > 0
@@ -124,7 +137,7 @@ export async function classifyRoutineIntent(
           .join("\n")
       : "(none installed)";
 
-  const history = listAskVaenyxMessages(database, conversationId, ownerId)
+  const history = messages
     .filter(
       (message) =>
         !(message.role === "assistant" && message.status === "failed"),

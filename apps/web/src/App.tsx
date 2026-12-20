@@ -1,3 +1,4 @@
+import { silentRecording } from "./voice-silence";
 import {RelayModelRouting} from "./RelayModelRouting";
 import {RelayApiConnections} from "./RelayApiConnections";
 import { RelayConnectPanel } from "./RelayConnectPanel.js";
@@ -944,7 +945,7 @@ function AuthScreen({
     setError(null);
 
     if (bootstrap.setupRequired && password !== confirmPassword) {
-      setError("The two passwords do not match.");
+      setError(lang === "zh" ? "两次输入的密码不一样，请再试一次。" : "The two passwords do not match.");
       return;
     }
 
@@ -993,13 +994,17 @@ function AuthScreen({
         </div>
 
         <p className="eyebrow">
-          {bootstrap.setupRequired ? "Private setup" : "Owner login"}
+          {lang === "zh" ? (bootstrap.setupRequired ? "首次设置" : "登录") : bootstrap.setupRequired ? "Private setup" : "Owner login"}
         </p>
         <h1>
-          {bootstrap.setupRequired ? "Create your Vaenyx." : "Unlock Vaenyx."}
+          {lang === "zh" ? (bootstrap.setupRequired ? "设置你的 Vaenyx" : "打开 Vaenyx") : bootstrap.setupRequired ? "Create your Vaenyx." : "Unlock Vaenyx."}
         </h1>
         <p className="auth-description">
-          {bootstrap.setupRequired
+          {lang === "zh"
+            ? bootstrap.setupRequired
+              ? "设置一个密码，以后用它打开 Vaenyx。"
+              : bootstrap.owner?.name ? `欢迎回来，${bootstrap.owner.name}。` : "欢迎回来。"
+            : bootstrap.setupRequired
             ? "One owner. One local password. This stays on this computer."
             : `Welcome back, ${bootstrap.owner?.name ?? "Owner"}.`}
         </p>
@@ -1007,12 +1012,12 @@ function AuthScreen({
         <form className="auth-form" onSubmit={submit}>
           {bootstrap.setupRequired ? (
             <label>
-              Owner name
+              {lang === "zh" ? "你的名字" : "Owner name"}
               <input
                 autoComplete="name"
                 maxLength={80}
                 onChange={(event) => setName(event.target.value)}
-                placeholder="John"
+                placeholder={lang === "zh" ? "怎么称呼你" : "John"}
                 required
                 value={name}
               />
@@ -1020,7 +1025,7 @@ function AuthScreen({
           ) : null}
 
           <label>
-            Password
+            {lang === "zh" ? "密码" : "Password"}
             <input
               autoComplete={
                 bootstrap.setupRequired ? "new-password" : "current-password"
@@ -1029,8 +1034,8 @@ function AuthScreen({
               onChange={(event) => setPassword(event.target.value)}
               placeholder={
                 bootstrap.setupRequired
-                  ? "At least 6 characters"
-                  : "Enter your password"
+                  ? lang === "zh" ? "至少 6 个字符" : "At least 6 characters"
+                  : lang === "zh" ? "输入 Vaenyx 密码" : "Enter your password"
               }
               required
               type="password"
@@ -1040,12 +1045,12 @@ function AuthScreen({
 
           {bootstrap.setupRequired ? (
             <label>
-              Confirm password
+              {lang === "zh" ? "再输入一次密码" : "Confirm password"}
               <input
                 autoComplete="new-password"
                 minLength={6}
                 onChange={(event) => setConfirmPassword(event.target.value)}
-                placeholder="Enter it again"
+                placeholder={lang === "zh" ? "确认密码" : "Enter it again"}
                 required
                 type="password"
                 value={confirmPassword}
@@ -1060,7 +1065,7 @@ function AuthScreen({
             disabled={submitting}
             type="submit"
           >
-            {submitting
+            {lang === "zh" ? (submitting ? "请稍等…" : bootstrap.setupRequired ? "完成设置" : "登录") : submitting
               ? "Please wait..."
               : bootstrap.setupRequired
                 ? "Create Vaenyx"
@@ -1074,7 +1079,7 @@ function AuthScreen({
             asks about subscriptions, keys and the phone in order, every
             fresh account, right after Create. */}
         <p className="privacy-note">
-          {window.location.hostname === "localhost"
+          {lang === "zh" ? (bootstrap.setupRequired ? "请记住这个密码，下次登录时会用到。" : "请输入在电脑上设置的 Vaenyx 密码。") : window.location.hostname === "localhost"
             ? "Local-first / Owner-controlled"
             : "Sign in to the Vaenyx workspace on your computer"}
         </p>
@@ -1794,7 +1799,10 @@ function SpeakButton({
       audio.playbackRate=rate.current;
       await audio.play();
       setState("playing");
-    } catch {
+    } catch (error) {
+      if (sessionRef.current === session && error instanceof DOMException && error.name === "NotAllowedError") {
+        showErrorToast(lang === "zh" ? "点「听一听」就能听到回答。" : "Tap Listen to hear the reply.");
+      }
       if (sessionRef.current === session) setState("idle");
     }
   }
@@ -1863,8 +1871,10 @@ function SpeakButton({
       // and chaining chunks through the same element keeps the blessing.
       let audio = audioRef.current;
       if (!audio) {
-        const created = new Audio(SILENT_WAV);
-        void created.play().catch(() => undefined);
+        const primed = autoStart ? voiceReplyAudio : null;
+        if (primed) voiceReplyAudio = null;
+        const created = primed ?? new Audio(SILENT_WAV);
+        if (!primed) void created.play().catch(() => undefined);
         created.onended = () => {
           if (!clipLoadedRef.current) return;
           void playChunk(created, indexRef.current + 1, sessionRef.current);
@@ -2028,6 +2038,17 @@ function cleanSpeechText(text: string): string {
 // One reply speaks at a time: starting a new playback (or flipping the toggle
 // off) silences whatever is still talking — TTS audio and device speech both.
 let currentReplyAudio: HTMLAudioElement | null = null;
+// Android WebView needs a tap on the actual media element. The response
+// arrives well after the recording tap, so reserve it on Done, once.
+let voiceReplyAudio: HTMLAudioElement | null = null;
+
+function prepareVoiceReply() {
+  const audio = new Audio(SILENT_WAV);
+  voiceReplyAudio = audio;
+  void audio.play().catch(() => {
+    if (voiceReplyAudio === audio) voiceReplyAudio = null;
+  });
+}
 
 function stopReplySpeech(): void {
   currentReplyAudio?.pause();
@@ -2045,6 +2066,7 @@ function stopReplySpeech(): void {
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) return;
+    voiceReplyAudio = null;
     currentReplyAudio?.pause();
     try {
       window.speechSynthesis?.pause();
@@ -2416,7 +2438,7 @@ function MicButton({
   // Only for the refusal the server may send back: a recording has no
   // language of its own until it has been transcribed.
   const { lang } = useI18n();
-  const [state, setState] = useState<"idle" | "recording" | "busy">("idle");
+  const [state, setState] = useState<"idle" | "starting" | "recording" | "busy">("idle");
   useEffect(() => {
     onRecordingChange?.(state !== "idle");
   }, [onRecordingChange, state]);
@@ -2506,7 +2528,7 @@ function MicButton({
   }
 
   async function start(auto=false) {
-    automatic.current=auto;setState("busy");
+    automatic.current=auto;setState("starting");
     setError(null);
     // Pressing the mic SILENCES whatever is still talking (Oskar, 2026-08-31:
     // 点击输入语音,正在播放的语音要马上停止) — recording over the app's own
@@ -2533,7 +2555,8 @@ function MicButton({
       recorder.ondataavailable = (event) => {
         if (event.data.size > 0) chunksRef.current.push(event.data);
       };
-      recorder.onstop = () => {
+      const startedAt = performance.now();
+      recorder.onstop = async () => {
         stopMeter();
         stream.getTracks().forEach((track) => track.stop());
         if (discardRef.current||generation!==recordingGeneration.current) {
@@ -2546,6 +2569,15 @@ function MicButton({
           type: recorder.mimeType || "audio/webm",
         });
         setState("busy");
+        const silent = await silentRecording(blob, performance.now() - startedAt);
+        if (generation !== recordingGeneration.current || document.hidden || silent) {
+          if (generation === recordingGeneration.current) {
+            automatic.current = false;
+            if (silent) setError(lang === "zh" ? "没听到声音。点「说话」再说一次。" : "I didn't hear anything. Tap Talk to try again.");
+          }
+          setState("idle");
+          return;
+        }
         void transcribeAudio(blob, lang)
           .then(({ text, audioId }) => {
             automatic.current=false;
@@ -2557,9 +2589,9 @@ function MicButton({
           })
           .catch((nextError) => {
             setError(
-              nextError instanceof Error
+              nextError instanceof Error && !/LOCAL_MEDIA_EMPTY|TRANSCRIPTION_EMPTY|VOICE_EMPTY/i.test(nextError.message)
                 ? nextError.message
-                : "Transcription failed.",
+                : lang === "zh" ? "没听清。点「说话」再说一次。" : "I didn't catch that. Tap Talk to try again.",
             );
             setState("idle");
           });
@@ -2582,6 +2614,7 @@ function MicButton({
   }
 
   function stop(discard: boolean) {
+    if (!discard && recorderRef.current) prepareVoiceReply();
     discardRef.current = discard;
     recorderRef.current?.stop();
     recorderRef.current = null;
@@ -2623,25 +2656,33 @@ function MicButton({
     );
   }
 
+  if (state === "starting" || state === "busy") {
+    const waiting = state === "starting";
+    return (
+      <span className="mic-progress" role="status">
+        <IconSpinner />
+        {waiting
+          ? lang === "zh" ? "正在打开麦克风…" : "Opening microphone…"
+          : lang === "zh" ? "正在听你刚才说的话…" : "Listening to your recording…"}
+      </span>
+    );
+  }
   return (
-    <><button
-      aria-label={lang==="zh"?"点这里说话":"Voice input"}
-      className={`mic-button mic-button--${state}`}
-      disabled={disabled || state === "busy"}
-      onClick={() => void start()}
-      title={error ?? "Voice input"}
-      type="button"
-    >
-      {state === "busy" ? <IconSpinner /> : <IconMic />}
-      <span className="family-caption">{state==="busy"?(lang==="zh"?"请稍等…":"One moment…"):(lang==="zh"?"说话":"Talk")}</span>
-    </button>{error&&<span className="family-error" role="alert">{error}</span>}</>
+    <>
+      <button aria-label={lang === "zh" ? "点这里说话" : "Voice input"}
+        className="mic-button mic-button--idle" disabled={disabled}
+        onClick={() => void start()} type="button">
+        <IconMic />
+        <span className="family-caption">{lang === "zh" ? "说话" : "Talk"}</span>
+      </button>
+      {error && <span className="family-error" role="alert">{error}</span>}
+    </>
   );
 }
 
-// A 4-sample silent WAV: played inside the tap so the same element may make
-// real sound after a seconds-long TTS generation (mobile autoplay rules).
-const SILENT_WAV =
-  "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQQAAAAAAAAA";
+// A short same-origin silent clip works with the existing self-only media
+// policy. The tap permits this same element to play after synthesis.
+const SILENT_WAV = "/voice-ready.wav";
 
 // All thirty voices Gemini TTS publishes, not the six that fitted in the
 // first draft (Oskar, 2026-08-07). Names are Google's; four were spot-checked
@@ -6531,6 +6572,7 @@ function AskVaenyxPanel({
   agentName,
   inbox,
   onGoTo,
+  onHome,
   onInboxChange,
   conversations,
   libraryRoutines,
@@ -6558,6 +6600,7 @@ function AskVaenyxPanel({
   // Navigate to a fixed destination (a settings screen, a Library tab). The
   // shell owns the screens, so the panel asks rather than reaches.
   onGoTo: (target: string) => void;
+  onHome: () => void;
   conversations: AskVaenyxConversation[];
   libraryRoutines: LibraryRoutineSummary[];
   focusedTaskId: string | null;
@@ -7282,7 +7325,40 @@ function AskVaenyxPanel({
     source: "conversation" | "description";
     draft: ConversationRoutineDraft | null;
     saving: boolean;
+    error?: string;
   } | null>(null);
+
+  const [savedTool, setSavedTool] = useState<{
+    conversationId: string;
+    name: string;
+    id: string;
+    note: string;
+  } | null>(null);
+  const [openingTool, setOpeningTool] = useState(false);
+  const draftController = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setSavedTool(null);
+    setRoutineDraft(null);
+    return () => draftController.current?.abort();
+  }, [activeConversationId, view]);
+
+  async function openHomeTool(id: string, name: string) {
+    if (openingTool) return;
+    setOpeningTool(true);
+    try {
+      const existing = existingRoutineConversation(workspace.threads, id);
+      if (existing) {
+        onDraftConversationStarted(existing);
+        return;
+      }
+      const conversation = await createAskVaenyxConversation({ routineId: id, title: name });
+      onConversationsChange(upsertConversation(conversations, conversation));
+      void onWorkspaceRefresh().catch(() => undefined);
+      onDraftConversationStarted(conversation.id);
+    } finally {
+      setOpeningTool(false);
+    }
+  }
 
   async function openRoutineDraft(conversationId: string): Promise<void> {
     setRoutineDraft({
@@ -7314,10 +7390,10 @@ function AskVaenyxPanel({
     const method=pending.kind==="method";
     const exists=!method&&libraryRoutines.find(r=>r.name.trim().toLowerCase()===plan.name.trim().toLowerCase());
     if(exists){
-      showErrorToast(zh?"已有同名工具。请告诉我要怎样修改它，或给新工具换个名字。":"That name is taken. Rename this tool or ask to change the existing one.");
+      setRoutineDraft({ ...pending, error: zh ? "这个名字已经用过了。请换个名字再保存。" : "That name is taken. Choose another name." });
       return;
     }
-    setRoutineDraft({...pending,saving:true});
+    setRoutineDraft({ ...pending, error: undefined, saving: true });
     let name:string,id:string;
     try{
       if(method){
@@ -7330,21 +7406,24 @@ function AskVaenyxPanel({
         name=created.name;id=created.id;
       }
     }catch(err){
-      setRoutineDraft({...pending,saving:false});
-      if(err instanceof Error)setError(err.message);
+      setRoutineDraft({ ...pending, saving: false, error: err instanceof Error
+        ? err.message : zh ? "没能保存，请重试。" : "Could not save. Please try again." });
       return;
     }
-    setRoutineDraft(null);
     onLibraryRefresh();
     const pinned=pin && !method && await pinSavedTool(id).catch(()=>false);
     const note=method?(zh?"已保存步骤「"+name+"」。":"Saved step “"+name+"”."):
       (zh?"已保存「"+name+"」。":"Saved “"+name+"”. ")+
       (pinned?(zh?"已经放到首页。":"Added to Home."):pin?
-       (zh?"没能放到首页。在「布置首页」里可以调整位置。":"Could not pin it. Use Edit Home to make room."):
+       (zh?"已在「我的工具」里。没能放到首页，可以在「布置首页」调整。":"Find it in My Tools. Could not pin it. Check Edit Home."):
        (zh?"下次直接说「用"+name+"」，或从「我的工具」打开。":"Open it in My Tools or ask for it by name."));
     const saved=await appendConversationNote(pending.conversationId,note).catch(()=>null);
-    if(!saved)showErrorToast(note);
-    else if(activeConversationIdRef.current===pending.conversationId)setMessages(current=>[...current,saved]);
+    if (activeConversationIdRef.current === pending.conversationId) {
+      setRoutineDraft(null);
+      if (saved) setMessages(current => [...current, saved]);
+      else showErrorToast(note);
+      if (!method) setSavedTool({ id, name, note, conversationId: pending.conversationId });
+    }
     void onWorkspaceRefresh();
   }
 
@@ -9269,9 +9348,14 @@ function AskVaenyxPanel({
     kind: "method" | "routine",
     description: string,
   ): Promise<void> {
+    draftController.current?.abort();
+    const controller = new AbortController();
+    draftController.current = controller;
+    setHandsFree(false);
     setBuilding({ conversationId, kind });
     try {
-      const draft = await draftFromDescription(kind, description);
+      const draft = await draftFromDescription(kind, description, controller.signal);
+      if (controller.signal.aborted || activeConversationIdRef.current !== conversationId) return;
       setRoutineDraft({
         conversationId,
         kind,
@@ -9280,6 +9364,7 @@ function AskVaenyxPanel({
         saving: false,
       });
     } catch (draftError) {
+      if (controller.signal.aborted) return;
       const reason =
         draftError instanceof Error ? draftError.message : "unknown error";
       try {
@@ -9290,7 +9375,7 @@ function AskVaenyxPanel({
             : `⚠ No draft this time (${reason}), and nothing was saved. Describe it again and I'll redraft.`,
         );
         setMessages((current) =>
-          activeConversationId === conversationId
+          activeConversationIdRef.current === conversationId
             ? [...current, message]
             : current,
         );
@@ -9298,9 +9383,10 @@ function AskVaenyxPanel({
         // The error note is a courtesy; nothing was saved either way.
       }
     } finally {
-      setBuilding((current) =>
-        current?.conversationId === conversationId ? null : current,
-      );
+      if (draftController.current === controller) {
+        draftController.current = null;
+        setBuilding(null);
+      }
     }
   }
 
@@ -9310,6 +9396,8 @@ function AskVaenyxPanel({
     voiceAudioId?: string,
     draftLifecycle?: DraftSendLifecycle,
   ): Promise<void> {
+    if (draftController.current) return;
+    setSavedTool(null);
     if(!activeThread?.routineId && !pendingPhotos.length&&!pendingDocument){
       const draft=listRequest(content,lang==="zh");
       if(draft) {
@@ -9575,7 +9663,7 @@ function AskVaenyxPanel({
         // outlives the message it answered becomes a mystery button.
         setGoOffer(null);
       }
-      if(workspace.mode && verdict && ["create-routine","create-method","save-routine","edit-routine","edit-method"].includes(verdict.decision)){
+      if(workspace.mode && verdict && ["clarify-create","create-routine","create-method","save-routine","edit-routine","edit-method"].includes(verdict.decision)){
         setSending(false);await draftLifecycle?.restore(false);
         setError(lang==="zh"?"让家人在主模式里帮你布置工具。":"Ask the owner to set up this tool in User Mode.");
         return;
@@ -9889,11 +9977,9 @@ function AskVaenyxPanel({
       // H-018: the reply landed — draft the described Method/Routine for
       // review; nothing is saved until Save. If the reply asked ONE question,
       // the draft waits for the answer (a Skip drafts nothing).
-      if (suggestCreate) {
-        const reply = [...response.messages]
-          .reverse()
-          .find((message) => message.role === "assistant");
-        const asked = reply ? questionPart(reply) : null;
+      const latestReply = [...response.messages].reverse().find(m => m.role === "assistant");
+      if (suggestCreate && !controller.signal.aborted && latestReply?.status === "completed") {
+        const asked = questionPart(latestReply);
         const describing = {
           kind: suggestCreate,
           description: createDescription ?? content,
@@ -10633,7 +10719,11 @@ function AskVaenyxPanel({
             <span aria-hidden="true" className="family-sun">{homeIcon}</span>
             <h2>{zh?"你好，我是"+agentName:"Hi, I’m "+agentName}</h2>
           </div>
-          <p className="family-intro">{zh?"今天想让我帮你做什么？":"What can I help with today?"}</p>
+          <p className="family-intro">
+            {voiceReady
+              ? zh ? "点「说话」，告诉我想做什么" : "Tap Talk and tell me what you need"
+              : zh ? "今天想让我帮你做什么？" : "What can I help with today?"}
+          </p>
           {renderDraftRecoveryNotice()}
           <Composer
             attachDisabled={!defaultCanAttach}
@@ -10657,7 +10747,7 @@ function AskVaenyxPanel({
             }
             onValueChange={setStartWorkPrompt}
             photoTray={photoTray}
-            placeholder={zh?"在这里打字，或点下面的按钮":"Ask anything"}
+            placeholder={zh?!workspace.mode && voiceReady ? "比如，帮我做个按钮，把我说的中文翻译成英文" : "在这里打字，或点下面的按钮":"Ask anything"}
             showCamera={visionReady}
             showMic={voiceReady}
             submitLabel={zh?"发送":sending?"Sending":"Send"}
@@ -10772,24 +10862,7 @@ function AskVaenyxPanel({
             if(id==="@lists"){setListDraft({draft:null});return;}
             const routine=libraryRoutines.find(r=>r.id===id);
             if(!routine)throw Error(zh?"工具暂时不可用。":"Tool unavailable.");
-                setCapabilityTab("chat");
-                setRoutineChatMode(false);
-                setRoutineRestore(null);
-                const existing = existingRoutineConversation(
-                  workspace.threads,
-                  routine.id,
-                );
-                if (existing) {
-                  onDraftConversationStarted(existing);
-                  return;
-                }
-                const conversation = await createAskVaenyxConversation({
-                  routineId: routine.id,
-                  title: routine.name,
-                });
-                onConversationsChange([conversation, ...conversations]);
-                onDraftConversationStarted(conversation.id);
-                void onWorkspaceRefresh().catch(() => undefined);
+            await openHomeTool(id, routine.name);
           }}/>}
       </div>
     );
@@ -10866,7 +10939,7 @@ function AskVaenyxPanel({
         )
       : [];
     if (building && building.conversationId === activeConversationId) {
-      chatChips.push({ key: "building", label: "Building…", tone: "building" });
+      chatChips.push({ key: "building", label: zh ? "正在准备…" : "Preparing…", tone: "building" });
     }
     const composerProvider =
       chatProviders.find(
@@ -11050,7 +11123,8 @@ function AskVaenyxPanel({
               ) : isMeChat ? (
                 "Vaenyx Me"
               ) : (
-                activeConversation?.title?.trim() || "Vaenyx Chat"
+                zh && (!activeConversation?.title || activeConversation.title === "New Vaenyx Chat")
+                  ? "新对话" : activeConversation?.title?.trim() || "Vaenyx Chat"
               )}
             </h2>
             <ThreadChipRow
@@ -11064,6 +11138,11 @@ function AskVaenyxPanel({
               className="chat-chips chat-chips--inline"
             />
             <div className="chat-header-actions">
+              {!isMeChat && !isInboxChat && (
+                <button type="button" className="family-go-home" onClick={onHome}>
+                  {zh ? "首页" : "Home"}
+                </button>
+              )}
               {/* THE TAG, ON THE ONE CONVERSATION THAT HAS ONE.
                   It is an entrance and a status light, not a second
                   conversation: opening it does not navigate anywhere and does
@@ -11479,12 +11558,28 @@ function AskVaenyxPanel({
 
         {documentDialogs()}
 
-        {routineDraft ? (
+        {savedTool && !workspace.mode && savedTool.conversationId === activeConversationId ? (
+          <Modal title={zh ? "按钮做好了" : "Your Button Is Ready"} onClose={() => setSavedTool(null)}>
+            <p className="routine-draft-review" role="status">{savedTool.note}</p>
+            <div className="button-review-actions">
+              <button type="button" className="primary-button" disabled={openingTool}
+                onClick={() => void openHomeTool(savedTool.id, savedTool.name).catch(() =>
+                  showErrorToast(zh ? "没能打开。请再点一次，或从「我的工具」打开。" : "Try again or open it in My Tools."))}>
+                {openingTool ? zh ? "正在打开…" : "Opening…" : zh ? "现在就用" : "Use It Now"}
+              </button>
+              <button className="secondary-button" type="button" disabled={openingTool} onClick={onHome}>
+                {zh ? "回首页" : "Go Home"}
+              </button>
+            </div>
+          </Modal>
+        ) : routineDraft ? (
           <Modal
             onClose={() => {
               if (!routineDraft.saving) setRoutineDraft(null);
             }}
-            title={zh?"把它存下来吗？":"Save This Helper?"}
+            title={routineDraft.kind === "routine"
+              ? zh ? "要把这个按钮放到首页吗？" : "Add This Button to Home?"
+              : zh ? "保存这一步吗？" : "Save This Step?"}
           >
             {routineDraft.draft ? (
               <div className="routine-draft-review">
@@ -11495,7 +11590,7 @@ function AskVaenyxPanel({
                         onChange={event => {
                           const name = event.currentTarget.value;
                           setRoutineDraft(prev => prev?.draft ? {
-                            ...prev, draft: { ...prev.draft, plan: { ...prev.draft.plan, name } },
+                            ...prev, error: undefined, draft: { ...prev.draft, plan: { ...prev.draft.plan, name } },
                           } : prev);
                         }} />
                     </label>
@@ -11504,7 +11599,7 @@ function AskVaenyxPanel({
                 <dl>
                   <dt>{zh ? "它会做什么" : "What it will do"}</dt>
                   <dd>{routineDraft.draft.summary.does}</dd>
-                  <dt>{zh ? "你要给它什么" : "What you give it"}</dt>
+                  <dt>{zh ? "使用时告诉我" : "What to Give Me"}</dt>
                   <dd>
                     {routineDraft.draft.summary.input ||
                       (routineDraft.source === "description"
@@ -11535,46 +11630,37 @@ function AskVaenyxPanel({
                       </dd>
                     </>
                   ) : null}
-                  <dt>{zh?"怎么做":"How It Works"}</dt>
-                  <dd><details><summary>{zh?"查看步骤":"Show Steps"}</summary>
-                    <ol>
-                      {routineDraft.draft.plan.steps.map((step, index) => (
-                        <li key={`${index}-${step.title}`}>{step.title}</li>
-                      ))}
-                    </ol>
-                  </details></dd>
-                  <dt>{zh?"需要用到":"What It Uses"}</dt>
+
+                  {routineDraft.draft.summary.capabilities.length > 0 && <><dt>{zh?"需要用到":"What It Uses"}</dt>
                   <dd>
-                    {routineDraft.draft.summary.capabilities.length > 0
-                      ? routineDraft.draft.summary.capabilities.map(id => CAPABILITY_WORDS[id]?.[zh ? 1 : 0] ?? id).join(zh ? "、" : ", ")
-                      : zh
-                        ? "不需要额外功能"
-                        : "No extra tools needed"}
-                  </dd>
+                    {routineDraft.draft.summary.capabilities.map(id => CAPABILITY_WORDS[id]?.[zh ? 1 : 0] ?? id).join(zh ? "、" : ", ")}
+                  </dd></>}
                 </dl>
-                <p className="routine-draft-note">{zh?"保存后由你点开使用。不会自动运行。":"Run it when you choose. Saving sets no schedule."}</p>
-                <div className="modal-actions">
-                  <button
-                    className="text-button"
-                    disabled={routineDraft.saving}
-                    onClick={() => setRoutineDraft(null)}
-                    type="button"
-                  >
-                    {zh ? "取消" : "Cancel"}
-                  </button>
-                  <button
-                    className="primary-button"
+                <details className="button-steps">
+                  <summary>{zh ? "查看步骤" : "Show Steps"}</summary>
+                  <ol>{routineDraft.draft.plan.steps.map((step, index) =>
+                    <li key={index}>{step.title}</li>)}</ol>
+                </details>
+                <p className="routine-draft-note">{zh?"保存后，点开才会运行。":"Run it when you choose. Saving sets no schedule."}</p>
+                {routineDraft.error && <p className="family-error" role="alert">{routineDraft.error}</p>}
+                <div className="button-review-actions">
+                  <button className="primary-button"
                     disabled={routineDraft.saving || !routineDraft.draft.plan.name.trim()}
-                    onClick={() => void saveRoutineDraft()}
-                    type="button"
-                  >
-                    {routineDraft.saving
-                      ? zh
-                        ? "保存中…"
-                        : "Saving…"
-                      : zh?"保存":"Save"}
+                    onClick={() => void saveRoutineDraft(routineDraft.kind === "routine")}
+                    type="button">
+                    {routineDraft.saving ? zh ? "保存中…" : "Saving…"
+                      : routineDraft.kind === "routine" ? zh ? "放到首页" : "Add to Home"
+                      : zh ? "保存" : "Save"}
                   </button>
-                  {routineDraft.kind==="routine"&&<button className="primary-button" disabled={routineDraft.saving || !routineDraft.draft.plan.name.trim()} type="button" onClick={()=>void saveRoutineDraft(true)}>{zh?"保存并放到首页":"Save and Pin to Home"}</button>}
+                  {routineDraft.kind === "routine" && (
+                    <button className="text-button" type="button"
+                      disabled={routineDraft.saving || !routineDraft.draft.plan.name.trim()}
+                      onClick={() => void saveRoutineDraft()}>
+                      {zh ? "只存到我的工具" : "Save in My Tools Only"}
+                    </button>
+                  )}
+                  <button className="text-button" type="button" disabled={routineDraft.saving}
+                    onClick={() => setRoutineDraft(null)}>{zh ? "取消" : "Cancel"}</button>
                 </div>
               </div>
             ) : (
@@ -11920,12 +12006,12 @@ function AskVaenyxPanel({
               routineJournal.length === 0 ? (
                 <div className="empty-state">
                   <strong>
-                    {lang === "zh" ? "还没有喂过东西" : "Nothing fed in yet"}
+                    {lang === "zh" ? "还没有记录" : "No notes yet"}
                   </strong>
                   <p>
                     {lang === "zh"
-                      ? "你发给这个 Routine 的内容会出现在这里。"
-                      : "What you send to this routine shows up here."}
+                      ? "你说过或写过的内容会出现在这里。"
+                      : "What you send to this button shows up here."}
                   </p>
                 </div>
               ) : (
@@ -12022,15 +12108,12 @@ function AskVaenyxPanel({
                 </div>
               )
             ) : timeline.length === 0 && !sending ? (
-              <div className="empty-state">
-                <strong>
-                  {lang === "zh" ? "喂点东西给它" : "Feed this routine"}
-                </strong>
-                <p>
-                  {lang === "zh"
-                    ? "在下面写一句 —— 结果会出现在这里,也会进图集。"
-                    : "Type a note below — the result appears here and in the Gallery."}
-                </p>
+              <div className="empty-state family-tool-start">
+                <strong>{activeRoutine?.name ?? activeConversation?.title}</strong>
+                {activeRoutine?.description && <p>{activeRoutine.description}</p>}
+                <p>{voiceReady
+                  ? zh ? "点下面的「说话」，说完点「说完了」。" : "Tap Talk below. When you finish, tap Send."
+                  : zh ? "在下面打字，再点「开始」。" : "Type below and tap Run."}</p>
               </div>
             ) : (
               <>
@@ -12043,7 +12126,7 @@ function AskVaenyxPanel({
                     >
                       <div className="ask-vaenyx-message-head">
                         <strong>
-                          {node.message.role === "owner" ? "You" : agentName}
+                          {node.message.role === "owner" ? (zh ? "你" : "You") : agentName}
                         </strong>
                         <small>{formatTime(node.at)}</small>
                       </div>
@@ -12065,7 +12148,7 @@ function AskVaenyxPanel({
                       key={node.id}
                     >
                       <div className="ask-vaenyx-message-head">
-                        <strong>You</strong>
+                        <strong>{zh ? "你" : "You"}</strong>
                         <small>{formatTime(node.at)}</small>
                       </div>
                       {/* A fed photo stays a photo — with the same mark
@@ -12184,7 +12267,7 @@ function AskVaenyxPanel({
                     message is one too many). */}
                 <div className="ask-vaenyx-message-head">
                   <strong>
-                    {message.role === "owner" ? "You" : agentName}
+                    {message.role === "owner" ? (zh ? "你" : "You") : agentName}
                   </strong>
                 </div>
                 {message.documentId ? (
@@ -12308,6 +12391,11 @@ function AskVaenyxPanel({
               </article>
             ))
           )}
+          {building && building.conversationId === activeConversationId && (
+            <div className="family-saved" role="status">
+              <ThinkingIndicator label={zh ? "正在准备，做好后请你看一眼…" : "Preparing your preview…"} status={null} thinking={false} />
+            </div>
+          )}
           {/* The live workings, ONE indicator (Oskar, 2026-08-12: a text
               marker used to appear first and the orb second). The orb carries
               the whole wait: before the reply's message row exists — the
@@ -12387,11 +12475,11 @@ function AskVaenyxPanel({
           onSubmit={sendMessage}
         >
           {renderDraftRecoveryNotice()}
-          {voiceReady&&!isRoutine&&<button type="button" className="family-talk-toggle" aria-pressed={handsFree}
+          {voiceReady&&!isRoutine&&!building&&<button type="button" className="family-talk-toggle" aria-pressed={handsFree}
             onClick={()=>{if(!handsFree)setListenTurn(n=>n+1);setHandsFree(v=>!v);}}>
             {handsFree?(zh?"读完会继续听 · 点这里结束":"Listening after replies · End"):(zh?"连续对话":"Talk Back and Forth")}</button>}
           <Composer key={activeConversationId} handsFree={handsFree&&!listDraft&&!pendingSchedule&&!routineInputConfirm} resumeListening={listenTurn}
-            busy={sending}
+            busy={sending || Boolean(building)}
             documentTray={pendingDocument}
             lang={lang}
             onLocalDocument={holdLocalDocument}
@@ -12401,7 +12489,12 @@ function AskVaenyxPanel({
             onRemoveDocument={() => setPendingDocument(null)}
             onRemovePhoto={removePendingPhoto}
             onSpoken={(text, audioId) => void sendChatContent(text, audioId)}
-            onStop={stopStreaming}
+            onStop={() => {
+              if (!building) return stopStreaming();
+              draftController.current?.abort();
+              setBuilding(null);
+              setError(zh ? "已停止，没有保存。" : "Stopped. Nothing was saved.");
+            }}
             onSubmit={sendMessage}
             onTranscribed={(text) =>
               setPrompt((current) => (current ? `${current}\n${text}` : text))
@@ -13436,7 +13529,7 @@ function Modal({
             <div className="modal-head-action">{headerAction}</div>
           ) : null}
           <button
-            aria-label="Close"
+            aria-label={document.documentElement.lang.startsWith("zh") ? "关闭" : "Close"}
             className="modal-close"
             onClick={onClose}
             type="button"
@@ -25043,7 +25136,7 @@ function messageMentionsRoutine(
 
 function messageIsCreationAsk(content: string): boolean {
   return (
-    /(建|新建|创建|創建|做一?个|做一?個|帮我做|幫我做|create|build|make)/i.test(
+    /(建|新建|创建|創建|[做弄加]一?[个個]|[做弄加]按[钮鈕]|帮我做|幫我做|create|build|make|\badd\b)/i.test(
       content,
     ) && /(method|routine|button|按钮|按鈕|方法|流程|工具)/i.test(content)
   );
@@ -25075,7 +25168,7 @@ function messageMaybeIntent(
   // even though it usually carries no keyword of its own ("PDF 发票,输出 Excel").
   if (
     lastAssistant &&
-    /[??]/.test(lastAssistant.content) &&
+    /[?？]/.test(lastAssistant.content) &&
     messages
       .slice(-6)
       .some(
@@ -29768,14 +29861,14 @@ function VaenyxWorkspace({
             className="sidebar-compose-switch"
           >
             <button
-              aria-label="Start a new Vaenyx conversation"
+              aria-label={lang === "zh" ? "回首页，开始新对话" : "Start a new Vaenyx conversation"}
               className={
                 screen === "ask-vaenyx" && portalView === "new" ? "active" : ""
               }
               onClick={startSidebarNew}
               type="button"
             >
-              <span className="nav-label">New</span>
+              <span className="nav-label">{lang === "zh" ? "首页" : "New"}</span>
             </button>
             {/* The magnifier beside New IS the search (Oskar, 2026-09-08):
                 the full-width "Search Conversations" button spent a row on
@@ -29973,6 +30066,7 @@ function VaenyxWorkspace({
             }
             inbox={inbox}
             onGoTo={goToTarget}
+            onHome={startSidebarNew}
             onInboxChange={refreshInbox}
             composeKey={composeKey}
             conversations={askVaenyxConversations}

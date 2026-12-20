@@ -853,6 +853,7 @@ function readStoredLang(): Lang {
   } catch {
     // localStorage may be unavailable; fall through to the default.
   }
+  if (typeof navigator !== "undefined" && /^zh(?:-|$)/i.test(navigator.language)) return "zh";
   return DEFAULT_LANG;
 }
 
@@ -876,6 +877,10 @@ function hasStoredLang(): boolean {
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(readStoredLang);
 
+  useEffect(() => {
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  }, [lang]);
+
   // First open on a device that has never chosen: follow the language the
   // installer spoke. Never overrides a choice the Owner has made.
   useEffect(() => {
@@ -883,7 +888,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     let active = true;
     void fetchSystemStatus()
       .then((status) => {
-        if (!active || !status.installLanguage) return;
+        if (!active || hasStoredLang() || !status.installLanguage) return;
         setLangState(status.installLanguage);
       })
       .catch(() => undefined);

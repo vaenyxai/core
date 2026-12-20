@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { askButtonPurpose, buttonDescription, buttonProgress, buttonRequest } from "./button-request.js";
 
 import { formatFactsContext, listCurrentFacts } from "./facts.js";
 
@@ -1563,6 +1564,19 @@ export async function createAskVaenyxMessage(
   if (options?.suggestTask) {
     projectContext = `${projectContext ? `${projectContext}\n\n` : ""}This may be a job better run in the background (it takes time, or could repeat). If so, briefly offer at the very end to run it as a background task (for example: "Want me to run this as a background task?") and stop there. If not, ignore this note.`;
   }
+  // A clear new button needs one model call, for the actual draft. Keep
+  // the regular chat receipt, audio, cancellation and idempotency handling.
+  // Never let a client-supplied hint shortcut a restricted turn.
+  const request = !modeRow && !isMeChat && !options?.structuredQuestionClaim &&
+    !options?.imageId && !options?.documentId && !options?.imagePrompt &&
+    !options?.annotate && !options?.saveAsRoutine && !options?.suggestTask &&
+    !options?.suggestRoutine ? buttonRequest(buttonDescription(trimmedContent, usableHistory.at(-2))) : null;
+  const chineseButton = /[一-鿿]/.test(trimmedContent);
+  const buttonReply = request === "draft" && options?.suggestCreate === "routine"
+    ? buttonProgress(chineseButton)
+    : request === "ask" && options?.clarifyCreate === askButtonPurpose(chineseButton)
+      ? askButtonPurpose(chineseButton)
+      : null;
   if (options?.suggestCreate) {
     const kind = options.suggestCreate === "method" ? "Method" : "Routine";
     projectContext = `${projectContext ? `${projectContext}\n\n` : ""}The Owner asked Vaenyx to CREATE a new ${kind}. Vaenyx will draft it from their description and show them a DRAFT to review below this reply; nothing is saved until they press Save (H-018). If one piece of information that is essential to building it is genuinely missing, ask exactly ONE structured question now (use the structured question format) and nothing else. Otherwise reply in one short line, in the Owner's language, that a draft is being prepared for them to review. Never claim it is built or saved, never output configuration JSON, and never invent admin tools or extra steps.`;
@@ -1577,7 +1591,11 @@ export async function createAskVaenyxMessage(
     projectContext = `${projectContext ? `${projectContext}\n\n` : ""}This is a VOICE conversation turn — the Owner spoke this message and your reply will be read aloud. Answer the way you would speak: at most 2–3 short sentences, plain conversational language, no lists, no markdown, no links, no code. If the complete answer is genuinely long, give the one-sentence essence and offer to expand in text.`;
   }
 
-  try {
+  if (buttonReply && !options?.signal?.aborted) {
+    assistantContent = buttonReply;
+    assistantStatus = "completed";
+    options?.onDelta?.(buttonReply);
+  } else try {
     const settingsRow = database.sqlite
       .prepare(
         `SELECT reasoning_effort, model_provider_id, model_name FROM ask_vaenyx_conversations WHERE id = ?`,
@@ -2525,7 +2543,7 @@ export async function createAskVaenyxMessage(
   // UPDATE only lands while the title is still the derived one — an Owner
   // rename, or a routine-named chat, is never overwritten. Low effort on
   // purpose: this is a label, not an answer.
-  if (firstExchange && assistantStatus === "completed") {
+  if (firstExchange && !buttonReply && assistantStatus === "completed") {
     const derivedTitle = titleFromMessage(trimmedContent);
     void (async () => {
       try {

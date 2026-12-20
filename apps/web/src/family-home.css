@@ -181,7 +181,8 @@
 }
 .family-actions .mic-button--idle,
 .family-dialog .mic-button--idle,
-.family-actions .mic-button--recording {
+.family-actions .mic-record-group .mic-button--recording,
+.family-dialog .mic-record-group .mic-button--recording {
   color: #201711;
   background: #f2b6a2;
   border-radius: 0.86rem;
@@ -195,6 +196,8 @@
 .family-actions[data-recording="true"] {
   grid-column: 1/-1;
 }
+.family-compose:has(.mic-progress) > button,
+.family-compose:has(.mic-progress) textarea,
 .family-actions[data-recording="true"] > .mic-button {
   display: none;
 }
@@ -402,8 +405,113 @@
 .message-footer .report-reply-menu[open] > .family-save {
   inset-block-end: calc(100% + 3.3rem);
 }
-.routine-draft-review .modal-actions {
+.family-actions > .family-error[role="alert"] {
+  order: 1;
+  padding-top: 0.35rem;
+  font-size: 1rem;
+  color: var(--text);
+}
+.family-compose:has(.family-actions > .family-error) > button {
+  align-self: start;
+}
+.family-actions .mic-progress,
+.family-dialog .mic-progress {
+  min-height: 54px;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+.mic-progress svg {
+  width: 22px;
+  height: 22px;
+}
+.family-actions .mic-record-group .mic-button--recording {
+  font-size: 1rem;
+  min-height: 50px;
+  padding: 0.6rem 0.83rem;
+  font-weight: 700;
+}
+.family-actions .mic-record-group .mic-button--cancel {
+  color: var(--text);
+}
+.family-tool-start.empty-state,
+.family-tool-start.empty-state p {
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.family-tool-start.empty-state strong {
+  font-size: 1.3rem;
+}
+.family-tool-start.empty-state p:last-child {
+  color: var(--accent);
+}
+.family-answer {
+  font-size: 1.2rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.family-go-home {
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  min-width: 48px;
+  min-height: 44px;
+  border-radius: 0.9rem;
+  font-weight: 600;
+  font-size: 1rem;
+  color: var(--text);
+  background: var(--bg-raised);
+  padding-inline: 0.7rem;
+  cursor: pointer;
+}
+.family-saved,
+.button-review-actions {
+  display: flex;
+  justify-content: center;
   flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+.family-saved {
+  padding: 0.6rem 0 1rem;
+}
+.button-review-actions {
+  margin-top: 0.6rem;
+}
+.family-saved button,
+.button-review-actions button,
+.button-steps summary {
+  min-height: 48px;
+  font-size: 1rem;
+}
+.button-steps summary {
+  cursor: pointer;
+  padding-block: 0.6rem;
+}
+.button-review-actions .text-button {
+  min-width: 4.5rem;
+  padding-inline: 0.7rem;
+  border-radius: 0.85rem;
+  background: var(--bg-raised);
+}
+.button-review-actions .primary-button {
+  width: 100%;
+  min-height: 54px;
+  font-size: 1.1rem;
+}
+.button-review-actions .text-button,
+.routine-draft-review .routine-draft-note,
+.routine-draft-review dl dt {
+  color: color-mix(in srgb, var(--text) 83%, transparent);
+  font-size: 0.96rem;
+}
+.routine-draft-review {
+  overflow-wrap: anywhere;
+  font-size: 1rem;
 }
 .routine-draft-name input {
   width: 100%;
@@ -460,6 +568,15 @@
   }
   .family-actions > .mic-button--idle {
     padding-inline: 0.6rem;
+    font-size: 0.92rem;
+  }
+  .family-actions > .mic-button--idle:only-of-type,
+  .family-actions > .mic-button--idle:nth-last-of-type(2) {
+    min-width: min(35vw, 9rem);
+    flex-direction: row;
+    gap: 0.45rem;
+    font-size: 1.05rem;
+    min-height: 56px;
   }
   .portal-content .family-compose > .primary-button {
     min-width: 48px;

@@ -74,6 +74,28 @@ it("keeps list data scoped, guards revisions and checks the tool before a chat r
     expect((await post(path, ownerList)).statusCode).toBe(200);
     expect((await post(path, ownerList)).statusCode).toBe(409);
     const chatPath = "/v1/ask-vaenyx/conversations";
+    const sampleChat = (await post(chatPath, { title: "Voice" })).json().id;
+    const chatUrl = chatPath + "/" + sampleChat;
+    const vague = { content: "我想做个按钮" };
+    const question = (await post(chatUrl + "/classify", vague)).json();
+    expect(question.decision).toBe("clarify-create");
+    expect(question.clarifyQuestion).toContain("做什么");
+    const ask = await post(chatUrl + "/messages/stream", {
+      ...vague,
+      clarifyCreate: question.clarifyQuestion,
+    });
+    expect(ask.body).toContain(question.clarifyQuestion);
+    const answer = { content: "把我说的中文翻译成英文" };
+    const ready = (await post(chatUrl + "/classify", answer)).json();
+    expect(ready.decision).toBe("create-routine");
+    expect(ready.createDescription).toContain(answer.content);
+    const receipt = await post(chatUrl + "/messages/stream", {
+      ...answer,
+      suggestCreate: "routine",
+    });
+    expect(receipt.body).toContain("才会保存");
+    expect(receipt.body).not.toContain("已保存");
+    expect((await home()).pins).toHaveLength(4);
     const ownerChat = (await post(chatPath, { title: "Owner" })).json().id;
     const missing = await post(chatPath + "/" + ownerChat + "/routine-run", {
       inlineToolId: "missing",
@@ -166,6 +188,14 @@ it("keeps list data scoped, guards revisions and checks the tool before a chat r
       ).statusCode,
     ).toBe(404);
     const chat = (await post(chatPath, { title: "Family" })).json();
+    expect(
+      (
+        await post("/v1/creation-drafts", {
+          kind: "routine",
+          description: "帮我做个按钮，把我说的中文翻译成英文",
+        })
+      ).statusCode,
+    ).toBe(403);
     expect(
       (await post(chatPath + "/" + chat.id + "/routine-draft", {})).statusCode,
     ).toBe(403);
