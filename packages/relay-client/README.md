@@ -29,7 +29,7 @@ the SDK source, manifests or synchronization process.
 
 ## Personal Connection In A Browser
 
-Sync client 1.5.0 with `scripts/Vaenyx-Sync-Relay-Client.mjs` into a pinned
+Sync client 1.6.0 with `scripts/Vaenyx-Sync-Relay-Client.mjs` into a pinned
 first-party module directory. Each household connects its own computer.
 Use a dedicated HTTPS settings page with `Referrer-Policy: strict-origin`.
 Allow the user's approved HTTPS Tailscale origin for form submission and
@@ -51,6 +51,12 @@ import { mountPersonalRelay, finishPersonalReturn } from "./personal-ui.mjs";
 export async function connectSettings(authorize, root, lang) {
   const relay = await createPersonalRelay({
     authorize, clientName: document.title, returnPath: "/ai/return",
+    jobs: [
+      { id: "summary", label: "Summary" },
+      { id: "reply", label: "Reply" },
+      { id: "read", label: "Read PDF", capability: "document_analysis" },
+      { id: "find", label: "Search", capability: "web_search" },
+    ],
   });
   if (document.getElementById("vaenyx-return")) {
     await finishPersonalReturn(relay);
@@ -80,14 +86,25 @@ export function callback(request, origin) {
 The helper checks the private address format. The browser matches the exact
 initiating PC, single-use state and current session before exchange. For QR
 support supply a scan function that returns the scanned address to the mount.
+The number field also accepts the address. Both are resolved locally.
+Never submit a number to a remote lookup service or treat it as authorization.
+The optional phone button uses `approval=phone` on the personal start form.
+The phone confirms the request on the same private network. The app callback,
+PKCE exchange and encrypted grant stay in the requesting browser. An app with
+no previously trusted address first needs the computer number or address.
 Unmount and discard handles on account switches, and recreate for the
 current account. Call relay.disconnect() before explicit sign-out on a
 shared device. The user can also revoke the grant on the computer.
 
 Call `relay.run({task:"summary", capability:"text_analysis", prompt})` from the
-authorized app. The client reads routing before every job. For an optional
-job-specific choice, pass the same job ID as the second argument of run and
-choose, or as the job option of mountPersonalRelay. Clearing a job choice
+authorized app. The client reads routing before every job. With the optional
+`jobs` list it matches `task` to a stable job ID. If your task name differs,
+pass the job ID as the second argument of `run`. Unknown jobs and mismatched
+capabilities stop before a call. Omit the list for legacy default routing.
+The reserved ID `default` selects the app default. Use `relay.test(choice, id)`
+and call the returned `apply()` only after explicit selection. A successful
+test alone preserves the current assignment. Use `relay.choose(null, id)`
+to clear a job, or omit the ID to clear the app default. Clearing a job choice
 inherits the app selection. Clearing the app selection follows Vaenyx.
 This route is subscription-only. It never triggers paid backup. Old manual
 connections and Direct API remain separate. See the

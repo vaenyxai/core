@@ -63,6 +63,7 @@ import {
 } from "./relay-models.js";
 import {
   normalizeSearchRunEvidence,
+  normalizeSearchEvidence,
   RELAY_CAPABILITY_PROBE_REVISION,
   RELAY_CONTRACT_VERSION,
   relaySearchPrompt,
@@ -112,7 +113,7 @@ const ENGINE_CAPABILITIES: Record<RelayEngine, RelaySafeCapability[]> = {
   "claude-cli": [...RELAY_SAFE_CAPABILITIES],
 };
 
-function canonicalCapability(
+export function canonicalCapability(
   capability: RelayCapability,
 ): RelaySafeCapability | null {
   const aliases: Partial<Record<RelayCapability, RelaySafeCapability>> = {
@@ -950,12 +951,12 @@ export interface RelayModelTestRequest {
   engine: RelayEngine;
   model: string;
   effort?: string;
-  capability?: "text_analysis" | "structured_output" | "vision_analysis";
+  capability?: RelaySafeCapability;
 }
 
 export interface RelayModelTestResult {
   engine: RelayEngine;
-  capability: "text_analysis" | "structured_output" | "vision_analysis";
+  capability: RelaySafeCapability;
   requested_model: string;
   model: string | null;
   model_reported_by_engine: boolean;
@@ -991,6 +992,10 @@ export async function probeRelayModel(
   if (capability === "vision_analysis" && capabilityOff(database, "vision")) {
     throw new Error("RELAY_CAPABILITY_OFF:vision_analysis");
   }
+  if (capability === "document_analysis" && capabilityOff(database, "reading"))
+    throw new Error("RELAY_CAPABILITY_OFF:document_analysis");
+  if (capability === "web_search" && capabilityOff(database, "web"))
+    throw new Error("RELAY_CAPABILITY_OFF:web_search");
 
   const started = Date.now();
   const scratch = resolve(tmpdir(), "vaenyx-relay-model-test", randomUUID());
@@ -1042,37 +1047,54 @@ export async function probeRelayModel(
     const image = capability === "vision_analysis" ? redSquarePng() : null;
     const imagePath = resolve(scratch, "probe.png");
     if (image) writeFileSync(imagePath, image);
+    const pdfCode = "VAENYX-" + randomUUID().slice(0, 8).toUpperCase();
+    const pdf = capability === "document_analysis" ? probePdf(pdfCode) : null;
+    const web = capability === "web_search";
+    const search = {
+      query: "W3C Web standards",
+      allowedDomains: ["w3.org"],
+      maxResults: 3,
+    };
     // Each capability is judged the way a real call of that kind is used:
     // text by a plain one-word reply, structured output by the same strict
     // JSON rule the run path enforces (RELAY_STRUCTURED_OUTPUT_INVALID), and
     // vision by naming the colour of a generated square. Judging a text test
     // by strict JSON failed models that wrap JSON in a code fence (haiku,
     // live 2026-09-04) although their text answers are fine.
-    const prompt =
-      capability === "vision_analysis"
-        ? "What color is the square in the attached image? Reply with the color only."
-        : capability === "structured_output"
-          ? 'Return exactly this JSON and nothing else: {"vaenyx_probe":"ok"}'
-          : "Reply with exactly the single word PONG and nothing else.";
+    const prompt = pdf
+      ? "Read the attached PDF. Return only the exact VAENYX code printed on its page."
+      : web
+        ? relaySearchPrompt(search)
+        : capability === "vision_analysis"
+          ? "What color is the square in the attached image? Reply with the color only."
+          : capability === "structured_output"
+            ? 'Return exactly this JSON and nothing else: {"vaenyx_probe":"ok"}'
+            : "Reply with exactly the single word PONG and nothing else.";
     recordEngineUsage(database, profileId, request.engine);
     const output =
       request.engine === "openai-cli"
         ? await runCodexRelay(
             prompt,
-            image ? [imagePath] : [],
+            pdf
+              ? await renderRelayPdfPages(pdf, scratch)
+              : image
+                ? [imagePath]
+                : [],
             profileId,
-            false,
+            web,
             request.effort,
             chosen.id,
           )
         : await claudeSubscriptionRelay(
             secretsDirectory,
             prompt,
-            image
-              ? { base64: image.toString("base64"), mediaType: "image/png" }
-              : undefined,
+            pdf
+              ? { base64: pdf.toString("base64"), mediaType: "application/pdf" }
+              : image
+                ? { base64: image.toString("base64"), mediaType: "image/png" }
+                : undefined,
             profileId,
-            false,
+            web,
             {
               model: chosen.id,
               expectedModel: chosen.resolved_id,
@@ -1080,7 +1102,11 @@ export async function probeRelayModel(
             },
           );
     let ok: boolean;
-    if (capability === "vision_analysis") {
+    if (pdf) {
+      ok = output.text.trim() === pdfCode;
+    } else if (web) {
+      ok = normalizeSearchEvidence(output.searchEvidence, search).length > 0;
+    } else if (capability === "vision_analysis") {
       ok = namesRed(output.text);
     } else if (capability === "structured_output") {
       try {
@@ -1097,11 +1123,15 @@ export async function probeRelayModel(
       ok,
       reason: ok
         ? null
-        : capability === "vision_analysis"
-          ? "VISION_PROBE_FAILED"
-          : capability === "structured_output"
-            ? "STRUCTURED_PROBE_FAILED"
-            : "TEXT_PROBE_FAILED",
+        : web
+          ? "VERIFIABLE_SOURCES_NOT_RETURNED"
+          : pdf
+            ? "DOCUMENT_PROBE_FAILED"
+            : capability === "vision_analysis"
+              ? "VISION_PROBE_FAILED"
+              : capability === "structured_output"
+                ? "STRUCTURED_PROBE_FAILED"
+                : "TEXT_PROBE_FAILED",
       model: output.model,
       reported: output.modelReportedByEngine,
       effort: output.reasoningEffort ?? request.effort ?? null,

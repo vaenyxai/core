@@ -1,4 +1,5 @@
 import { Type } from "@sinclair/typebox";
+import { randomBytes } from "node:crypto";
 import { Value } from "@sinclair/typebox/value";
 import {
   RelayConnectStartSchema,
@@ -116,17 +117,36 @@ export function registerRelayConnectRoutes(
             .code(400)
             .send({ error: "RELAY_CONNECT_INVALID_REQUEST" });
         const input: Record<string, unknown> = Object.fromEntries(fields);
+        const phone = input.approval === "phone";
+        if (phone) delete input.approval;
         if (input.version === "1") input.version = 1;
         if (!Value.Check(RelayConnectStartSchema, input))
           return reply
             .code(400)
             .send({ error: "RELAY_CONNECT_INVALID_REQUEST" });
         try {
+          const receipt = phone
+            ? randomBytes(32).toString("base64url")
+            : undefined;
           const result = store.start(
             input as RelayConnectStart,
             request.headers.origin ?? "",
             networkUser(request.headers["tailscale-user-login"]),
+            receipt,
           );
+          if (receipt) {
+            reply.header(
+              "set-cookie",
+              "__Host-vx-pair-" +
+                result.request_id +
+                "=" +
+                receipt +
+                "; Secure; HttpOnly; Path=/; SameSite=Strict; Max-Age=360",
+            );
+            return reply
+              .code(303)
+              .redirect(result.authorization_path + "#phone");
+          }
           return reply.code(303).redirect(result.authorization_path);
         } catch (caught) {
           return error(reply, caught);
@@ -196,6 +216,42 @@ export function registerRelayConnectRoutes(
         }),
       },
       { additionalProperties: false },
+    );
+    scope.post<{ Params: { id: string } }>(
+      "/v1/relay/connect/:id/phone",
+      { schema: { params }, config: { cors: false }, bodyLimit: 1024 },
+      async (request, reply) => {
+        safe(reply);
+        if (
+          outsideTailnet(request) ||
+          request.headers["sec-fetch-site"] !== "same-origin" ||
+          request.headers["x-vaenyx-action"] !== "1"
+        )
+          return reply
+            .code(403)
+            .send({ error: "RELAY_CONNECT_ORIGIN_MISMATCH" });
+        const name = "__Host-vx-pair-" + request.params.id;
+        const receipt = request.headers.cookie
+          ?.split(";")
+          .map((part) => part.trim())
+          .find((part) => part.startsWith(name + "="))
+          ?.slice(name.length + 1);
+        try {
+          const result = store.phoneResult(
+            request.params.id,
+            receipt ?? "",
+            networkUser(request.headers["tailscale-user-login"]),
+          );
+          if (result.status !== "pending")
+            reply.header(
+              "set-cookie",
+              name + "=; Secure; HttpOnly; Path=/; SameSite=Strict; Max-Age=0",
+            );
+          return result;
+        } catch (caught) {
+          return error(reply, caught);
+        }
+      },
     );
     const ownerGate = (request: FastifyRequest, reply: FastifyReply) => {
       safe(reply);
@@ -333,7 +389,7 @@ export function registerRelayConnectRoutes(
               ? entry.request_id
               : request.body.profile_id,
           });
-          return result;
+          return entry.phone_approval ? { approved: true } : result;
         } catch (caught) {
           return error(reply, caught);
         }

@@ -621,6 +621,9 @@ export async function testApiModel(
 ): Promise<RelayModelTestResult> {
   const capability = request.capability ?? "text_analysis",
     started = Date.now();
+  // Never turn a newly added subscription probe into a billable API request.
+  if (capability === "document_analysis" || capability === "web_search")
+    refuse("RELAY_CAPABILITY_UNSUPPORTED");
   const provider = apiProvider(request.engine.slice(4));
   if (!provider) refuse("RELAY_ENGINE_INVALID");
   const c = connection(db, secrets, profile, provider!.id);

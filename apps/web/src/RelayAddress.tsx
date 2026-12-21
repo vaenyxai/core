@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { computerNumber } from "../../../packages/relay-client/computer-number.mjs";
 
 export function RelayAddress({
   zh,
@@ -56,10 +57,14 @@ export function RelayAddress({
       active = false;
     };
   }, [attempt]);
-  async function copyAddress() {
-    if (!address) return;
+  const number = address && computerNumber(address);
+  const [copiedNumber, setCopiedNumber] = useState(false);
+  async function copyAddress(asNumber = false) {
+    const value = asNumber ? number : address;
+    if (!value) return;
+    setCopiedNumber(asNumber);
     try {
-      await navigator.clipboard.writeText(address);
+      await navigator.clipboard.writeText(value);
       setCopy("done");
     } catch {
       setCopy("manual");
@@ -72,11 +77,53 @@ export function RelayAddress({
       </h3>
       <p>
         {zh
-          ? "在两台设备上登录同一个 Tailscale 私网。在 App 里点「连接 Vaenyx」，填入这台电脑的地址，再批准一次。每个账号单独连接。"
-          : "Use the same private Tailscale network on both devices. Choose Connect Vaenyx in your app, enter this address and approve once per account."}
+          ? "两台设备都登录你自己的同一个 Tailscale 账号。在 App 点「连接 Vaenyx」，扫码或填电脑号码，再核对网站和账号并批准。"
+          : "Use your own Tailscale login on both devices. Choose Connect Vaenyx in your app. Scan or enter the computer number, check the site and account, then approve."}
       </p>
       {address ? (
         <>
+          {number && (
+            <details open={number.length <= 16}>
+              <summary>{zh ? "电脑号码" : "Computer Number"}</summary>
+              <div className="door-address">
+                <strong
+                  style={{
+                    overflowWrap: "anywhere",
+                    fontVariantNumeric: "tabular-nums",
+                  }}
+                >
+                  {number.match(/.{1,4}/g)?.join(" ")}
+                </strong>
+                <button
+                  className="door-copy"
+                  type="button"
+                  onClick={() => void copyAddress(true)}
+                >
+                  {copy === "done" && copiedNumber
+                    ? zh
+                      ? "号码已复制"
+                      : "Number Copied"
+                    : zh
+                      ? "复制号码"
+                      : "Copy Number"}
+                </button>
+              </div>
+              <p>
+                {zh
+                  ? "号码只代表地址，不是密码。请和地址一样妥善保管。"
+                  : "This number encodes your address. Keep it private. Access still requires approval."}
+              </p>
+            </details>
+          )}
+          <details open={!number || number.length > 16}>
+            <summary>{zh ? "显示地址二维码" : "Show Address QR Code"}</summary>
+            {qr(address)}
+            <p>
+              {zh
+                ? "请在支持扫码的 App 中扫此地址。若 App 显示请求码，请用手机相机扫码确认。"
+                : "Scan this address inside a compatible app. For a request QR on another screen, use your phone camera."}
+            </p>
+          </details>
           <div className="door-address">
             <code style={{ overflowWrap: "anywhere" }}>{address}</code>
             <button
@@ -84,7 +131,7 @@ export function RelayAddress({
               type="button"
               onClick={() => void copyAddress()}
             >
-              {copy === "done"
+              {copy === "done" && !copiedNumber
                 ? zh
                   ? "地址已复制"
                   : "Address Copied"
@@ -96,19 +143,10 @@ export function RelayAddress({
           {copy === "manual" && (
             <p role="status">
               {zh
-                ? "请长按上面的地址复制。"
-                : "Select the address above to copy it."}
+                ? "请长按上面的号码或地址复制。"
+                : "Select the number or address above to copy it."}
             </p>
           )}
-          <details>
-            <summary>{zh ? "显示地址二维码" : "Show Address QR Code"}</summary>
-            {qr(address)}
-            <p>
-              {zh
-                ? "二维码只含地址。请在支持扫码的 App 内扫描。"
-                : "Scan inside a compatible app. This code contains only the address."}
-            </p>
-          </details>
         </>
       ) : address === undefined ? (
         <p role="status">

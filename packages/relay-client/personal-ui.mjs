@@ -1,5 +1,6 @@
-import { privateAddress } from "./personal.mjs";
+import { connectionAddress, privateAddress } from "./personal.mjs";
 import { problem } from "./protocol.mjs";
+import { renderAssignments } from "./assignment-ui.mjs";
 
 export async function finishPersonalReturn(relay, doc = globalThis.document) {
   const node = doc.getElementById("vaenyx-return");
@@ -44,7 +45,8 @@ export async function mountPersonalRelay(
   const doc = root.ownerDocument,
     zh = lang.startsWith("zh"),
     t = (cn, en) => (zh ? cn : en);
-  let disposed = false,
+  let expanded = false,
+    disposed = false,
     busy = false;
   const box = doc.createElement("section");
   root.replaceChildren(box);
@@ -60,20 +62,40 @@ export async function mountPersonalRelay(
   function report(e) {
     const messages = {
       private_address_required: t(
-        "请复制 App Relay 显示的完整私网地址。",
-        "Copy the private address shown in App Relay.",
+        "请填入 App Relay 显示的电脑号码或完整私网地址。",
+        "Enter the computer number or full address shown in App Relay.",
+      ),
+      invalid_computer_number: t(
+        "电脑号码有误。请核对数字，或粘贴完整地址。",
+        "Check the digits or paste the full address.",
       ),
       unauthorized: t(
         "这份授权已失效，请断开后重新连接。",
         "Access expired. Disconnect and reconnect.",
       ),
       RELAY_TAILNET_REQUIRED: t(
-        "两台设备都需要登录同一个 Tailscale 私网。",
-        "Join the same Tailscale network on both devices.",
+        "请在两台设备上登录你自己的同一个 Tailscale 账号。",
+        "Use your own Tailscale login on both devices.",
       ),
       RELAY_MODEL_TEST_REQUIRED: t(
-        "文字测试未通过，保留原选择。",
-        "Text test failed. Previous choice kept.",
+        "这项功能未通过测试，已保留原选择。",
+        "The task test did not pass. Previous choice kept.",
+      ),
+      RELAY_CAPABILITY_OFF: t(
+        "这项能力在 Vaenyx 中已关闭。",
+        "This capability is off in Vaenyx.",
+      ),
+      RELAY_CAPABILITY_UNSUPPORTED: t(
+        "这条连接不支持此功能。",
+        "This connection does not support this task.",
+      ),
+      connection_changed: t(
+        "设置已更改，请刷新后重试。",
+        "Settings changed. Refresh before retrying.",
+      ),
+      storage_unavailable: t(
+        "无法保存到此浏览器，请重新打开设置。",
+        "Could not save. Reopen settings.",
       ),
       RELAY_PROFILE_NOT_CONNECTED: t(
         "请在 Vaenyx 检查订阅登录，再重新连接。",
@@ -110,7 +132,9 @@ export async function mountPersonalRelay(
     b.onclick = async () => {
       if (busy || disposed) return;
       busy = true;
-      const controls = box.querySelectorAll("button,input,select");
+      const controls = box.querySelectorAll(
+        "button:enabled,input:enabled,select:enabled",
+      );
       for (const c of controls) c.disabled = true;
       b.textContent = t("请稍候…", "Working…");
       note.textContent = "";
@@ -165,24 +189,44 @@ export async function mountPersonalRelay(
         add(
           "p",
           t(
-            "在电脑上打开 Vaenyx → 设置 → App Relay，复制地址。两台设备需在同一个 Tailscale 私网。",
-            "Copy the address from Vaenyx → Settings → App Relay. Use the same Tailscale network.",
+            "在电脑上打开 Vaenyx → 设置 → App Relay。两台设备都登录你自己的同一个 Tailscale 账号。",
+            "Open Vaenyx → Settings → App Relay on your computer. Sign in to your own Tailscale account on both devices.",
           ),
         );
         input = add("input", "");
-        input.type = "url";
+        input.type = "text";
+        input.maxLength = 300;
+        input.spellcheck = false;
+        input.autocapitalize = "off";
         input.autocomplete = "off";
-        input.placeholder = t("粘贴电脑地址", "Paste Computer Address");
+        input.placeholder = t(
+          "输入电脑号码或粘贴地址",
+          "Enter Computer Number Or Paste Address",
+        );
         input.setAttribute("aria-label", input.placeholder);
+        const preview = add("p", "");
+        preview.setAttribute("aria-live", "polite");
+        preview.style.overflowWrap = "anywhere";
+        input.oninput = () => {
+          preview.textContent = "";
+          try {
+            if (input.value.trim())
+              preview.textContent = connectionAddress(input.value);
+          } catch {
+            /* incomplete input */
+          }
+        };
         if (scan)
           button(t("扫码", "Scan Code"), async () => {
-            input.value = privateAddress(await scan());
+            input.value = connectionAddress(await scan());
+            preview.textContent = input.value;
           });
       } else add("p", s.address);
-      button(t("连接 Vaenyx", "Connect Vaenyx"), async () => {
+      async function connect(phone) {
         const form = await relay.start(
-          input ? privateAddress(input.value) : s.address,
+          input ? connectionAddress(input.value) : s.address,
         );
+        if (phone) form.fields.approval = "phone";
         try {
           if (!disposed) await submit(form, doc);
         } catch (e) {
@@ -190,7 +234,26 @@ export async function mountPersonalRelay(
           throw e;
         }
         await render();
+      }
+      button(t("连接 Vaenyx", "Connect Vaenyx"), () => connect(false));
+      button(t("用手机确认", "Approve On My Phone"), () => connect(true));
+      return;
+    }
+    if (job === "default" && s.jobs?.length > 1) {
+      renderAssignments({
+        box,
+        relay,
+        state: s,
+        t,
+        render,
+        button,
+        active: () => !disposed,
+        expanded,
+        expand: (value) => {
+          expanded = value;
+        },
       });
+      forget();
       return;
     }
     add("p", s.address);

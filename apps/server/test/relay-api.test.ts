@@ -18,6 +18,7 @@ import {
 import {
   apiCatalogue,
   apiProfileStatus,
+  testApiModel,
   runApiRelay,
 } from "../src/modules/core/relay-api.js";
 import { writeRelayConfig } from "../src/modules/core/relay.js";
@@ -152,6 +153,18 @@ describe("one central API Relay", () => {
     expect(result.structured).toEqual({ ok: true });
     expect(result.fallback_occurred).toBe(false);
     expect(result.requested_model).toBe("fixture-model");
+  });
+  it("refuses subscription-only search and document tests before contacting paid providers", async () => {
+    const { db, secrets } = fixture();
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    saveApiConnection(db, secrets, A, "openai", "synthetic-api-key-a");
+    for (const capability of ["web_search", "document_analysis"] as const) {
+      await expect(testApiModel(db, secrets, A, {
+        engine: "api-openai", model: "fixture-model", capability,
+      })).rejects.toThrow("RELAY_CAPABILITY_UNSUPPORTED");
+    }
+    expect(fetcher).not.toHaveBeenCalled();
   });
   it("never uses another App or machine key when the selected connection is missing", async () => {
     const { db, secrets } = fixture();

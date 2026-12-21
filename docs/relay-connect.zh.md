@@ -10,6 +10,18 @@
 每次操作都要在调用 App 核验当前登录身份。标识只用于隔离，不能用作身份证明。
 用户从 App Relay 获取自己的 Serve 地址。不同用户不能共用个人订阅。
 
+电脑号码是 HTTPS Serve 地址的可逆数字表示，含输入检错位。调用 App 使用共用客户端在浏览器内还原。
+号码按私有地址保护，不记日志，不传公共查询服务。扫码与填号码走相同审批流程。
+号码和地址二维码都不包含凭据或订阅权限。
+
+手机确认时，在表单中同时提交 `account_scope` 和可选字段 `approval=phone`。
+发起浏览器收到仅适用于本次请求的主机 Cookie（HttpOnly、Secure、SameSite=Strict），
+并跳转到带 `#phone` 片段的等待页面。保持页面打开。请求二维码只有去掉片段的 HTTPS 确认地址。
+手机须使用相同 Tailscale 身份和已登录的 Owner，核对网站与账号后批准。手机只收到确认结果。
+发起页面携带临时 Cookie 和 `x-vaenyx-action: 1`，同源 POST 到
+`/v1/relay/connect/:id/phone`，查询等待状态或领取一次性回调。
+沿用原 PKCE 兑换、过期和来源校验。没有公开号码查询入口，手机不转发模型请求。
+
 提供此字段时，Owner 核对网站、账号标识末八位和订阅。批准时提交 `profile_id: "new"`、
 精确的 `confirmed_origin` 和服务器给出的 `personal.confirmation`。兑换会重新核对订阅设置和
 Tailscale 登录身份，新建一份独立 Relay Profile，在电脑上授予它一份已批准的订阅登录副本。
@@ -23,7 +35,9 @@ App 收到下文响应及 `account_scope`，订阅登录凭据留在电脑上。
 每次任务先读取 `GET /v1/relay/routing`。跟随时传 `selection: "configured"`、当前主引擎、
 型号和 routing_revision。主型号为空时无法跟随。自选时先通过 `POST /v1/relay/models/test`
 测试，再向 `POST /v1/ai/run` 提交 `selection: "app"`、已测试的型号、思考等级和版本。
-文字测试只证明文字能力。响应包含版本及 selection_source。版本变化、引擎未授权或测试失败时停止。
+文字测试只证明文字能力。自选型号需按实际能力核对证据，结构化输出、读图、PDF、联网搜索分别验证。
+原来只测过文字的自选型号需要先补测对应能力。研究任务另有工具和预算检查。
+浏览器内按任务分配不会改变电脑主型号。响应包含版本及 selection_source。版本变化、引擎未授权或测试失败时停止。
 不会自动重试或改用备用。新增错误包括 `RELAY_CONNECT_IDENTITY_CHANGED`、
 `RELAY_CONNECT_SETTINGS_CHANGED` 和 `RELAY_CONNECT_PERSONAL_REQUIRED`。
 

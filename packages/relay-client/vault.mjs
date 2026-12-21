@@ -49,8 +49,9 @@ export function createRelayVault(store,crypt=globalThis.crypto){
     const row=await store.transact(r=>({result:r}));if(!matches(row))fail();
     return {epoch:row.epoch,revision:row.revision,data:await cryptData('decrypt',row)};
   }
-  async function update(change,expectedEpoch){
+  async function update(change,expectedEpoch,expectedRevision){
     const row=await store.transact(r=>({result:r}));if(!matches(row)||(expectedEpoch!==undefined&&row.epoch!==expectedEpoch))fail();
+    if(expectedRevision!==undefined&&row.revision!==expectedRevision)fail();
     const data=await cryptData('decrypt',row);change(data);
     const next={...row,revision:row.revision+1,...await cryptData('encrypt',row,data)};
     await store.transact(r=>{if(!matches(r)||r.revision!==row.revision)fail();return {write:next};});

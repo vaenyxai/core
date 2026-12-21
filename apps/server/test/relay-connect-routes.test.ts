@@ -200,8 +200,10 @@ describe("relay connection HTTP boundary", () => {
     });
     expect(res.statusCode).toBe(200);
   }
-  async function beginPersonal(scope: string) {
-    const r = await start("&account_scope=" + scope);
+  async function beginPersonal(scope: string, phone = false) {
+    const r = await start(
+      "&account_scope=" + scope + (phone ? "&approval=phone" : ""),
+    );
     expect(r.statusCode).toBe(303);
     const id = new URL(
       String(r.headers.location),
@@ -218,6 +220,8 @@ describe("relay connection HTTP boundary", () => {
     return {
       path,
       offer,
+      response: r,
+      entry: view.json(),
       approveNew: async (profile = "new") =>
         app.inject({
           method: "POST",
@@ -231,6 +235,64 @@ describe("relay connection HTTP boundary", () => {
         }),
     };
   }
+  it("binds phone approval to the original browser, private login and single use", async () => {
+    configureSubscription();
+    await enable();
+    expect((await start("&approval=phone")).statusCode).toBe(403);
+    const scope = "a".repeat(64);
+    const { response, entry, approveNew } = await beginPersonal(scope, true);
+    const id = entry.request_id;
+    expect(response.headers.location).toBe("/?connect=" + id + "#phone");
+    const receipt = String(response.headers["set-cookie"]);
+    expect(receipt).toContain(
+      "Secure; HttpOnly; Path=/; SameSite=Strict; Max-Age=360",
+    );
+    expect(entry.phone_approval).toBe(true);
+    expect(entry).not.toHaveProperty("code");
+    const poll = (headers = {}) =>
+      app.inject({
+        method: "POST",
+        url: "/v1/relay/connect/" + id + "/phone",
+        headers: {
+          ...tailnet,
+          cookie: receipt.split(";")[0]!,
+          "x-vaenyx-action": "1",
+          "sec-fetch-site": "same-origin",
+          ...headers,
+        },
+        payload: {},
+      });
+    const pending = await poll();
+    expect(pending.headers["cache-control"]).toBe("no-store");
+    expect(pending.headers["access-control-allow-origin"]).toBeUndefined();
+    expect(pending.json()).toMatchObject({
+      status: "pending",
+      client_origin: origin,
+    });
+    expect(pending.json()).not.toHaveProperty("state");
+    const decision = await approveNew();
+    expect(decision.json()).toEqual({ approved: true });
+    expect((await poll({ "sec-fetch-site": "cross-site" })).statusCode).toBe(
+      403,
+    );
+    expect((await poll({ "tailscale-user-login": "" })).statusCode).toBe(403);
+    expect(
+      (await poll({ "tailscale-user-login": "another@example.test" }))
+        .statusCode,
+    ).toBe(404);
+    expect((await poll({ cookie })).statusCode).toBe(404);
+    const ready = await poll();
+    expect(ready.json()).toMatchObject({
+      status: "approved",
+      state: fields.state,
+      return_uri: returnUri,
+    });
+    expect(ready.json()).not.toHaveProperty("token");
+    expect((await poll()).statusCode).toBe(410);
+    const grant = await exchange(ready.json().code);
+    expect(grant.json()).toMatchObject({ account_scope: scope });
+    expect((await exchange(ready.json().code)).statusCode).not.toBe(200);
+  });
   it("reads private Serve addresses without a public tunnel or a loopback address", () => {
     const parse = (host: string, proxy: string) =>
       privateRelayAddress(
@@ -439,6 +501,73 @@ describe("relay connection HTTP boundary", () => {
       },
     });
     expect(test.json().status).toBe("ok");
+    for (const capability of [
+      "vision",
+      "reading",
+      "structured_output",
+      "web",
+    ]) {
+      expect((await run({ ...chosen, capability })).json().error).toBe(
+        "RELAY_MODEL_TEST_REQUIRED",
+      );
+    }
+    const prove = (capability: string) =>
+      app.inject({
+        method: "POST",
+        url: "/v1/relay/models/test",
+        headers: a.headers,
+        payload: {
+          engine: "openai-cli",
+          model: "beta",
+          effort: "medium",
+          capability,
+        },
+      });
+    const structured = {
+      provider: "openai",
+      model: "beta",
+      modelReportedByEngine: false,
+      reasoningEffort: "medium",
+      searchEvidence: [],
+      text: '{"vaenyx_probe":"ok"}',
+    };
+    vi.mocked(codex.runCodexRelay).mockResolvedValueOnce(structured);
+    expect((await prove("structured_output")).json()).toMatchObject({
+      status: "ok",
+      capability: "structured_output",
+    });
+    vi.mocked(codex.runCodexRelay).mockResolvedValueOnce(structured);
+    expect(
+      (await run({ ...chosen, capability: "structured_output" })).json(),
+    ).toMatchObject({
+      selection_source: "app",
+      requested_model: "beta",
+      structured: { vaenyx_probe: "ok" },
+    });
+    vi.mocked(codex.runCodexRelay).mockResolvedValueOnce({
+      ...structured,
+      text: '{"url":"https://www.w3.org/"}',
+    });
+    expect((await prove("web_search")).json()).toMatchObject({
+      status: "failed",
+      capability: "web_search",
+    });
+    vi.mocked(codex.runCodexRelay).mockResolvedValueOnce({
+      ...structured,
+      searchEvidence: [{ url: "https://www.w3.org/" }],
+    });
+    expect((await prove("web_search")).json()).toMatchObject({
+      status: "ok",
+      capability: "web_search",
+    });
+    expect(vi.mocked(codex.runCodexRelay).mock.calls.at(-1)?.[3]).toBe(true);
+    expect((await prove("document_analysis")).json()).toMatchObject({
+      status: "failed",
+      capability: "document_analysis",
+    });
+    expect(vi.mocked(codex.runCodexRelay).mock.calls.at(-1)?.[1]).toHaveLength(
+      1,
+    );
     expect((await run(chosen)).json()).toMatchObject({
       selection_source: "app",
       requested_model: "beta",

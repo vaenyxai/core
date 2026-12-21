@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import { personalReturnPage } from "../packages/relay-client/return.mjs";
+import { computerNumber } from "../packages/relay-client/computer-number.mjs";
 
 const root = mkdtempSync(join(tmpdir(), "vaenyx-personal-ui-"));
 const appOrigin = "https://app.example",
@@ -85,30 +86,28 @@ try {
     serviceWorkers: "block",
   });
   page.setDefaultTimeout(12000);
-  await page
-    .context()
-    .addCookies([
-      {
-        name: cookie.split("=")[0],
-        value: cookie.slice(cookie.indexOf("=") + 1),
-        url: pc,
-        httpOnly: true,
-        secure: true,
-        sameSite: "Strict",
-      },
-    ]);
+  await page.context().addCookies([
+    {
+      name: cookie.split("=")[0],
+      value: cookie.slice(cookie.indexOf("=") + 1),
+      url: pc,
+      httpOnly: true,
+      secure: true,
+      sameSite: "Strict",
+    },
+  ]);
   const events = [];
   const entry = [
     'import {createPersonalRelay} from "/sdk/personal.mjs";',
     'import {mountPersonalRelay,finishPersonalReturn} from "/sdk/personal-ui.mjs";',
     'const authorize=async()=>({version:1,scope:"a".repeat(64),session_binding:"b".repeat(64),client_origin:location.origin,return_uri:location.origin+"/return"});',
-    'const relay=await createPersonalRelay({authorize,clientName:"Example",returnPath:"/return"});',
+    'const relay=await createPersonalRelay({authorize,clientName:"Example",returnPath:"/return",jobs:[{id:"sort",label:"分类"},{id:"reply",label:"回复"}]});',
     'if(document.getElementById("vaenyx-return")){await finishPersonalReturn(relay);location.replace("/settings");}',
     'else await mountPersonalRelay(document.querySelector("main"),relay,{lang:"zh"});',
   ].join("\n");
   const browserErrors = [];
   page.on("pageerror", (e) => browserErrors.push(e.name));
-  await page.route("**/*", async (route) => {
+  const handler = async (route) => {
     const req = route.request(),
       url = new URL(req.url()),
       path = url.pathname;
@@ -156,9 +155,54 @@ try {
           ],
         },
       });
-    if (path === "/v1/ai/run" || path.includes("/relay/models"))
-      return route.abort();
+    if (path === "/v1/ai/run") return route.abort();
+    if (path.includes("/relay/models") && req.method() !== "OPTIONS") {
+      const engine = "claude-cli",
+        test = path.endsWith("/test");
+      assert.equal(headers.origin, appOrigin);
+      assert.equal(headers["x-vaenyx-account"], "a".repeat(64));
+      if (test) {
+        const input = req.postDataJSON();
+        assert.equal(input.capability, "text_analysis");
+        assert.equal(input.model, "fixture-other");
+        assert.equal(input.engine, engine);
+      }
+      events.push([path, 200]);
+      return route.fulfill({
+        headers: { "access-control-allow-origin": appOrigin },
+        json: test
+          ? {
+              engine,
+              status: "ok",
+              capability: "text_analysis",
+              requested_model: "fixture-other",
+              verified_at: "2026-12-01T01:02:03.000Z",
+            }
+          : {
+              engines: [
+                {
+                  engine,
+                  catalogue_status: "ok",
+                  models: [
+                    { id: "fixture-main", selectable: true },
+                    { id: "fixture-other", selectable: true },
+                  ],
+                },
+              ],
+            },
+      });
+    }
     delete headers["accept-encoding"];
+    if (path.endsWith("/phone")) {
+      // Playwright interception runs before Chrome attaches Fetch Metadata.
+      // Derive only from this exact initiating frame and its same-origin POST.
+      assert.equal(req.method(), "POST");
+      assert.equal(new URL(req.frame().url()).origin, pc);
+      assert.equal(headers.origin, pc);
+      assert.equal(headers["x-vaenyx-action"], "1");
+      assert.ok(headers.cookie?.includes("__Host-vx-pair-"));
+      headers["sec-fetch-site"] ??= "same-origin";
+    }
     const result = await app.inject({
       method: req.method(),
       url: path + url.search,
@@ -172,16 +216,23 @@ try {
       ]);
     const out = { ...result.headers };
     delete out["content-length"];
-    delete out["set-cookie"];
+    if (!String(out["set-cookie"]).startsWith("__Host-vx-pair-"))
+      delete out["set-cookie"];
     return route.fulfill({
       status: result.statusCode,
       headers: out,
       body: result.rawPayload,
     });
-  });
+  };
+  await page.route("**/*", handler);
   try {
     await page.goto(appOrigin + "/settings");
-    await page.getByLabel("粘贴电脑地址").fill(pc);
+    const input = page.getByLabel("输入电脑号码或粘贴地址");
+    await input.fill("1111");
+    await page.getByRole("button", { name: "连接 Vaenyx" }).click();
+    await page.getByText("电脑号码有误", { exact: false }).waitFor();
+    await input.fill(computerNumber(pc));
+    await page.getByText(pc, { exact: true }).waitFor();
     await page.getByRole("button", { name: "连接 Vaenyx" }).click();
     const approve = page.getByRole("button", {
       name: "Approve And Return To App",
@@ -191,10 +242,44 @@ try {
     await page.getByText("Account Reference · aaaaaaaa").waitFor();
     await approve.click();
     await page.getByText("跟随 Vaenyx · fixture-main").waitFor();
+    await page.getByText("按功能选模型", { exact: false }).click();
+    await page.getByRole("button", { name: "更换 · 回复" }).click();
+    await page
+      .getByRole("combobox", { name: "回复" })
+      .selectOption({ label: "fixture-other" });
+    await page.getByRole("button", { name: "测试", exact: true }).click();
+    await page.getByText("测试通过 · fixture-other").waitFor();
+    assert.equal(
+      await page.getByText("跟随 App 默认 · fixture-main").count(),
+      2,
+    );
+    await page.getByRole("button", { name: "用于此项" }).click();
+    await page.getByText("fixture-other", { exact: true }).waitFor();
     await page.reload();
     await page.getByText("跟随 Vaenyx · fixture-main").waitFor();
+    await page.getByText("跟随 App 默认 · fixture-main").waitFor();
+    await page.getByText("fixture-other", { exact: true }).waitFor();
+    await page.getByText("上次通过", { exact: false }).waitFor();
+    assert.equal(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      true,
+    );
+    await page
+      .getByRole("button", { name: "跟随 App 默认", exact: true })
+      .click();
+    await page.getByText("跟随 App 默认 · fixture-main").nth(1).waitFor();
+    assert.equal(
+      await page.getByText("跟随 App 默认 · fixture-main").count(),
+      2,
+    );
+    assert.equal(
+      events.filter(([path]) => path === "/v1/relay/models/test").length,
+      1,
+    );
     await page.getByRole("button", { name: "断开此账号" }).click();
-    await page.getByLabel("粘贴电脑地址").waitFor();
+    await input.waitFor();
     assert.equal(
       events.filter(
         ([path, status]) =>
@@ -202,9 +287,53 @@ try {
       ).length,
       1,
     );
+    // Simulate a second phone browser. Only it is signed in to the Owner
+    // session. The desktop never receives a workspace cookie.
+    const phone = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      locale: "en-US",
+      serviceWorkers: "block",
+    });
+    phone.on("pageerror", (e) => browserErrors.push(e.name));
+    await phone.route("**/*", handler);
+    await phone.context().addCookies(await page.context().cookies(pc));
+    await page.context().clearCookies();
+    await input.fill(pc);
+    await page.getByRole("button", { name: "用手机确认" }).click();
+    await page
+      .getByRole("img", { name: "Connection Request QR Code" })
+      .waitFor();
+    const destination = new URL(page.url());
+    assert.equal(destination.origin, pc);
+    assert.equal(destination.hash, "#phone");
+    assert.match(destination.search, /^\?connect=[\w-]{43}$/);
+    destination.hash = "";
+    const { encodeQr, qrSvgPath } = await import("../apps/web/src/qr.ts");
+    assert.equal(
+      await page.locator("svg path").getAttribute("d"),
+      qrSvgPath(encodeQr(destination.href)),
+    );
+    await phone.goto(destination.href);
+    await phone.getByText("Account Reference · aaaaaaaa").waitFor();
+    await phone.getByRole("button", { name: "Approve Computer" }).click();
+    await phone
+      .getByText("Approved. Check the connection on your computer.")
+      .waitFor();
+    assert.equal(phone.url(), destination.href);
+    await page.getByText("跟随 Vaenyx · fixture-main").waitFor();
+    assert.equal(new URL(page.url()).origin, appOrigin);
+    assert.equal((await page.context().cookies(pc)).length, 0);
+    assert.equal(
+      events.filter(
+        ([path, status]) =>
+          path === "/v1/relay/connect/exchange" && status === 200,
+      ).length,
+      2,
+    );
+    await phone.close();
     assert.deepEqual(browserErrors, []);
     console.log(
-      "Private connection passed: browser form, Owner approval, exact callback, exchange, routing, reload and disconnect.",
+      "Private connection passed: number, browser and separate phone approval, QR contents, callback, exchange, per-task assignment, reload, reset and disconnect.",
     );
   } catch (e) {
     console.error(

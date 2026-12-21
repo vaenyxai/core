@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App.js";
+import { RelayPhoneApproval } from "./RelayPhoneApproval.js";
 import { LanguageProvider } from "./i18n.js";
 import "./styles.css";
 import "./phone-workspace.css";
@@ -26,10 +27,13 @@ if (!root) {
   throw new Error("Vaenyx could not find its root element.");
 }
 
+const phoneApproval = /^\/\?connect=([a-zA-Z0-9_-]{43})#phone$/.exec(
+  location.pathname + location.search + location.hash,
+)?.[1];
 createRoot(root).render(
   <StrictMode>
     <LanguageProvider>
-      <App />
+      {phoneApproval ? <RelayPhoneApproval id={phoneApproval} /> : <App />}
     </LanguageProvider>
   </StrictMode>,
 );

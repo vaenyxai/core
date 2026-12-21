@@ -110,7 +110,7 @@ test("bridge always uses local code and Android cannot back up connection data",
   assert.match(readFileSync("ios/App/App/Info.plist", "utf8"), /NSCameraUsageDescription/);
 });
 
-async function mobileHarness({ paired, nativeStore, edition = "core", available = () => true, storage = new Map() } = {}) {
+async function mobileHarness({ paired, nativeStore, edition = "core", available = () => true, storage = new Map(), scanResult = () => site + ":8443" } = {}) {
   const ids = new Map();
   const createElement = () => ({
     setAttribute() {}, focus() {}, value: "", open: false, children: [],
@@ -142,7 +142,7 @@ async function mobileHarness({ paired, nativeStore, edition = "core", available 
       isNativePlatform: () => true,
       getPlatform: () => nativeStore ? "android" : "ios",
       Plugins: {
-        CapacitorBarcodeScanner: { scanBarcode: async () => ({ ScanResult: site + ":8443" }) },
+        CapacitorBarcodeScanner: { scanBarcode: async () => ({ ScanResult: await scanResult() }) },
         CapacitorHttp: { request: async ({url}) => {
           requests.push(url);
           if (!available(url)) throw new Error("offline");
@@ -241,6 +241,30 @@ test("a saved Core hostname resumes automatically and Lite keeps its approval st
   assert.equal(lite.element("run").textContent, "Request Access");
 });
 
+test("approval scanner opens only a request on the confirmed Full host, never changes a pairing", async () => {
+  const good = site + "/?connect=" + "x".repeat(43);
+  let code;
+  const app = await mobileHarness({ paired: site, scanResult: () => code });
+  await flushMobile();
+  app.close({ manageConnection: true });
+  await flushMobile();
+  const scan = app.element("approve-app");
+  assert.equal(scan.hidden, false);
+  const before = [...app.storage];
+  for (code of [site, good.replace("home.", "other."), good + "#phone", good + "&x=1",
+    good.replace("https:", "http:"), good.slice(0,-1), good + "/", "https://unrelated.example/"]) {
+    await scan.onclick();
+    assert.deepEqual(app.externalPages, []);
+  }
+  code = good;
+  await scan.onclick();
+  assert.deepEqual(app.externalPages, [good]);
+  assert.deepEqual([...app.storage], before);
+  assert.equal(app.opened.length, 1);
+  const lite = await mobileHarness({paired:site+":8443",edition:"lite"});
+  await flushMobile();
+  assert.equal(lite.element("approve-app").hidden,true);
+});
 test("a saved computer stays recoverable while offline and opens after retry", async () => {
   let online = false;
   const phone = await mobileHarness({ paired: site, available: () => online });

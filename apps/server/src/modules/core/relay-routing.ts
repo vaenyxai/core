@@ -1,4 +1,4 @@
-// A Relay Key identifies one App profile. Model selection belongs to this instance.
+// A personal grant may choose a tested model per job. Legacy profiles remain Owner-managed.
 import { relayBinding } from "./relay-binding.js";
 import { personalRouting } from "./personal-relay.js";
 import { randomUUID } from "node:crypto";
@@ -8,6 +8,7 @@ import {
   relayModelCatalogue,
   relayProfileEngineStatus,
   relayModelProofs,
+  canonicalCapability,
 } from "./relay.js";
 import { apiCatalogue, apiModelProofs } from "./relay-api.js";
 import { isApiEngine } from "./relay-api-config.js";
@@ -140,11 +141,18 @@ export function resolveAppRoute(
     if (request.engine !== route.app_engine || !request.model)
       refuse("RELAY_SELECTION_MANAGED");
     if (request.selection === "app") {
+      // Research has its own tool/budget checks in runRelay. A text test
+      // is not evidence of vision, structured output, PDF or live search.
+      const required =
+        request.capability === "research"
+          ? "text_analysis"
+          : canonicalCapability(request.capability);
+      if (!required) refuse("RELAY_CAPABILITY_UNSUPPORTED");
       const proof = relayModelProofs(db, profile).find(
         (p) =>
           p.engine === request.engine &&
           p.model === request.model &&
-          p.capability === "text_analysis" &&
+          p.capability === required &&
           (p.effort ?? null) === (request.effort ?? null),
       );
       if (!proof?.ok) refuse("RELAY_MODEL_TEST_REQUIRED");

@@ -2,6 +2,16 @@ import { createRelayConnection } from "./connect.mjs";
 import { relayJSON } from "./client.mjs";
 import { browserStore, createRelayVault } from "./vault.mjs";
 import { exactOrigin, problem } from "./protocol.mjs";
+import { assignments, checkProof, keyFor } from "./assignments.mjs";
+import { computerAddress } from "./computer-number.mjs";
+
+export function connectionAddress(value) {
+  const input = String(value ?? "").trim();
+  if (!/^[0-9 -]+$/.test(input)) return privateAddress(input);
+  const address = computerAddress(input);
+  if (!address) throw problem("invalid_computer_number");
+  return privateAddress(address);
+}
 
 export function privateAddress(value) {
   const address = String(value ?? "")
@@ -15,10 +25,6 @@ export function privateAddress(value) {
     throw problem("private_address_required");
   return exactOrigin(address);
 }
-const keyFor = (job) => {
-  if (!/^[a-z0-9][a-z0-9_-]{0,59}$/i.test(job)) throw problem("invalid_job");
-  return "job:" + job;
-};
 
 // One handle per signed-in account. The app's trusted server computes scope and
 // verifies the current session on every operation. Never take a user id from a URL.
@@ -26,6 +32,7 @@ export async function createPersonalRelay({
   authorize,
   clientName,
   returnPath,
+  jobs = [],
   origin = globalThis.location?.origin,
   fetcher = globalThis.fetch,
   storeFor = (scope) =>
@@ -39,7 +46,8 @@ export async function createPersonalRelay({
     !/^\/[A-Za-z0-9][A-Za-z0-9_/-]*$/.test(returnPath)
   )
     throw problem("invalid_authority");
-  const vault = createRelayVault(storeFor(scope));
+  const plan = assignments(jobs),
+    vault = createRelayVault(storeFor(scope));
   const connection = createRelayConnection({
     personal: true,
     vault,
@@ -115,16 +123,13 @@ export async function createPersonalRelay({
     if (!saved)
       return { ...base, connected: false, pending: !!snapshot.data.pending };
     const route = await readRouting(snapshot);
-    const pick =
-      saved.choices?.[keyFor(job)] ?? saved.choices?.[keyFor("default")];
     return {
       ...base,
       connected: true,
       address: saved.relay_origin,
       profile: saved.profile_name,
-      follows: !saved.choices?.[keyFor(job)],
-      model: pick?.model ?? route.primary?.model ?? null,
-      engine: route.app_engine,
+      ...plan.resolve(saved, route, job),
+      jobs: plan.list(saved, route),
       main: route.primary?.model ?? null,
     };
   }
@@ -154,50 +159,86 @@ export async function createPersonalRelay({
         : {}),
     }));
   }
-  async function choose(choice, job = "default") {
-    const key = keyFor(job),
-      snapshot = await check(undefined, "models");
+  async function test(choice, job = "default") {
+    const { capability } = plan.lookup(job);
+    const snapshot = await check(undefined, "models");
     if (!snapshot.data.connection) throw problem("unconfigured");
+    if (!choice) throw problem("RELAY_MODEL_NOT_AVAILABLE");
+    const { engine, model, effort } = choice;
+    if (
+      !model ||
+      choice.selectable === false ||
+      !["openai-cli", "claude-cli"].includes(engine)
+    )
+      throw problem("RELAY_MODEL_NOT_AVAILABLE");
+    const proof = await send(
+      snapshot,
+      "/v1/relay/models/test",
+      { engine, model, effort, capability },
+      "models",
+    );
     let pick;
-    if (choice) {
-      const { engine, model, effort } = choice;
+    try {
+      pick = checkProof(proof, { engine, model, effort }, capability);
+    } catch (error) {
       if (
-        !model ||
-        choice.selectable === false ||
-        !["openai-cli", "claude-cli"].includes(engine)
-      )
-        throw problem("RELAY_MODEL_NOT_AVAILABLE");
-      const proof = await send(
-        snapshot,
-        "/v1/relay/models/test",
-        { engine, model, effort, capability: "text_analysis" },
-        "models",
-      );
-      if (
-        proof.status !== "ok" ||
-        proof.capability !== "text_analysis" ||
-        proof.engine !== engine ||
-        proof.requested_model !== model ||
-        (effort && proof.effort !== effort)
-      )
-        throw problem("RELAY_MODEL_TEST_REQUIRED");
-      pick = {
-        engine,
-        model,
-        ...(proof.effort ? { effort: proof.effort } : {}),
-      };
+        proof.status === "failed" &&
+        proof.engine === engine &&
+        proof.requested_model === model &&
+        proof.capability === capability
+      ) {
+        await record(snapshot, job, {
+          engine,
+          model,
+          effort,
+          capability,
+          ok: false,
+          testedAt: proof.verified_at,
+          reason: /^[A-Z_]{3,70}$/.test(proof.unavailable_reason)
+            ? proof.unavailable_reason
+            : "RELAY_MODEL_TEST_REQUIRED",
+        });
+      }
+      throw error;
     }
+    await record(snapshot, job, { ...pick, ok: true });
+    return { ...pick, apply: () => save(snapshot, job, pick) };
+  }
+  async function record(snapshot, job, proof) {
     await check(snapshot, "models");
-    await vault.update((d) => {
-      if (d.connection?.profile_id !== snapshot.data.connection.profile_id)
-        throw problem("connection_changed");
-      d.connection.choices ??= {};
-      if (pick) d.connection.choices[key] = pick;
-      else delete d.connection.choices[key];
-    }, snapshot.epoch);
+    await vault.update(
+      (d) => {
+        d.connection.jobTests ??= {};
+        d.connection.jobTests[keyFor(job)] = proof;
+      },
+      snapshot.epoch,
+      snapshot.revision,
+    );
+    snapshot.revision++;
+  }
+  async function save(snapshot, job, pick) {
+    const key = keyFor(job);
+    if (!snapshot.data.connection) throw problem("unconfigured");
+    await check(snapshot, "models");
+    await vault.update(
+      (d) => {
+        if (d.connection?.profile_id !== snapshot.data.connection.profile_id)
+          throw problem("connection_changed");
+        d.connection.choices ??= {};
+        if (pick) d.connection.choices[key] = pick;
+        else delete d.connection.choices[key];
+      },
+      snapshot.epoch,
+      snapshot.revision,
+    );
     return pick ?? null;
   }
-  async function run(body, job = "default") {
+  async function choose(choice, job = "default") {
+    plan.lookup(job);
+    if (choice) return (await test(choice, job)).apply();
+    return save(await check(undefined, "models"), job, null);
+  }
+  async function run(body, job) {
     if (
       !body?.task ||
       !body.capability ||
@@ -206,6 +247,8 @@ export async function createPersonalRelay({
       )
     )
       throw problem("invalid_request");
+    job ??= plan.infer(body.task);
+    plan.validate(job, body.capability);
     const payload = globalThis.structuredClone(body);
     const snapshot = await check(undefined, "run");
     const route = await readRouting(snapshot);
@@ -244,11 +287,12 @@ export async function createPersonalRelay({
   return {
     status,
     models,
+    test,
     choose,
     run,
     account: scope.slice(-8),
     start: (address) =>
-      connection.start(address ? privateAddress(address) : undefined),
+      connection.start(address ? connectionAddress(address) : undefined),
     complete: connection.complete,
     cancel: connection.cancel,
     disconnect: connection.clear,

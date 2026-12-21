@@ -40,6 +40,7 @@ export interface RelayConnectRequestView {
   request_id: string;
   client_name: string;
   account_scope?: string;
+  phone_approval?: boolean;
   personal?: {
     engine: "openai-cli" | "claude-cli" | null;
     model: string | null;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { AppProfile, RelayConnectRequestView } from "@vaenyx/contracts";
 import { useI18n } from "./i18n.js";
+import { postApproval } from "./RelayPhoneApproval.js";
 
 async function request<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch(path, {
@@ -29,6 +30,7 @@ export function RelayConnectPanel({ requestId }: { requestId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [finished, setFinished] = useState(false);
+  const [phoneApproved, setPhoneApproved] = useState(false);
   useEffect(() => {
     let active = true;
     if (!/^[A-Za-z0-9_-]{43}$/.test(requestId)) {
@@ -70,6 +72,7 @@ export function RelayConnectPanel({ requestId }: { requestId: string }) {
         return;
       }
       const result = await request<{
+        approved?: boolean;
         code: string;
         state: string;
         return_uri: string;
@@ -79,6 +82,12 @@ export function RelayConnectPanel({ requestId }: { requestId: string }) {
         confirmed_origin: entry.client_origin,
       });
       setFinished(true);
+      if (entry.phone_approval) {
+        if (result.approved !== true)
+          throw Error("RELAY_CONNECT_INVALID_REQUEST");
+        setPhoneApproved(true);
+        return;
+      }
       // No credential or handover code in a URL, clipboard, browser store or log.
       // The server-approved exact destination receives only a short-lived PKCE-bound code.
       if (
@@ -86,23 +95,12 @@ export function RelayConnectPanel({ requestId }: { requestId: string }) {
         new URL(result.return_uri).origin !== entry.client_origin
       )
         throw new Error("RELAY_CONNECT_ORIGIN_MISMATCH");
-      const form = document.createElement("form");
-      form.method = "POST";
-      form.action = result.return_uri;
-      form.hidden = true;
-      for (const [name, value] of [
-        ["code", result.code],
-        ["state", result.state],
-      ] as const) {
-        const input = document.createElement("input");
-        input.type = "hidden";
-        input.name = name;
-        input.value = value;
-        form.append(input);
-      }
-      document.body.append(form);
-      form.submit();
-      form.remove();
+      postApproval(
+        entry.client_origin,
+        entry.return_uri,
+        result.code,
+        result.state,
+      );
     } catch (e) {
       // Approval responses are single-use; an uncertain response is never retried here.
       setFinished(true);
@@ -123,6 +121,13 @@ export function RelayConnectPanel({ requestId }: { requestId: string }) {
         {error && <p role="alert">{error}</p>}
         {entry ? (
           <>
+            {entry.phone_approval && (
+              <p>
+                {zh
+                  ? "批准后，发起连接的电脑会获得权限。只批准你自己电脑上显示的二维码。"
+                  : "This grants access to the requesting computer. Only approve a code on your own computer."}
+              </p>
+            )}
             <p>
               {zh ? "请求方自报名称" : "Name Supplied By Requester"}:{" "}
               <strong>{entry.client_name}</strong>
@@ -239,9 +244,13 @@ export function RelayConnectPanel({ requestId }: { requestId: string }) {
                   ? zh
                     ? "处理中…"
                     : "Working…"
-                  : zh
-                    ? "批准并返回 App"
-                    : "Approve And Return To App"}
+                  : entry.phone_approval
+                    ? zh
+                      ? "批准电脑连接"
+                      : "Approve Computer"
+                    : zh
+                      ? "批准并返回 App"
+                      : "Approve And Return To App"}
               </button>{" "}
               <button
                 disabled={busy || finished || entry.status !== "pending"}
@@ -250,12 +259,20 @@ export function RelayConnectPanel({ requestId }: { requestId: string }) {
                 {zh ? "拒绝" : "Deny"}
               </button>
             </p>
-            {(finished || entry.status !== "pending") && (
-              <p>
+            {phoneApproved ? (
+              <p role="status">
                 {zh
-                  ? "此请求已结束。如未完成，请回到 App 重新发起连接。"
-                  : "This request has ended. If needed, start a new connection from your app."}
+                  ? "已批准，请回到电脑查看连接结果。"
+                  : "Approved. Check the connection on your computer."}
               </p>
+            ) : (
+              (finished || entry.status !== "pending") && (
+                <p>
+                  {zh
+                    ? "此请求已结束。如未完成，请回到 App 重新发起连接。"
+                    : "This request has ended. If needed, start a new connection from your app."}
+                </p>
+              )
             )}
           </>
         ) : (

@@ -8,6 +8,16 @@ export function phoneOrigin(raw) {
   return "https://" + match[1].toLowerCase() + "." + match[2].toLowerCase() + ".ts.net" + port;
 }
 
+// A separate short-lived approval QR may never add or switch a computer.
+// Only a canonical request on the already confirmed Full host is eligible.
+export function approvalRequest(raw, paired) {
+  if (typeof raw !== "string" || !paired || phoneOrigin(paired) !== paired) return null;
+  const prefix = paired + "/?connect=";
+  if (!raw.startsWith(prefix)) return null;
+  const id = raw.slice(prefix.length);
+  return id.length === 43 && /^[a-zA-Z0-9_-]+$/.test(id) ? prefix + id : null;
+}
+
 // Only store confirmed addresses and display hints. Probe the selected address
 // again before opening it. Never restore a grant or trust a cached edition.
 const connectionsKey = "vaenyx.connections.v2";

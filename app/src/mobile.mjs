@@ -1,5 +1,5 @@
 /* global document, window, navigator, localStorage, URL */
-import { phoneOrigin, probe, loadConnections, writeConnections } from "./connection.mjs";
+import { phoneOrigin, approvalRequest, probe, loadConnections, writeConnections } from "./connection.mjs";
 import { installPhone } from "./phone.mjs";
 import version from "./version.mjs";
 import { openAiReport } from "./ai-report.mjs";
@@ -74,6 +74,7 @@ $("address").setAttribute("aria-label", $("enter").textContent);
 $("check").textContent = t("Check Address", "核对地址");
 $("connection-info").textContent = t("Connection Settings", "连接设置");
 $("add-computer").textContent = t("Add Connection", "添加连接");
+$("approve-app").textContent = t("Scan To Approve An App", "扫码批准 App 连接");
 $("reset").textContent = t("Forget This Connection", "忘记此连接");
 $("cancel").textContent = t("Cancel", "取消");
 $("open-browser").textContent = t("Open in Browser", "在浏览器中打开");
@@ -144,6 +145,7 @@ function present(origin) {
   $("full-address").textContent = origin || "";
   $("connection-details").hidden = !paired;
   $("connection-details").open = false;
+  $("approve-app").hidden = true;
   $("open-browser").hidden = true;
   $("cancel").hidden = !origin || paired;
   $("edition").textContent = "";
@@ -203,6 +205,7 @@ async function check() {
     $("edition").textContent = host.edition === "legacy" ? t("Older Host", "旧主机") : "";
     $("action").hidden=phone;
     $("open-browser").hidden = phone || !plugins.Browser?.open;
+    $("approve-app").hidden = host.edition !== "core" || !canScan || !plugins.Browser?.open;
     $("action").textContent = t("Open Vaenyx", "打开 Vaenyx");
     renderChoices();
     $("instructions").textContent = "";
@@ -253,15 +256,40 @@ $("form").onsubmit = event => {
   event.preventDefault();
   confirmAddress($("address").value);
 };
+async function scanCode(instructions) {
+  const { ScanResult } = await plugins.CapacitorBarcodeScanner.scanBarcode({
+    hint: 0, scanInstructions: instructions, scanButton: false, scanText: instructions,
+    cameraDirection: 1, scanOrientation: 3, android: { scanningLibrary: "zxing" }
+  });
+  return ScanResult;
+}
+$("approve-app").onclick = async () => {
+  const button = $("approve-app");
+  if (button.disabled || button.hidden || !ready || workspaceOpen || !saved || current !== saved) return;
+  const paired = saved;
+  button.disabled = true;
+  status("");
+  try {
+    const url = approvalRequest(await scanCode(button.textContent), paired);
+    // On Android opening the scanner can pause the WebView. Check the saved
+    // computer again and never treat a scan as an approval or a new pairing.
+    if (current !== paired || saved !== paired || workspaceOpen ||
+        !hosts.some(h => h.origin === paired && h.edition === "core")) return;
+    if (!url) {
+      status(t("Scan the request from your paired computer.", "请扫描当前已连接电脑的 App 授权码。"));
+      return;
+    }
+    await plugins.Browser.open({ url });
+  } catch {
+    status(t("Could not open the request. Scan again.", "无法打开连接请求，请重试。"));
+  } finally { button.disabled = false; }
+};
 $("scan").onclick = async () => {
   $("scan").disabled = true;
   status("");
   const ticket = serial;
   try {
-    const { ScanResult } = await plugins.CapacitorBarcodeScanner.scanBarcode({
-      hint: 0, scanInstructions: scan, scanButton: false, scanText: scan,
-      cameraDirection: 1, scanOrientation: 3, android: { scanningLibrary: "zxing" }
-    });
+    const ScanResult = await scanCode(scan);
     if (ticket === serial) confirmAddress(ScanResult);
   } catch {
     status(t("No code scanned. Try again or enter the address.", "未完成扫码，可以重试或手动输入地址。"));

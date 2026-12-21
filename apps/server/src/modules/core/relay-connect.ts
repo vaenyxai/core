@@ -52,6 +52,7 @@ export interface ConnectProfile {
 }
 interface Pending {
   input: RelayConnectStart;
+  phone?: { receiptHash: string; grant?: string };
   networkUser?: string;
   id: string;
   expires: number;
@@ -93,6 +94,7 @@ export function createRelayConnectStore(options: {
     version: 1,
     request_id: entry.id,
     client_name: entry.input.client_name,
+    ...(entry.phone ? { phone_approval: true } : {}),
     ...(entry.input.account_scope
       ? { account_scope: entry.input.account_scope }
       : {}),
@@ -111,7 +113,14 @@ export function createRelayConnectStore(options: {
     return entry;
   };
   return {
-    start(input: RelayConnectStart, origin: string, networkUser?: string) {
+    start(
+      input: RelayConnectStart,
+      origin: string,
+      networkUser?: string,
+      receipt?: string,
+    ) {
+      if (receipt && !input.account_scope)
+        return refuse("PERSONAL_REQUIRED", 403);
       if (input.account_scope && !networkUser)
         return refuse("IDENTITY_CHANGED", 403);
       if (input.client_origin !== origin) return refuse("ORIGIN_MISMATCH", 403);
@@ -126,6 +135,7 @@ export function createRelayConnectStore(options: {
         return refuse("LIMIT", 429);
       const entry: Pending = {
         input: { ...input },
+        ...(receipt ? { phone: { receiptHash: digest(receipt) } } : {}),
         networkUser: input.account_scope ? networkUser : undefined,
         id: randomBytes(32).toString("base64url"),
         expires: now() + 300_000,
@@ -137,6 +147,37 @@ export function createRelayConnectStore(options: {
         request_id: entry.id,
         expires_at: new Date(entry.expires).toISOString(),
         authorization_path: "/?connect=" + entry.id,
+      };
+    },
+    // Only the browser which POSTed the original form can receive the callback.
+    // The QR carries the request ID alone and the phone receives no grant.
+    phoneResult(id: string, receipt: string, user: string) {
+      const entry = find(id);
+      if (
+        !entry.phone ||
+        !receipt ||
+        !equal(digest(receipt), entry.phone.receiptHash) ||
+        !user ||
+        entry.networkUser !== user
+      )
+        return refuse("NOT_FOUND", 404);
+      const summary = {
+        status: entry.status,
+        client_origin: entry.input.client_origin,
+        account: entry.input.account_scope!.slice(-8),
+        expires_at: new Date(entry.expires).toISOString(),
+      };
+      if (entry.status !== "approved") return summary;
+      const code = entry.phone.grant;
+      const grant = code && grants.get(digest(code));
+      if (!code || !grant || grant.expires <= now())
+        return refuse("EXPIRED", 410);
+      delete entry.phone.grant;
+      return {
+        ...summary,
+        code,
+        state: entry.input.state,
+        return_uri: entry.input.return_uri,
       };
     },
     inspect(id: string, networkUser?: string) {
@@ -175,6 +216,10 @@ export function createRelayConnectStore(options: {
       }
       const code = randomBytes(32).toString("base64url");
       entry.status = "approved";
+      if (entry.phone) {
+        entry.phone.grant = code;
+        entry.expires = now() + 60_000;
+      }
       grants.set(digest(code), {
         request: entry,
         profile: profile ? { ...profile } : null,

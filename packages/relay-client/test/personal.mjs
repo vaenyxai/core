@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createPersonalRelay, privateAddress } from "../personal.mjs";
 import { personalReturnPage } from "../return.mjs";
 import { finishPersonalReturn } from "../personal-ui.mjs";
+import { computerNumber, computerAddress } from "../computer-number.mjs";
 
 const origin = "https://app.example",
   one = "https://pc.abc.ts.net",
@@ -10,7 +11,7 @@ const origin = "https://app.example",
 const code = "X".repeat(43),
   engine = "openai-cli";
 const body = { capability: "text_analysis", task: "summary", prompt: "test" };
-function fixture() {
+function fixture(jobs) {
   const rows = new Map(),
     calls = [],
     connected = new Map();
@@ -37,6 +38,7 @@ function fixture() {
   const client = () =>
     createPersonalRelay({
       clientName: "Fixture",
+      jobs,
       returnPath: "/callback",
       origin,
       storeFor,
@@ -102,7 +104,8 @@ function fixture() {
             requested_model: payload.model,
             effort: payload.effort,
             engine,
-            capability: "text_analysis",
+            capability: payload.capability,
+            verified_at: "2026-12-01T01:02:03.000Z",
           });
         if (path.endsWith("/run"))
           return globalThis.Response.json({
@@ -144,6 +147,46 @@ function fixture() {
     },
   };
 }
+test("numbers are checked locally, never credentials or online lookups", async () => {
+  const pc = "https://pc.tail001abc.ts.net";
+  assert.equal(computerNumber(pc), "40281745223");
+  for (const name of [
+    one,
+    two,
+    pc,
+    "https://vaenyx-home.tail00001.ts.net",
+    "https://desk-4.cat-fox.ts.net",
+    "https://" + "a".repeat(63) + "." + "x".repeat(63) + ".ts.net",
+  ]) {
+    for (const port of ["", ":8443", ":10000"]) {
+      const address = name + port,
+        key = computerNumber(address);
+      assert.match(key, /^[0-9]+$/);
+      assert.equal(computerAddress(key.match(/.{1,4}/g).join(" ")), address);
+      assert.equal(
+        computerAddress(key.slice(0, -1) + (key.endsWith("0") ? "1" : "0")),
+        null,
+      );
+    }
+  }
+  for (const bad of [
+    pc + "#x",
+    pc + ":3000",
+    pc + ".invalid",
+    "http://pc.a.ts.net",
+    origin,
+  ])
+    assert.equal(computerNumber(bad), null);
+  const f = fixture(),
+    c = await f.client();
+  for (const bad of ["4028 1745 224", "0", "1".repeat(400)])
+    assert.throws(() => c.start(bad), { code: "invalid_computer_number" });
+  const initial = await c.start("4028 1745 223");
+  assert.equal(initial.action, pc + "/v1/relay/connect/start");
+  assert.equal((await c.status()).connected, false);
+  assert.equal(f.calls.length, 0);
+  await c.cancel();
+});
 test("two Mini PCs and two app accounts never share a grant, selection or revocation", async () => {
   const f = fixture(),
     a = await f.pair(one);
@@ -179,6 +222,117 @@ test("two Mini PCs and two app accounts never share a grant, selection or revoca
     assert.equal(row.key.extractable, false);
     assert.doesNotMatch(JSON.stringify(row), /synthetic-grant|pc\.abc|pc\.xyz/);
   }
+});
+test("two text jobs have separate choices, independent of the App and PC defaults", async () => {
+  const f = fixture([
+    { id: "draft", label: "Draft" },
+    { id: "sort", label: "Sort" },
+    { id: "read", label: "Read", capability: "document_analysis" },
+  ]);
+  const a = await f.pair(one),
+    [beta] = await a.models();
+  const probe = await a.test(beta, "draft");
+  assert.equal((await a.status("draft")).model, "alpha");
+  await probe.apply();
+  assert.equal(
+    (await a.run({ ...body, task: "draft" })).requested_model,
+    "beta",
+  );
+  await assert.rejects(a.run({ ...body, task: "drat" }), {
+    code: "invalid_job",
+  });
+  assert.equal((await a.run(body, "draft")).requested_model, "beta");
+  assert.equal((await a.run(body, "sort")).requested_model, "alpha");
+  await a.choose({ ...beta, model: "delta" });
+  f.setMain("gamma");
+  const reload = await f.client();
+  assert.deepEqual(
+    (await reload.status()).jobs.map((row) => [row.id, row.model, row.source]),
+    [
+      ["default", "delta", "choice"],
+      ["draft", "beta", "choice"],
+      ["sort", "delta", "app"],
+      ["read", "delta", "app"],
+    ],
+  );
+  await reload.choose(null, "draft");
+  assert.equal((await reload.status("draft")).model, "delta");
+  await reload.choose(null);
+  assert.equal((await reload.status("draft")).model, "gamma");
+  await reload.choose(beta, "read");
+  assert.equal(f.calls.at(-1).payload.capability, "document_analysis");
+  await assert.rejects(reload.run(body, "read"), {
+    code: "job_capability_mismatch",
+  });
+  await assert.rejects(reload.run(body, "typo"), { code: "invalid_job" });
+  const current = await reload.test(beta, "sort");
+  await reload.choose(null, "read");
+  await assert.rejects(current.apply(), { code: "connection_changed" });
+  assert.equal((await reload.status("sort")).model, "gamma");
+});
+test("testing an inherited job preserves following, errors, and session binding", async () => {
+  const f = fixture([{ id: "read", label: "Read", capability: "reading" }]);
+  const c = await f.pair(one);
+  const [beta] = await c.models();
+  await c.choose(beta);
+  const original = await c.status("read");
+  assert.equal(original.lastTest, null);
+  await c.test(original, "read");
+  const restored = await f.client();
+  assert.equal((await restored.status("read")).lastTest.ok, true);
+  assert.equal((await restored.status("read")).source, "app");
+  f.next(() =>
+    globalThis.Response.json({
+      status: "failed",
+      engine,
+      requested_model: "beta",
+      capability: "document_analysis",
+      unavailable_reason: "DOCUMENT_PROBE_FAILED",
+      verified_at: "2026-12-01T00:00:00Z",
+    }),
+  );
+  await assert.rejects(restored.test(original, "read"), {
+    code: "RELAY_MODEL_TEST_REQUIRED",
+  });
+  assert.equal(
+    (await c.status("read")).lastTest.reason,
+    "DOCUMENT_PROBE_FAILED",
+  );
+  await c.choose(null);
+  assert.equal((await c.status("read")).lastTest, null);
+  assert.equal((await c.status("read")).model, "alpha");
+  const proof = await c.test(beta, "read");
+  f.switchTo("b");
+  await assert.rejects(proof.apply(), { code: "identity_changed" });
+});
+test("job IDs and cross-capability proof mismatches fail closed", async () => {
+  await assert.rejects(
+    fixture([{ id: "default", label: "Override" }]).client(),
+    { code: "invalid_job" },
+  );
+  await assert.rejects(
+    fixture([
+      { id: "x", label: "One" },
+      { id: "x", label: "Two" },
+    ]).client(),
+    { code: "invalid_job" },
+  );
+  const f = fixture([{ id: "web", label: "Web", capability: "web_search" }]),
+    c = await f.pair(one);
+  const [pick] = await c.models();
+  f.next(() =>
+    globalThis.Response.json({
+      engine,
+      requested_model: "beta",
+      status: "ok",
+      effort: "medium",
+      capability: "text_analysis",
+    }),
+  );
+  await assert.rejects(c.choose(pick, "web"), {
+    code: "RELAY_MODEL_TEST_REQUIRED",
+  });
+  assert.equal((await c.status("web")).model, "alpha");
 });
 test("pending authorization checks originating PC, state and account before touching exchange", async () => {
   const f = fixture(),

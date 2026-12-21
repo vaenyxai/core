@@ -127,6 +127,43 @@ describe("Owner-confirmed relay handover", () => {
       expect(f.recovered()).toBe(0);
     },
   );
+  it("does not hand a phone grant to a different computer, after denial, or after expiry", () => {
+    let now = 0;
+    const store = createRelayConnectStore({
+      profile: () => null,
+      token: () => null,
+      now: () => now,
+      provision: () => {
+        throw Error("unexpected provisioning");
+      },
+    });
+    const begin = () =>
+      store.start(
+        { ...input, account_scope: "b".repeat(64) },
+        origin,
+        "user",
+        "receipt",
+      ).request_id;
+    const denied = begin();
+    store.deny(denied);
+    expect(store.phoneResult(denied, "receipt", "user")).toMatchObject({
+      status: "denied",
+    });
+    const approved = begin();
+    store.approve(approved, "new", "confirmation");
+    expect(() => store.phoneResult(approved, "wrong", "user")).toThrow(
+      "NOT_FOUND",
+    );
+    now += 60_001;
+    expect(() => store.phoneResult(approved, "receipt", "user")).toThrow(
+      "EXPIRED",
+    );
+    const expired = begin();
+    now += 300_001;
+    expect(() => store.phoneResult(expired, "receipt", "user")).toThrow(
+      "EXPIRED",
+    );
+  });
   it("rejects unknown profiles and bounds pending requests", () => {
     const f = fixture();
     expect(() => f.store.approve(f.start(), "different-app")).toThrow(

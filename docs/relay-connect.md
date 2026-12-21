@@ -13,6 +13,24 @@ Authenticate the actual user in the calling app on every operation. The referenc
 is a label for isolation, never proof of identity. The user supplies the Serve
 address from App Relay. Never route customers through a shared Owner.
 
+The optional computer number is a reversible encoding of the HTTPS Serve
+origin with a typing check. Resolve it in the browser using the shared client.
+Treat it as private address data. Never log or forward it to a public directory.
+Scanning the address QR or entering the number starts the same approval flow.
+No credential or subscription rights are encoded in either.
+
+For phone approval only, include the optional form field `approval=phone`
+with `account_scope`. The initial browser receives an HttpOnly, Secure,
+SameSite=Strict host cookie scoped to this request and a redirect with a
+`#phone` fragment. Keep that browser open. The request QR carries just
+the same HTTPS approval address without the fragment. A signed-in Owner
+on the same Tailscale identity must approve the site and account. That
+phone gets only an acknowledgement. The original page uses same-origin
+POST `/v1/relay/connect/:id/phone` with the receipt cookie and
+`x-vaenyx-action: 1` to collect the pending status or one approved callback.
+The same PKCE exchange, expiry and origin checks apply. This flow creates
+no public endpoint for lookup and sends no model traffic through the phone.
+
 With this field the Owner checks the site, account suffix and subscription.
 Approval uses `profile_id: "new"`, the exact `confirmed_origin` and the server's
 `personal.confirmation`. Exchange checks the unchanged offer and Tailscale login,
@@ -32,6 +50,10 @@ the exact current primary engine, model and routing_revision. A missing primary
 means that following is unavailable. For `selection: "app"`, test the selected
 subscription model via `POST /v1/relay/models/test` first. Send the tested model
 and effort with the revision to `POST /v1/ai/run`. A text test only proves text.
+Explicit model choices need evidence matching each requested capability,
+including structured output, vision, PDF and web search. Retest previously
+text-only choices before using those capabilities. Research keeps its separate
+tool and budget checks. Browser task assignments never change the PC default.
 The response identifies the revision and selection_source. A stale revision,
 unapproved engine or failed test stops the request. No automatic retry or fallback.
 Personal errors include `RELAY_CONNECT_IDENTITY_CHANGED`, `RELAY_CONNECT_SETTINGS_CHANGED`

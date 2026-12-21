@@ -914,15 +914,31 @@ Read this inside the app: **Settings → Manual**.
   model and open **AI Settings → App Relay**. Use your own Tailscale login on
   both devices. If needed, select **Enable Private Access** on the computer.
   This uses an unused Serve configuration only. Keep existing phone access as is.
-- In a compatible app, select **Connect Vaenyx**. Paste the computer address
-  or scan its address QR if supported. Check the receiving website and the last
+- In a compatible app, select **Connect Vaenyx**. Enter the computer number,
+  paste the computer address or scan the QR shown in App Relay. Use the QR
+  or paste the address if the number is long. The number represents this
+  address and changes with it. Keep both private. No lookup service is involved.
+  Check the receiving website and the last
   eight characters of your account reference. Approve on Vaenyx. No key to copy.
   A work and a personal account can each connect to one Owner. Another person
   connects their own computer. Revoke a connection by its reference in App Relay.
+- **Approve On My Phone** lets you sign in to Vaenyx on the phone instead.
+  The app still needs your computer number or address on first use. Leave the
+  requesting screen open. Use your own Tailscale login on all three devices.
+  Scan the request with the phone camera, or in a compatible Vaenyx mobile
+  build use **Connection Settings → Scan To Approve An App** for the saved Full
+  computer. Check both screens and approve. The request expires in five minutes.
+  Only the initiating browser can finish. This is separate from connecting
+  the phone itself or using Lite.
 - **Follow Vaenyx** tracks your main model within the approved subscription.
-  **Choose Model → Test And Use** makes a text request, then saves the choice
-  for this app account in this browser. Calls use subscription allowance.
-  Select **Follow Vaenyx** to reset. Reconnect to approve a different provider.
+  In apps with **Choose Models By Task**, leave everything as is or change
+  one task. For example, keep summaries on the default and change replies.
+  Select **Change → Test → Assign To This Task**. Testing alone keeps the
+  current choice. Test other capabilities like PDF reading and search separately.
+  Select **Follow App Default** to reset a task or **Follow Vaenyx** to reset
+  the app default. Older apps may offer **Choose Model → Test And Use** for text.
+  Choices stay with that app account in this browser. Tests and calls use your
+  subscription allowance. Reconnect to approve a different provider.
   This personal connection cannot use a paid API or a local model.
 - **Manual connection** — press **Add App**,
   give it a name, and hand the key over. The key stays on the app's row —
@@ -1230,7 +1246,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.35-dev** · last updated 2026-12-20.
+Manual for **v0.4.14.36-dev** · last updated 2026-12-21.
 Keep this file up to date whenever a feature changes.
 
 

@@ -6,8 +6,11 @@ const source = path.resolve(import.meta.dirname, "../packages/relay-client");
 const names = [
   "client.mjs",
   "connect.mjs",
+  "computer-number.mjs",
   "personal.mjs",
   "personal-ui.mjs",
+  "assignments.mjs",
+  "assignment-ui.mjs",
   "protocol.mjs",
   "vault.mjs",
   "return.mjs",
@@ -27,7 +30,7 @@ if (!target)
     "Usage: node scripts/Vaenyx-Sync-Relay-Client.mjs <vendor-directory> [--check]",
   );
 const folder = path.resolve(target);
-const manifest = { name: "vaenyx-relay-client", version: "1.5.0", files: {} };
+const manifest = { name: "vaenyx-relay-client", version: "1.6.0", files: {} };
 for (const name of names) {
   const bytes = fs.readFileSync(path.join(source, name));
   manifest.files[name] = createHash("sha256").update(bytes).digest("hex");
@@ -45,5 +48,5 @@ if (check) {
     throw Error("SDK manifest differs");
 } else fs.writeFileSync(path.join(folder, "manifest.json"), text);
 console.log(
-  "Vaenyx Relay Client 1.5.0 " + (check ? "verified" : "synchronized"),
+  "Vaenyx Relay Client " + manifest.version + " " + (check ? "verified" : "synchronized"),
 );
