@@ -1,6 +1,7 @@
-import { connectionAddress, privateAddress } from "./personal.mjs";
+import { privateAddress } from "./personal.mjs";
 import { problem } from "./protocol.mjs";
 import { renderAssignments } from "./assignment-ui.mjs";
+import { renderPrivateAccess } from "./private-access.mjs";
 
 export async function finishPersonalReturn(relay, doc = globalThis.document) {
   const node = doc.getElementById("vaenyx-return");
@@ -40,7 +41,13 @@ export function submitPersonalForm(
 export async function mountPersonalRelay(
   root,
   relay,
-  { lang = "en", scan, job = "default", submit = submitPersonalForm } = {},
+  {
+    lang = "en",
+    scan,
+    job = "default",
+    submit = submitPersonalForm,
+    beforeConnect,
+  } = {},
 ) {
   const doc = root.ownerDocument,
     zh = lang.startsWith("zh"),
@@ -64,6 +71,10 @@ export async function mountPersonalRelay(
       private_address_required: t(
         "请填入 App Relay 显示的电脑号码或完整私网地址。",
         "Enter the computer number or full address shown in App Relay.",
+      ),
+      private_access_unverified: t(
+        "这个地址没有返回可确认的 Vaenyx 响应。请核对电脑号码，并检查 Mini PC 上的 Vaenyx 是否已更新。",
+        "This address did not return a recognizable Vaenyx response. Check the computer number and the Vaenyx version on that computer.",
       ),
       invalid_computer_number: t(
         "电脑号码有误。请核对数字，或粘贴完整地址。",
@@ -184,61 +195,34 @@ export async function mountPersonalRelay(
         });
         return;
       }
-      let input;
-      if (!s.address) {
-        add(
-          "p",
-          t(
-            "在电脑上打开 Vaenyx → 设置 → App Relay。两台设备都登录你自己的同一个 Tailscale 账号。",
-            "Open Vaenyx → Settings → App Relay on your computer. Sign in to your own Tailscale account on both devices.",
-          ),
-        );
-        input = add("input", "");
-        input.type = "text";
-        input.maxLength = 300;
-        input.spellcheck = false;
-        input.autocapitalize = "off";
-        input.autocomplete = "off";
-        input.placeholder = t(
-          "输入电脑号码或粘贴地址",
-          "Enter Computer Number Or Paste Address",
-        );
-        input.setAttribute("aria-label", input.placeholder);
-        const preview = add("p", "");
-        preview.setAttribute("aria-live", "polite");
-        preview.style.overflowWrap = "anywhere";
-        input.oninput = () => {
-          preview.textContent = "";
+      renderPrivateAccess({
+        add,
+        button,
+        t,
+        scan,
+        address: s.address,
+        active: () => !disposed,
+        beforeConnect,
+        async connect(address, phone) {
+          if (beforeConnect?.() === false) return;
+          const form = await relay.start(address);
+          if (phone) form.fields.approval = "phone";
           try {
-            if (input.value.trim())
-              preview.textContent = connectionAddress(input.value);
-          } catch {
-            /* incomplete input */
+            if (disposed || beforeConnect?.() === false) {
+              await relay.cancel();
+              return;
+            }
+            await submit(form, doc);
+          } catch (error) {
+            await relay.cancel();
+            throw error;
           }
-        };
-        if (scan)
-          button(t("扫码", "Scan Code"), async () => {
-            input.value = connectionAddress(await scan());
-            preview.textContent = input.value;
-          });
-      } else add("p", s.address);
-      async function connect(phone) {
-        const form = await relay.start(
-          input ? connectionAddress(input.value) : s.address,
-        );
-        if (phone) form.fields.approval = "phone";
-        try {
-          if (!disposed) await submit(form, doc);
-        } catch (e) {
-          await relay.cancel();
-          throw e;
-        }
-        await render();
-      }
-      button(t("连接 Vaenyx", "Connect Vaenyx"), () => connect(false));
-      button(t("用手机确认", "Approve On My Phone"), () => connect(true));
+          await render();
+        },
+      });
       return;
     }
+    add("p", t("已连接到你的 Vaenyx", "Connected To Your Vaenyx"));
     if (job === "default" && s.jobs?.length > 1) {
       renderAssignments({
         box,

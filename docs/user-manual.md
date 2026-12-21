@@ -918,6 +918,10 @@ Read this inside the app: **Settings → Manual**.
   paste the computer address or scan the QR shown in App Relay. Use the QR
   or paste the address if the number is long. The number represents this
   address and changes with it. Keep both private. No lookup service is involved.
+  On the web, select **Continue**. If the connection succeeds, proceed to approval.
+  Otherwise follow the setup or sign-in instructions for Tailscale, then return
+  and select **I’m Signed In, Continue**. Other apps on the same computer reuse
+  Tailscale and each ask for their own approval once.
   Check the receiving website and the last
   eight characters of your account reference. Approve on Vaenyx. No key to copy.
   A work and a personal account can each connect to one Owner. Another person
@@ -1246,7 +1250,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.36-dev** · last updated 2026-12-21.
+Manual for **v0.4.14.37-dev** · last updated 2026-12-21.
 Keep this file up to date whenever a feature changes.
 
 

@@ -29,7 +29,7 @@ the SDK source, manifests or synchronization process.
 
 ## Personal Connection In A Browser
 
-Sync client 1.6.0 with `scripts/Vaenyx-Sync-Relay-Client.mjs` into a pinned
+Sync client 1.7.0 with `scripts/Vaenyx-Sync-Relay-Client.mjs` into a pinned
 first-party module directory. Each household connects its own computer.
 Use a dedicated HTTPS settings page with `Referrer-Policy: strict-origin`.
 Allow the user's approved HTTPS Tailscale origin for form submission and
@@ -88,6 +88,12 @@ initiating PC, single-use state and current session before exchange. For QR
 support supply a scan function that returns the scanned address to the mount.
 The number field also accepts the address. Both are resolved locally.
 Never submit a number to a remote lookup service or treat it as authorization.
+The shared panel checks private access on Continue, without credentials or a
+new approval request. If the check fails, the input stays in the open panel
+while the user follows the official Windows setup link and returns to retry.
+The check recognizes the existing private `/v1/relay/profile` response. Give
+the browser time to ask for local-network permission before starting approval.
+Apps can supply `beforeConnect` to stop navigation when they have unsaved edits.
 The optional phone button uses `approval=phone` on the personal start form.
 The phone confirms the request on the same private network. The app callback,
 PKCE exchange and encrypted grant stay in the requesting browser. An app with
