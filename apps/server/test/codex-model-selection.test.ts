@@ -23,7 +23,7 @@ vi.mock("../src/modules/core/relay-usage.js", () => ({
 vi.mock("../src/modules/core/component-install.js", () => ({
   installComponent: async (options: { packageName: string; prefix: string }) => {
     wire.installs.push(options);
-    wire.version = "0.163.0";
+    wire.version = "0.173.0";
     return { ok: true, detail: "installed" };
   },
 }));
@@ -263,13 +263,13 @@ describe("managed Codex component update", () => {
     invalidateCodexStatus();
     expect(await ensureCodexInstalled(true)).toEqual({ status: "installed" });
     expect(wire.installs).toHaveLength(1);
-    expect(wire.installs[0]?.packageName).toBe("@openai/codex@0.163.0");
-    expect(wire.installs[0]?.prefix).toMatch(/codex-0\.163\.0$/);
+    expect(wire.installs[0]?.packageName).toBe("@openai/codex@0.173.0");
+    expect(wire.installs[0]?.prefix).toMatch(/codex-0\.173\.0$/);
     expect(await ensureCodexInstalled(true)).toEqual({ status: "ready" });
     expect(wire.installs).toHaveLength(1);
   });
   it("does not downgrade a newer working CLI", async () => {
-    wire.version = "0.164.0";
+    wire.version = "0.174.0";
     wire.installs.length = 0;
     invalidateCodexStatus();
     expect(await ensureCodexInstalled(true)).toEqual({ status: "ready" });

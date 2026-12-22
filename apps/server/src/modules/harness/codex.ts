@@ -123,7 +123,7 @@ export function codexToolsRoot(dataDirectory: string): string {
 
 // Pin the component this integration was checked against. Versioned folders
 // let an old process finish without overwriting its executable or credentials.
-export const CODEX_COMPONENT_VERSION = "0.163.0";
+export const CODEX_COMPONENT_VERSION = "0.173.0";
 function codexComponentIsCurrent(version: string | null): boolean {
   const match = version?.match(/(\d+)\.(\d+)\.(\d+)/);
   if (!match) return false;
