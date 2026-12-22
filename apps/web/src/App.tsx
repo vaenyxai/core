@@ -199,6 +199,7 @@ import {
   disconnectModelProvider,
   startCodexLogin,
   fetchCodexLoginStatus,
+  updateClaudeComponent,
   updateCodexComponent,
   appendConversationNote,
   setDefaultModelProvider,
@@ -16788,7 +16789,8 @@ function ModelsPanel({
     if (!state.open) return null;
     const zh = lang === "zh";
     const busy = state.loading || state.testing !== null || state.archiving === true
-      || (provider.id === "codex" && codexUpdating);
+      || (provider.id === "codex" && codexUpdating)
+      || (provider.id === "claude-sub" && claudeUpdating);
     return (
       <>
         {selected ? <>
@@ -17082,6 +17084,21 @@ function ModelsPanel({
   // The CLI's own error line surfaces immediately instead of a blind wait,
   // and the sign-in URL is kept as a clickable fallback link.
   const [codexUpdating, setCodexUpdating] = useState(false);
+  const [claudeUpdating, setClaudeUpdating] = useState(false);
+  async function updateClaude(provider: ModelProviderInfo) {
+    setClaudeUpdating(true);
+    setError(null);
+    try {
+      const result = await updateClaudeComponent();
+      applyProviders(result.providers);
+      await findModels(provider);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not update Claude.");
+    } finally {
+      setClaudeUpdating(false);
+    }
+  }
+
   async function updateCodex(provider: ModelProviderInfo) {
     setCodexUpdating(true);
     setError(null);
@@ -17665,7 +17682,8 @@ function ModelsPanel({
                   <button
                     className="capability-row-test"
                     disabled={finderState(provider.id).loading || finderState(provider.id).testing !== null
-                      || finderState(provider.id).archiving || (provider.id === "codex" && codexUpdating)}
+                      || finderState(provider.id).archiving || (provider.id === "codex" && codexUpdating)
+                      || (provider.id === "claude-sub" && claudeUpdating)}
                     onClick={() => void findModels(provider)}
                     type="button"
                   >
@@ -17696,6 +17714,19 @@ function ModelsPanel({
                       {codexUpdating ? (lang === "zh" ? "正在更新 Codex…" : "Updating Codex…") : (lang === "zh" ? "更新 Codex" : "Update Codex")}
                     </button>
                     </details>
+                  )}
+                  {provider.id === "claude-sub" && (
+                    <button
+                      className="capability-row-test"
+                      type="button"
+                      disabled={busy === provider.id || claudeUpdating || finderState(provider.id).loading
+                        || finderState(provider.id).testing !== null || finderState(provider.id).archiving}
+                      onClick={() => void updateClaude(provider)}
+                    >
+                      {claudeUpdating
+                        ? (lang === "zh" ? "正在更新 Claude…" : "Updating Claude…")
+                        : (lang === "zh" ? "更新 Claude" : "Update Claude")}
+                    </button>
                   )}
                   {provider.kind !== "cli-login" ? (
                     <>

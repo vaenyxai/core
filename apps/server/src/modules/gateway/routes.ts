@@ -2676,7 +2676,12 @@ export async function registerGatewayRoutes(
           undefined,
           { model, quick: providerId === "codex", allowWeb: false, signal: AbortSignal.timeout(120_000) },
         );
-        const exactModel = providerId !== "codex" || answer.model === model;
+        const requireExactModel = providerId === "codex" ||
+          (providerId === "claude-sub" && model.startsWith("claude-"));
+        const exactModel = !requireExactModel ||
+          (providerId === "claude-sub"
+            ? answer.model?.replace(/\[1m\]$/, "") === model.replace(/\[1m\]$/, "")
+            : answer.model === model);
         const ok = exactModel && answer.answer.trim().toUpperCase() === "PONG";
         record = {
           status: ok ? "ok" : "failed",
@@ -2690,7 +2695,7 @@ export async function registerGatewayRoutes(
           message: ok
             ? "Answered."
             : !exactModel
-              ? "Codex did not run the requested model."
+              ? "The provider did not report the requested model."
               : "Answered, but not with the expected word: " +
                 answer.answer.trim().slice(0, 120),
           durationMs: Date.now() - startedAt,
@@ -2828,6 +2833,39 @@ export async function registerGatewayRoutes(
         reason: `Owner disconnected model provider "${request.params.id}".`,
         resourceType: "system",
       });
+      return { providers: listModelProviders(context.config.secretsDirectory) };
+    },
+  );
+
+  app.post(
+    "/v1/models/claude/component",
+    {
+      schema: {
+        response: {
+          200: ModelProvidersResponseSchema,
+          401: ErrorResponseSchema,
+          503: ErrorResponseSchema,
+        },
+      },
+    },
+    async (request, reply) => {
+      const owner = requireOwner(request);
+      if (!owner) {
+        return reply.code(401).send({ error: "Owner login required." });
+      }
+      recordAudit(context.database, {
+        actorType: "owner",
+        actorId: owner.id,
+        actorName: owner.name,
+        action: "model.claude.update",
+        decision: "allowed",
+        reason: "Owner updated the Claude component for versioned models.",
+        resourceType: "system",
+      });
+      const result = await ensureClaudeSdkInstalled(context.config.dataDirectory, true);
+      if (result.status === "install-failed") {
+        return reply.code(503).send({ error: result.ownerError });
+      }
       return { providers: listModelProviders(context.config.secretsDirectory) };
     },
   );

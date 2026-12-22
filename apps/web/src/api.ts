@@ -923,6 +923,10 @@ export function updateCodexComponent(): Promise<{ providers: ModelProviderInfo[]
   return requestJson("/v1/models/codex/component", { method: "POST" });
 }
 
+export function updateClaudeComponent(): Promise<{ providers: ModelProviderInfo[] }> {
+  return requestJson("/v1/models/claude/component", { method: "POST" });
+}
+
 export function fetchCodexLoginStatus(attemptId: string): Promise<{
   status: "pending" | "succeeded" | "failed" | "unknown";
 }> {

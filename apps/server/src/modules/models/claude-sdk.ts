@@ -32,6 +32,7 @@ import {
 } from "../../runtime/owner-safe-errors.js";
 
 export const CLAUDE_SDK_PACKAGE = "@anthropic-ai/claude-agent-sdk";
+export const CLAUDE_SDK_VERSION = "0.3.356";
 
 export class ClaudeSdkNotInstalledError extends Error {
   constructor(cause?: unknown) {
@@ -108,11 +109,15 @@ export function claudeSdkRoot(dataDirectory: string): string {
 }
 
 let toolsDirectory: string | null = null;
-let cached: ClaudeSdk | null = null;
+const loadedSdks = new Map<string, ClaudeSdk>();
+
+function updatedSdkRoot(root: string): string {
+  return resolve(root, "claude-sdk-" + CLAUDE_SDK_VERSION);
+}
 
 export function setClaudeSdkToolsDirectory(dataDirectory: string): void {
   toolsDirectory = claudeSdkRoot(dataDirectory);
-  cached = null;
+  loadedSdks.clear();
 }
 
 /**
@@ -128,8 +133,10 @@ export function setClaudeSdkToolsDirectory(dataDirectory: string): void {
  */
 export function claudeComponentRoots(): string[] {
   if (!toolsDirectory) return [];
-  const top = resolve(toolsDirectory, "node_modules");
-  return [resolve(top, ...CLAUDE_SDK_PACKAGE.split("/"), "node_modules"), top];
+  return [toolsDirectory, updatedSdkRoot(toolsDirectory)].flatMap((directory) => {
+    const top = resolve(directory, "node_modules");
+    return [resolve(top, ...CLAUDE_SDK_PACKAGE.split("/"), "node_modules"), top];
+  });
 }
 
 /**
@@ -144,29 +151,29 @@ export function claudeComponentRoots(): string[] {
  *     ERR_PACKAGE_PATH_NOT_EXPORTED on this package (verified 2026-08-07).
  *     Asking for the manifest is the obvious-looking move and it never works.
  */
+function entryIn(directory: string, version?: string): string | null {
+  const root = resolve(directory, "node_modules", ...CLAUDE_SDK_PACKAGE.split("/"));
+  const manifestPath = resolve(root, "package.json");
+  if (!existsSync(manifestPath)) return null;
+  try {
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
+      main?: string;
+      module?: string;
+      version?: string;
+    };
+    if (version && manifest.version !== version) return null;
+    const entry = resolve(root, manifest.module ?? manifest.main ?? "index.js");
+    return existsSync(entry) ? entry : null;
+  } catch {
+    return null;
+  }
+}
+
 function installedEntryPoint(): string | null {
   if (toolsDirectory) {
-    const root = resolve(
-      toolsDirectory,
-      "node_modules",
-      ...CLAUDE_SDK_PACKAGE.split("/"),
-    );
-    const manifestPath = resolve(root, "package.json");
-    if (existsSync(manifestPath)) {
-      try {
-        const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
-          main?: string;
-          module?: string;
-        };
-        const entry = resolve(
-          root,
-          manifest.module ?? manifest.main ?? "index.js",
-        );
-        if (existsSync(entry)) return entry;
-      } catch {
-        // A half-written install: fall through and try resolution instead.
-      }
-    }
+    const installed = entryIn(toolsDirectory) ??
+      entryIn(updatedSdkRoot(toolsDirectory), CLAUDE_SDK_VERSION);
+    if (installed) return installed;
   }
   // A development checkout, or an instance from back when the SDK was an
   // ordinary dependency, must keep working without reinstalling anything.
@@ -186,10 +193,27 @@ export function isClaudeSdkInstalled(): boolean {
 
 /** The SDK, or a refusal that names itself. Never throws the loader's own
  *  error text at anybody: callers turn this one code into a sentence. */
-export async function loadClaudeSdk(): Promise<ClaudeSdk> {
-  if (cached) return cached;
-  const entry = installedEntryPoint();
+export async function loadClaudeSdk(model?: string | null): Promise<ClaudeSdk> {
+  // Claude's family aliases and default can resolve differently across releases.
+  // Keep those requests on their existing component. Exact IDs can use the update.
+  const updated = model?.startsWith("claude-") && toolsDirectory
+    ? entryIn(updatedSdkRoot(toolsDirectory), CLAUDE_SDK_VERSION)
+    : null;
+  const entry = updated ?? installedEntryPoint();
   if (!entry) throw new ClaudeSdkNotInstalledError();
+  return loadFrom(entry);
+}
+
+export async function loadUpdatedClaudeSdk(): Promise<ClaudeSdk | null> {
+  const entry = toolsDirectory
+    ? entryIn(updatedSdkRoot(toolsDirectory), CLAUDE_SDK_VERSION)
+    : null;
+  return entry ? loadFrom(entry) : null;
+}
+
+async function loadFrom(entry: string): Promise<ClaudeSdk> {
+  const cached = loadedSdks.get(entry);
+  if (cached) return cached;
   try {
     const loaded = (await import(
       pathToFileURL(entry).href
@@ -197,8 +221,10 @@ export async function loadClaudeSdk(): Promise<ClaudeSdk> {
     const sdk = (loaded.query ? loaded : loaded.default) as
       | ClaudeSdk
       | undefined;
-    if (!sdk?.query) throw new ClaudeSdkNotInstalledError();
-    cached = sdk;
+    if (!sdk?.query || !sdk.tool || !sdk.createSdkMcpServer) {
+      throw new ClaudeSdkNotInstalledError();
+    }
+    loadedSdks.set(entry, sdk);
     return sdk;
   } catch (error) {
     if (error instanceof ClaudeSdkNotInstalledError) throw error;
@@ -220,9 +246,15 @@ let claudeInstallInFlight: Promise<ComponentEnsureResult> | null = null;
 
 export function ensureClaudeSdkInstalled(
   dataDirectory: string,
+  update = false,
 ): Promise<ComponentEnsureResult> {
-  if (claudeInstallInFlight) return claudeInstallInFlight;
-  claudeInstallInFlight = installClaudeSdkOnce(dataDirectory).finally(() => {
+  if (claudeInstallInFlight) {
+    return update
+      ? claudeInstallInFlight.then((result) => result.status === "install-failed"
+        ? result : ensureClaudeSdkInstalled(dataDirectory, true))
+      : claudeInstallInFlight;
+  }
+  claudeInstallInFlight = installClaudeSdkOnce(dataDirectory, update).finally(() => {
     claudeInstallInFlight = null;
   });
   return claudeInstallInFlight;
@@ -230,18 +262,38 @@ export function ensureClaudeSdkInstalled(
 
 async function installClaudeSdkOnce(
   dataDirectory: string,
+  update: boolean,
 ): Promise<ComponentEnsureResult> {
-  if (isClaudeSdkInstalled()) return { status: "ready" };
+  if (!update && isClaudeSdkInstalled()) return { status: "ready" };
+  const root = toolsDirectory ?? claudeSdkRoot(dataDirectory);
+  const prefix = update && entryIn(root) ? updatedSdkRoot(root) : root;
+  const existing = entryIn(prefix, CLAUDE_SDK_VERSION);
+  try {
+    if (existing) {
+      await loadFrom(existing);
+      return { status: "ready" };
+    }
+  } catch {
+    // Try reinstalling an incomplete component.
+  }
   const result = await installComponent({
     dataDirectory,
-    packageName: CLAUDE_SDK_PACKAGE,
+    packageName: CLAUDE_SDK_PACKAGE + "@" + CLAUDE_SDK_VERSION,
+    prefix,
+    timeoutMs: 5 * 60_000,
   });
   if (!result.ok) {
     return { status: "install-failed", ownerError: result.ownerError };
   }
-  // A fresh copy sits somewhere nothing has looked yet.
-  cached = null;
-  if (isClaudeSdkInstalled()) return { status: "installed" };
+  const entry = entryIn(prefix, CLAUDE_SDK_VERSION);
+  try {
+    if (entry) {
+      await loadFrom(entry);
+      return { status: "installed" };
+    }
+  } catch {
+    // The older component remains available if the candidate cannot load.
+  }
   return {
     status: "install-failed",
     ownerError: captureOwnerSafeError(

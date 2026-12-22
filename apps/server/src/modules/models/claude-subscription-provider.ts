@@ -22,6 +22,8 @@ import { join } from "node:path";
 import {
   isClaudeSdkInstalled,
   loadClaudeSdk,
+  loadUpdatedClaudeSdk,
+  type ClaudeSdk,
   type SdkUserMessage,
 } from "./claude-sdk.js";
 import { noteCoreUsage } from "../core/relay-usage.js";
@@ -248,7 +250,7 @@ export async function claudeSubscriptionRelay(
     throw new Error("RELAY_PROFILE_NOT_CONNECTED:claude-cli");
   }
 
-  const sdk = await loadClaudeSdk();
+  const sdk = await loadClaudeSdk(selection?.model);
   selection?.signal?.throwIfAborted();
   const jail = join(tmpdir(), "vaenyx-claude-jail", randomUUID());
   mkdirSync(jail, { recursive: true });
@@ -428,25 +430,57 @@ export async function claudeSubscriptionModels(
   } else if (!claudeMachineLogin(profileKey)) {
     throw new Error("RELAY_PROFILE_NOT_CONNECTED:claude-cli");
   }
-  const sdk = await loadClaudeSdk();
+  const legacy = await loadClaudeSdk();
+  const updated = await loadUpdatedClaudeSdk();
+  const existing = await readClaudeCatalogue(legacy, token, profileKey);
+  const exact = updated && updated !== legacy
+    ? await readClaudeCatalogue(updated, token, profileKey)
+    : existing;
+  const models = mergeClaudeCatalogue(existing, exact);
+  rememberSubscriptionEfforts("claude-sub", models);
+  return models;
+}
+
+export function mergeClaudeCatalogue(
+  existing: ClaudeCatalogueModel[],
+  updated: ClaudeCatalogueModel[],
+): ClaudeCatalogueModel[] {
+  const models = new Map(existing.map((row) => [row.id, row]));
+  for (const row of updated) {
+    const id = row.resolvedModel;
+    if (!/^claude-[a-z0-9-]+(?:\[1m\])?$/.test(id)) continue;
+    if (row.id === "default" && models.has(id)) continue;
+    models.set(id, { ...row, id, displayName: id });
+  }
+  return [...models.values()];
+}
+
+async function readClaudeCatalogue(
+  sdk: ClaudeSdk,
+  token: string | null,
+  profileKey: string,
+): Promise<ClaudeCatalogueModel[]> {
   const jail = join(tmpdir(), "vaenyx-claude-jail", randomUUID());
   mkdirSync(jail, { recursive: true });
   const abort = new AbortController();
-  const stream = sdk.query({
-    prompt: "Reply with OK.",
-    options: {
-      abortController: abort,
-      allowedTools: [],
-      disallowedTools: DENIED_TOOLS,
-      cwd: jail,
-      env: cleanChildEnvironment(token, profileKey),
-      maxTurns: 1,
-      mcpServers: {},
-      settingSources: [],
-      systemPrompt: "You answer one request and stop.",
-    },
-  });
+  const timer = setTimeout(() => abort.abort(), 15_000);
+  const noPrompt = async function* (): AsyncGenerator<SdkUserMessage> {};
   try {
+    const stream = sdk.query({
+      prompt: noPrompt(),
+      options: {
+        abortController: abort,
+        allowedTools: [],
+        disallowedTools: DENIED_TOOLS,
+        tools: [],
+        cwd: jail,
+        env: cleanChildEnvironment(token, profileKey),
+        maxTurns: 1,
+        mcpServers: {},
+        persistSession: false,
+        settingSources: [],
+      },
+    });
     const rows = await (
       stream as unknown as {
         supportedModels: () => Promise<
@@ -461,7 +495,7 @@ export async function claudeSubscriptionModels(
         >;
       }
     ).supportedModels();
-    const models = rows.map((row) => ({
+    return rows.map((row) => ({
       id: row.value,
       resolvedModel: row.resolvedModel ?? row.value,
       displayName: row.displayName,
@@ -469,12 +503,11 @@ export async function claudeSubscriptionModels(
       supportsEffort: row.supportsEffort === true,
       efforts: row.supportsEffort ? (row.supportedEffortLevels ?? []) : [],
     }));
-    // Every read teaches the chat path which levels each model takes.
-    rememberSubscriptionEfforts("claude-sub", models);
-    return models;
   } finally {
-    // The catalogue is the whole errand: the turn itself never starts.
+    // No user input was sent. Close the directory-only session.
+    clearTimeout(timer);
     abort.abort();
+    rmSync(jail, { recursive: true, force: true });
   }
 }
 
@@ -612,7 +645,7 @@ export class ClaudeSubscriptionProvider implements ModelProvider {
         : prompt;
 
     try {
-      const sdk = await loadClaudeSdk();
+      const sdk = await loadClaudeSdk(options?.model?.trim() || this.#model);
       const stream = sdk.query({
         prompt: promptInput,
         options: {

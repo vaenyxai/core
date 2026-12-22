@@ -9,12 +9,15 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { npmRunner } from "../src/modules/core/component-install.js";
 import { bundledClaudeExecutable } from "../src/modules/models/claude-login.js";
+import { mergeClaudeCatalogue, type ClaudeCatalogueModel } from "../src/modules/models/claude-subscription-provider.js";
 import {
   CLAUDE_SDK_PACKAGE,
+  CLAUDE_SDK_VERSION,
   ClaudeSdkNotInstalledError,
   claudeComponentRoots,
   isClaudeSdkInstalled,
   loadClaudeSdk,
+  loadUpdatedClaudeSdk,
   restoreClaudeSdkForConnectedInstance,
   setClaudeSdkToolsDirectory,
 } from "../src/modules/models/claude-sdk.js";
@@ -31,12 +34,13 @@ function scratchInstance(): { dataDirectory: string; toolsRoot: string } {
 
 /** A stand-in for the installed component: a package.json and an entry point
  *  exporting the four things this codebase uses. */
-function placeComponent(toolsRoot: string, entry = "sdk.mjs"): void {
+function placeComponent(toolsRoot: string, version = "0.0.0"): void {
+  const entry = "sdk.mjs";
   const target = join(toolsRoot, "node_modules", ...CLAUDE_SDK_PACKAGE.split("/"));
   mkdirSync(target, { recursive: true });
   writeFileSync(
     join(target, "package.json"),
-    JSON.stringify({ name: CLAUDE_SDK_PACKAGE, main: entry, version: "0.0.0" }),
+    JSON.stringify({ name: CLAUDE_SDK_PACKAGE, main: entry, version }),
   );
   writeFileSync(
     join(target, entry),
@@ -110,6 +114,38 @@ describe("the Claude subscription component", () => {
     expect(typeof sdk.query).toBe("function");
     expect(typeof sdk.tool).toBe("function");
     expect(typeof sdk.createSdkMcpServer).toBe("function");
+  });
+
+  it("keeps saved aliases on the original SDK while exact models can use the update", async () => {
+    const { dataDirectory, toolsRoot } = scratchInstance();
+    setClaudeSdkToolsDirectory(dataDirectory);
+    placeComponent(toolsRoot);
+    const original = await loadClaudeSdk();
+    expect(await loadUpdatedClaudeSdk()).toBeNull();
+    placeComponent(join(toolsRoot, "claude-sdk-" + CLAUDE_SDK_VERSION), CLAUDE_SDK_VERSION);
+    const updated = await loadUpdatedClaudeSdk();
+    expect(updated).not.toBeNull();
+    expect(updated).not.toBe(original);
+    expect(await loadClaudeSdk("opus[1m]")).toBe(original);
+    expect(await loadClaudeSdk("claude-opus-5-6")).toBe(updated);
+  });
+
+  it("keeps existing aliases and adds the exact models reported by the updated directory", () => {
+    const row = (id: string, resolvedModel: string): ClaudeCatalogueModel => ({
+      id, resolvedModel, displayName: id, description: "", supportsEffort: true, efforts: ["low"],
+    });
+    const previous = row("opus[1m]", "claude-opus-5-5[1m]");
+    const discovered = mergeClaudeCatalogue([previous], [
+      row("default", "claude-opus-5-6"),
+      row("opus", "claude-opus-5-6"),
+      row("sonnet", "claude-sonnet-5-6"),
+      row("custom", "unverified-alias"),
+    ]);
+    expect(discovered).toEqual([
+      previous,
+      row("claude-opus-5-6", "claude-opus-5-6"),
+      row("claude-sonnet-5-6", "claude-sonnet-5-6"),
+    ]);
   });
 
   it("downloads nothing for an instance that does not use Claude", () => {
