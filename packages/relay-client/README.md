@@ -29,7 +29,7 @@ the SDK source, manifests or synchronization process.
 
 ## Personal Connection In A Browser
 
-Sync client 1.7.0 with `scripts/Vaenyx-Sync-Relay-Client.mjs` into a pinned
+Sync client 1.8.0 with `scripts/Vaenyx-Sync-Relay-Client.mjs` into a pinned
 first-party module directory. Each household connects its own computer.
 Use a dedicated HTTPS settings page with `Referrer-Policy: strict-origin`.
 Allow the user's approved HTTPS Tailscale origin for form submission and

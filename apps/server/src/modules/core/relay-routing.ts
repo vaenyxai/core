@@ -11,7 +11,8 @@ import {
   canonicalCapability,
 } from "./relay.js";
 import { apiCatalogue, apiModelProofs } from "./relay-api.js";
-import { isApiEngine } from "./relay-api-config.js";
+import { apiProvider, isApiEngine } from "./relay-api-config.js";
+import { personalApiConnection } from "./personal-providers.js";
 import { ApiRelayError, refuse } from "./relay-api-wire.js";
 export interface RelayChoice {
   engine: string;
@@ -135,10 +136,15 @@ export function resolveAppRoute(
   const binding = relayBinding(db, profile);
   if (binding) {
     const route = personalRouting(secrets, profile, binding);
-    if (!route.app_engine) refuse("RELAY_PROFILE_NOT_CONNECTED");
     if (request.routing_revision !== route.revision)
       refuse("RELAY_ROUTING_CHANGED");
-    if (request.engine !== route.app_engine || !request.model)
+    const engine = request.engine;
+    if (!engine || !request.model) return refuse("RELAY_SELECTION_MANAGED");
+    const provider = request.selection === "app" && isApiEngine(engine)
+      ? apiProvider(engine.slice(4))
+      : null;
+    if (engine !== route.app_engine &&
+        !(provider && personalApiConnection(db, secrets, profile, provider.id)))
       refuse("RELAY_SELECTION_MANAGED");
     if (request.selection === "app") {
       // Research has its own tool/budget checks in runRelay. A text test
@@ -148,7 +154,8 @@ export function resolveAppRoute(
           ? "text_analysis"
           : canonicalCapability(request.capability);
       if (!required) refuse("RELAY_CAPABILITY_UNSUPPORTED");
-      const proof = relayModelProofs(db, profile).find(
+      const proofs = provider ? apiModelProofs(db, secrets, profile) : relayModelProofs(db, profile);
+      const proof = proofs.find(
         (p) =>
           p.engine === request.engine &&
           p.model === request.model &&
@@ -166,7 +173,7 @@ export function resolveAppRoute(
         refuse("RELAY_SELECTION_MANAGED");
     }
     return {
-      request: { ...request, engine: binding.engine, model: request.model! },
+      request: { ...request, engine, model: request.model },
       binding: route,
     };
   }

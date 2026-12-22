@@ -47,7 +47,7 @@ export function registerRelayApiRoutes(
       reply.header("Cache-Control", "no-store");
       return {
         contract_revision: "2.3",
-        providers: API_PROVIDERS.map((p) => {
+        providers: API_PROVIDERS.filter(p => p.id !== "local").map((p) => {
           const c = readApiConnection(db, secrets, profile, p.id);
           return {
             id: p.id,
@@ -90,7 +90,7 @@ export function registerRelayApiRoutes(
         const profile = authorize(request, reply);
         if (!profile) return;
         const p = apiProvider(request.body.provider);
-        if (!p)
+        if (!p || p.id === "local")
           return reply.code(400).send({ error: "RELAY_PROVIDER_INVALID" });
         const previous = readApiConnection(db, secrets, profile, p.id);
         if ((previous?.revision ?? null) !== request.body.expected_revision)

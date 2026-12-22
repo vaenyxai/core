@@ -12,6 +12,7 @@ import type { FastifyRequest } from "fastify";
 import type { DatabaseHandle } from "../../db/database.js";
 
 import { relayBinding, forgetBinding, personalOperations, networkUser } from "./relay-binding.js";
+import { forgetPersonalProviders } from "./personal-providers.js";
 import { readProfileCapabilities } from "./capabilities.js";
 import { loadMethod } from "./methods.js";
 import { loadRoutine } from "./routines.js";
@@ -681,6 +682,7 @@ export function deleteAppProfile(
   if (result.changes === 0) {
     throw new Error("APP_PROFILE_NOT_FOUND");
   }
+  forgetPersonalProviders(database, profileId);
   forgetBinding(database, profileId);
 }
 

@@ -622,6 +622,7 @@ Read this inside the app: **Settings → Manual**.
 - **Archive a model** — select an added model and click **Archive**. Its record stays under **Archived**, where **Test And Restore** makes it selectable again if it still works. Change any Vaenyx assignment that still uses the model before archiving. A personal app's existing assignment is left in place.
 - **Update Codex** — updates Vaenyx’s own Codex component to Codex 0.173.0 for this build, then refreshes the model picker. It keeps the login and selected model. Use this when an old component lists retired models or cannot use a new model. An update does not grant model access; Test still verifies your account.
 - **Update Claude** — installs the checked Claude subscription component alongside the original and refreshes the model list. Choose a versioned ID such as `claude-sonnet-5-6` to test it before adding. Existing Claude aliases keep using their original component. The Anthropic API Key connection is separate.
+- **App provider access** — open **Settings → App Relay**, expand a personal App and choose **Manage Providers**. Approve a configured API connection or a loopback local model for this App. API usage may be billed to that Key. The App still uses its existing connection and shows the updated catalogue when its model picker opens. Each job needs its own model test before assignment. Revoking a provider blocks it for this App. An API Key or local address change requires a fresh approval.
 - **Reconnect ChatGPT** — available even when Codex says Connected. Use it on the computer running Vaenyx; the button waits for this sign-in to finish, then new calls use the refreshed connection. It keeps your selected model.
 - **Test results belong to a selection** — changing the provider or model hides results for the old selection. Test is disabled while its choice is being saved.
 - **The main model is a preselection** — the first row of Capabilities. Every
@@ -1247,7 +1248,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.41-dev** · last updated 2026-12-23.
+Manual for **v0.4.14.42-dev** · last updated 2026-12-23.
 Keep this file up to date whenever a feature changes.
 
 

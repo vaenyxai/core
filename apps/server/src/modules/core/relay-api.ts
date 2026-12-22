@@ -30,6 +30,9 @@ import {
 } from "./relay-api-provider.js";
 import { ApiRelayError, refuse, object, type Json } from "./relay-api-wire.js";
 import { readRelayConfig, assertRelayRateLimit } from "./relay.js";
+import { relayBinding } from "./relay-binding.js";
+import { personalApiConnection } from "./personal-providers.js";
+import { readAdoptedModels } from "../models/adopted-models.js";
 import { recordEngineUsage } from "./relay-usage.js";
 import { capabilityOff } from "./capabilities.js";
 import {
@@ -54,6 +57,14 @@ function profileAllowed(db: DatabaseHandle, profile: string): boolean {
     )
     .get(profile);
 }
+function currentConnection(
+  db: DatabaseHandle, secrets: string, profile: string, provider: ApiProvider,
+): ApiConnection | null {
+  return relayBinding(db, profile)
+    ? personalApiConnection(db, secrets, profile, provider)
+    : provider === "local" ? null : readApiConnection(db, secrets, profile, provider);
+}
+
 function connection(
   db: DatabaseHandle,
   secrets: string,
@@ -61,7 +72,7 @@ function connection(
   provider: ApiProvider,
 ): ApiConnection {
   if (!profileAllowed(db, profile)) refuse("RELAY_PROFILE_REQUIRED");
-  const value = readApiConnection(db, secrets, profile, provider);
+  const value = currentConnection(db, secrets, profile, provider);
   if (!value) refuse("RELAY_PROFILE_NOT_CONNECTED");
   return value!;
 }
@@ -82,7 +93,7 @@ async function modelsFor(
   if (!force && cached && cached.expires > Date.now()) return cached;
   const models = await apiModels(provider, c, signal, fetcher);
   if (
-    readApiConnection(db, secrets, profile, provider)?.revision !==
+    currentConnection(db, secrets, profile, provider)?.revision !==
       c.revision ||
     !profileAllowed(db, profile)
   )
@@ -115,7 +126,7 @@ export function apiModelProofs(
   profile: string,
 ) {
   return API_PROVIDERS.flatMap((p) => {
-    const c = readApiConnection(db, secrets, profile, p.id);
+    const c = currentConnection(db, secrets, profile, p.id);
     return c
       ? probes(db, profile, p.id)
           .filter(
@@ -176,8 +187,8 @@ export function apiProfileStatus(
   secrets: string,
   profile: string,
 ) {
-  return API_PROVIDERS.map((p) => {
-    const c = readApiConnection(db, secrets, profile, p.id),
+  return API_PROVIDERS.filter(p => p.id !== "local" || relayBinding(db, profile)).map((p) => {
+    const c = currentConnection(db, secrets, profile, p.id),
       caps = apiCapabilities(p.id);
     const known = c ? catalogues.get(cacheId(profile, p.id, c)) : undefined;
     return {
@@ -220,11 +231,17 @@ export async function apiCatalogue(
   fetcher = fetch,
 ): Promise<CatalogueEngine[]> {
   const signal = AbortSignal.timeout(20000);
+  const personal = !!relayBinding(db, profile);
+  const adopted = personal ? readAdoptedModels(db) : {};
   return Promise.all(
-    API_PROVIDERS.map(async (p) => {
-      const c = readApiConnection(db, secrets, profile, p.id);
+    API_PROVIDERS.filter(p => personal || p.id !== "local").map(async (p) => {
+      const c = currentConnection(db, secrets, profile, p.id);
       const base = {
         engine: ("api-" + p.id) as ApiEngine,
+        provider: p.id,
+        provider_name: p.name,
+        connection_kind: p.id === "local" ? "local" as const : "api" as const,
+        capabilities: apiCapabilities(p.id),
         login_status: c ? ("connected" as const) : ("not_connected" as const),
         default_model: null,
         efforts: [],
@@ -256,7 +273,7 @@ export async function apiCatalogue(
           catalogue_status: "ok" as const,
           unavailable_reason: null,
           verified_at: cat.at,
-          models: cat.models.map((m) => ({
+          models: cat.models.filter(m => !personal || adopted[p.id]?.some(a => a.id === m.id)).map((m) => ({
             ...m,
             verified: evidence
               .filter((e) => e.model === m.id)
@@ -340,7 +357,8 @@ async function runApiRelayInner(
     web: "web_search",
   };
   const capability = aliases[request.capability] ?? request.capability;
-  if (!apiCapabilities(provider).includes(capability))
+  if (!apiCapabilities(provider).includes(capability) ||
+      (provider === "local" && (request.files?.length || options.attachments?.length)))
     refuse("RELAY_CAPABILITY_UNSUPPORTED");
   if (!request.model) refuse("RELAY_MODEL_REQUIRED");
   const cat = await modelsFor(
@@ -352,7 +370,8 @@ async function runApiRelayInner(
     false,
     fetcher,
   );
-  if (!cat.models.some((m) => m.id === request.model && m.selectable))
+  if (!cat.models.some((m) => m.id === request.model && m.selectable) ||
+      (relayBinding(db, profile) && !readAdoptedModels(db)[provider]?.some(m => m.id === request.model)))
     refuse("RELAY_MODEL_NOT_AVAILABLE");
   const ceiling: Record<string, string> = {
     web_search: "web",
@@ -364,7 +383,7 @@ async function runApiRelayInner(
   const assertCurrent = () => {
     if (
       !profileAllowed(db, profile) ||
-      readApiConnection(db, secrets, profile, provider)?.revision !== c.revision
+      currentConnection(db, secrets, profile, provider)?.revision !== c.revision
     )
       throw new ApiRelayError("RELAY_CONNECTION_CHANGED", true, 409);
   };
@@ -401,7 +420,8 @@ async function runApiRelayInner(
     return result;
   };
   const envelope = (result: ApiReply): RelayRunResponse => {
-    if (!apiModelHonoured(provider, request.model!, result.model))
+    if ((provider === "local" && !result.model) ||
+        !apiModelHonoured(provider, request.model!, result.model))
       throw new ApiRelayError("RELAY_MODEL_NOT_HONOURED", true, 409);
     const sources =
       capability === "web_search"

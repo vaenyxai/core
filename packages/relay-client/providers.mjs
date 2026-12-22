@@ -13,6 +13,8 @@ export function apiModelHonoured(id, requested, actual) {
     return /^(?:\d{4}-\d{2}-\d{2}|\d{8})$/.test(actual.slice(requested.length + 1));
 }
 export function apiCapabilities(id) {
+    if (id === "local")
+        return ["text_analysis", "structured_output"];
     const caps = [
         "text_analysis",
         "structured_output",
@@ -26,6 +28,8 @@ export function apiCapabilities(id) {
     return caps;
 }
 export async function apiModels(id, c, signal, fetcher = globalThis.fetch) {
+    if (id === "local" && !c.baseUrl)
+        refuse("RELAY_PROFILE_NOT_CONNECTED");
     const p = preset(id), models = [];
     const cursors = new Set();
     let next = "", pages = 0;
@@ -37,7 +41,7 @@ export async function apiModels(id, c, signal, fetcher = globalThis.fetch) {
                 ? "?limit=1000" +
                     (next ? "&after_id=" + encodeURIComponent(next) : "")
                 : "";
-        const response = await providerJSON(p.base + "/models" + suffix, c.apiKey, p.wire, undefined, signal, fetcher);
+        const response = await providerJSON((id === "local" ? c.baseUrl : p.base) + "/models" + suffix, c.apiKey, p.wire, undefined, signal, fetcher);
         if (!Array.isArray(id === "gemini" ? response.models : response.data))
             refuse("RELAY_PROVIDER_RESPONSE_INVALID");
         for (const raw of array(response.models ?? response.data)) {
@@ -119,6 +123,8 @@ function parameters(r, wire) {
     return out;
 }
 async function dispatchApi(id, c, r, signal, fetcher = globalThis.fetch) {
+    if (id === "local" && !c.baseUrl)
+        refuse("RELAY_PROFILE_NOT_CONNECTED");
     const p = preset(id), web = r.capability === "web_search";
     if (!apiCapabilities(id).includes(r.capability))
         refuse("RELAY_CAPABILITY_UNSUPPORTED");
@@ -348,7 +354,7 @@ async function dispatchApi(id, c, r, signal, fetcher = globalThis.fetch) {
                 json_schema: { name: "result", strict: true, schema },
             }
             : { type: "json_object" };
-    response = await providerJSON(p.base + "/chat/completions", c.apiKey, p.wire, body, signal, fetcher);
+    response = await providerJSON((id === "local" ? c.baseUrl : p.base) + "/chat/completions", c.apiKey, p.wire, body, signal, fetcher);
     const choice = object(array(response.choices)[0]);
     if (choice.finish_reason === "length")
         refuse("RELAY_PROVIDER_TRUNCATED");

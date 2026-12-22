@@ -59,6 +59,7 @@ export function apiModelHonoured(
   );
 }
 export function apiCapabilities(id: ApiProvider): string[] {
+  if (id === "local") return ["text_analysis", "structured_output"];
   const caps = [
     "text_analysis",
     "structured_output",
@@ -77,6 +78,7 @@ export async function apiModels(
   signal: AbortSignal,
   fetcher = globalThis.fetch,
 ) {
+  if (id === "local" && !c.baseUrl) refuse("RELAY_PROFILE_NOT_CONNECTED");
   const p = preset(id),
     models: {
       id: string;
@@ -112,7 +114,7 @@ export async function apiModels(
             (next ? "&after_id=" + encodeURIComponent(next) : "")
           : "";
     const response = await providerJSON(
-      p.base + "/models" + suffix,
+      (id === "local" ? c.baseUrl : p.base) + "/models" + suffix,
       c.apiKey,
       p.wire,
       undefined,
@@ -227,6 +229,7 @@ async function dispatchApi(
   signal: AbortSignal,
   fetcher = globalThis.fetch,
 ): Promise<ApiReply> {
+  if (id === "local" && !c.baseUrl) refuse("RELAY_PROFILE_NOT_CONNECTED");
   const p = preset(id),
     web = r.capability === "web_search";
   if (!apiCapabilities(id).includes(r.capability))
@@ -494,7 +497,7 @@ async function dispatchApi(
         }
       : { type: "json_object" };
   response = await providerJSON(
-    p.base + "/chat/completions",
+    (id === "local" ? c.baseUrl : p.base) + "/chat/completions",
     c.apiKey,
     p.wire,
     body,

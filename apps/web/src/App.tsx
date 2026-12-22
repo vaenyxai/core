@@ -1,6 +1,7 @@
 import { silentRecording } from "./voice-silence";
 import {RelayModelRouting} from "./RelayModelRouting";
 import {RelayApiConnections} from "./RelayApiConnections";
+import { PersonalProviderApprovals } from "./PersonalProviderApprovals.js";
 import { RelayAddress } from "./RelayAddress.js";
 import { RelayConnectPanel } from "./RelayConnectPanel.js";
 import { ReportReplyMenu } from "./ReportReplyMenu.js";
@@ -14559,7 +14560,10 @@ function SubscriptionDoorPanel() {
               ))}
             </summary>
             {appProfile.personalEngine ? (
-              <p>{lang === "zh" ? "独立账号连接 · 默认跟随 Vaenyx，也可以在该 App 自己选订阅型号。吊销仅影响这一份连接。" : "Personal connection · Follows Vaenyx unless you choose a model in this app. Revoking affects only this connection."}</p>
+              <>
+                <p>{lang === "zh" ? "独立账号连接 · 在 App 中为各项工作选已批准的型号。" : "Personal connection · Choose an approved model for each task in the App."}</p>
+                <PersonalProviderApprovals profileId={appProfile.id} zh={lang === "zh"} />
+              </>
             ) : <>
             <div className="door-address door-key-row">
               <code>

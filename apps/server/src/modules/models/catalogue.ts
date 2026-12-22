@@ -95,11 +95,11 @@ export async function listProviderModels(
       "This backend has no model list to ask for.",
     );
   }
-  if (!apiKey) throw new ModelCatalogueUnavailableError("No key yet.");
+  if (!apiKey && providerId !== "local") throw new ModelCatalogueUnavailableError("No key yet.");
 
-  const body = (await readJson(`${baseUrl.replace(/\/+$/, "")}/models`, {
-    authorization: `Bearer ${apiKey}`,
-  })) as { data?: { id?: string }[] };
+  const body = (await readJson(`${baseUrl.replace(/\/+$/, "")}/models`, apiKey
+    ? { authorization: `Bearer ${apiKey}` }
+    : {})) as { data?: { id?: string }[] };
   return chatOnly(
     (body.data ?? [])
       .map((entry) => entry.id)

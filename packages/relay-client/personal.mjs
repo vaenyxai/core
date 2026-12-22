@@ -5,6 +5,10 @@ import { exactOrigin, problem } from "./protocol.mjs";
 import { assignments, checkProof, keyFor } from "./assignments.mjs";
 import { computerAddress } from "./computer-number.mjs";
 
+const substrate = (engine) =>
+  ["openai-cli", "claude-cli"].includes(engine) ||
+  (typeof engine === "string" && /^api-[a-z0-9-]{1,35}$/.test(engine));
+
 export function connectionAddress(value) {
   const input = String(value ?? "").trim();
   if (!/^[0-9 -]+$/.test(input)) return privateAddress(input);
@@ -106,7 +110,7 @@ export async function createPersonalRelay({
       !route.follows_main ||
       typeof route.revision !== "string" ||
       !route.revision ||
-      !["openai-cli", "claude-cli"].includes(route.app_engine) ||
+      (route.app_engine !== null && !["openai-cli", "claude-cli"].includes(route.app_engine)) ||
       (route.primary &&
         (!route.primary.model || route.primary.engine !== route.app_engine))
     )
@@ -133,7 +137,8 @@ export async function createPersonalRelay({
       main: route.primary?.model ?? null,
     };
   }
-  async function models() {
+  async function models(job = "default") {
+    const { capability } = plan.lookup(job);
     const snapshot = await check();
     const { engines } = await send(
       snapshot,
@@ -141,23 +146,29 @@ export async function createPersonalRelay({
       undefined,
       "models",
     );
-    const engine = engines?.[0];
-    if (
-      engines?.length !== 1 ||
-      engine.catalogue_status !== "ok" ||
-      !["openai-cli", "claude-cli"].includes(engine.engine)
-    )
-      throw problem("RELAY_MODEL_CATALOGUE_UNAVAILABLE");
-    return engine.models.map((m) => ({
-      engine: engine.engine,
-      model: m.id,
-      label: m.display_name || m.id,
-      selectable: m.selectable === true,
-      reason: m.unavailable_reason,
-      ...(m.default_effort && m.efforts?.includes(m.default_effort)
-        ? { effort: m.default_effort }
-        : {}),
-    }));
+    const available = (Array.isArray(engines) ? engines : []).filter(engine =>
+      substrate(engine?.engine) && engine.catalogue_status === "ok" && Array.isArray(engine.models),
+    );
+    if (!available.length) throw problem("RELAY_MODEL_CATALOGUE_UNAVAILABLE");
+    return available.flatMap(engine => {
+      const subscription = !engine.engine.startsWith("api-");
+      const company = engine.provider ?? (engine.engine === "openai-cli" ? "openai" : "anthropic");
+      const providerName = engine.provider_name ??
+        (engine.engine === "openai-cli" ? "OpenAI" : engine.engine === "claude-cli" ? "Anthropic" : engine.engine.slice(4));
+      const kind = engine.connection_kind ?? (subscription ? "subscription" : "api");
+      const capabilityMissing = Array.isArray(engine.capabilities) && !engine.capabilities.includes(capability);
+      return engine.models.map(m => ({
+        engine: engine.engine,
+        provider: company,
+        providerName,
+        kind,
+        model: m.id,
+        label: m.display_name || m.id,
+        selectable: m.selectable === true && !capabilityMissing,
+        reason: capabilityMissing ? "RELAY_CAPABILITY_UNSUPPORTED" : m.unavailable_reason,
+        ...(m.default_effort && m.efforts?.includes(m.default_effort) ? { effort: m.default_effort } : {}),
+      }));
+    });
   }
   async function test(choice, job = "default") {
     const { capability } = plan.lookup(job);
@@ -168,7 +179,7 @@ export async function createPersonalRelay({
     if (
       !model ||
       choice.selectable === false ||
-      !["openai-cli", "claude-cli"].includes(engine)
+      !substrate(engine)
     )
       throw problem("RELAY_MODEL_NOT_AVAILABLE");
     const proof = await send(
@@ -255,7 +266,7 @@ export async function createPersonalRelay({
     const choices = snapshot.data.connection.choices;
     const pick = choices?.[keyFor(job)] ?? choices?.[keyFor("default")];
     const selected = pick ?? route.primary;
-    if (!selected || selected.engine !== route.app_engine)
+    if (!selected || !substrate(selected.engine) || (!pick && selected.engine !== route.app_engine))
       throw problem("RELAY_ROUTING_REQUIRED");
     const { engine, model, effort } = selected;
     const result = await send(

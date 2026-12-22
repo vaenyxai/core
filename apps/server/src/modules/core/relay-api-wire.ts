@@ -45,7 +45,7 @@ export async function providerJSON(
             }
           : wire === "gemini"
             ? { "x-goog-api-key": key }
-            : { authorization: "Bearer " + key }),
+            : key ? { authorization: "Bearer " + key } : {}),
       },
       ...(started ? { body: JSON.stringify(body) } : {}),
     });
@@ -97,7 +97,7 @@ export async function providerJSON(
       !value ||
       typeof value !== "object" ||
       Array.isArray(value) ||
-      JSON.stringify(value).includes(key)
+      (key && JSON.stringify(value).includes(key))
     )
       throw Error("invalid");
     return value;

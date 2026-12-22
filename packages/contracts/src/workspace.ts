@@ -3739,6 +3739,7 @@ export const RelayEngineSchema = Type.Union([
 
 export const RelayApiEngineSchema = Type.Union([
   Type.Literal("api-deepseek"),
+  Type.Literal("api-local"),
   Type.Literal("api-zai"),
   Type.Literal("api-gemini"),
   Type.Literal("api-groq"),
@@ -4134,6 +4135,10 @@ export const RelayModelCatalogueSchema = Type.Object(
       Type.Object(
         {
           engine: RelayAnyEngineSchema,
+          provider: Type.Optional(Type.String()),
+          provider_name: Type.Optional(Type.String()),
+          connection_kind: Type.Optional(Type.Union([Type.Literal("subscription"), Type.Literal("api"), Type.Literal("local")])),
+          capabilities: Type.Optional(Type.Array(Type.String())),
           login_status: Type.Union([
             Type.Literal("connected"),
             Type.Literal("not_connected"),

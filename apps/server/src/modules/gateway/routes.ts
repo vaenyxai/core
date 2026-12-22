@@ -6,7 +6,8 @@ import {
   runApiRelay,
   testApiModel,
 } from "../core/relay-api.js";
-import { isApiEngine } from "../core/relay-api-config.js";
+import { apiProvider, isApiEngine } from "../core/relay-api-config.js";
+import { personalApiConnection } from "../core/personal-providers.js";
 import { registerRelayApiRoutes } from "./relay-api.js";
 import { assertResearchRequest } from "../core/research-validation.js";
 import { registerHouseholdSourceRoutes } from "./household-sources.js";
@@ -7392,9 +7393,30 @@ export async function registerGatewayRoutes(
         profile.id,
         { force: request.query.refresh === "1" },
       );
-      if (profile.personalEngine) return {
-        ...catalogue, engines: catalogue.engines.filter(e => e.engine === profile.personalEngine),
-      };
+      if (profile.personalEngine) {
+        const extra = await apiCatalogue(context.database, context.config.secretsDirectory,
+          profile.id, request.query.refresh === "1");
+        const after = knockingProfile(request);
+        if (!after || after === "wrong-kind" || after.id !== profile.id)
+          return reply.code(403).send({ error: "RELAY_PROFILE_CHANGED" });
+        reply.header("Cache-Control", "no-store");
+        return {
+          ...catalogue,
+          engines: [
+            ...catalogue.engines.filter(e => e.engine === profile.personalEngine).map(e => ({
+              ...e,
+              provider: e.engine === "openai-cli" ? "openai" : "anthropic",
+              provider_name: e.engine === "openai-cli" ? "OpenAI" : "Anthropic",
+              connection_kind: "subscription" as const,
+            })),
+            ...extra.filter(e => {
+              const p = apiProvider(e.engine.slice(4));
+              return p && e.login_status === "connected" && personalApiConnection(
+                context.database, context.config.secretsDirectory, profile.id, p.id);
+            }),
+          ],
+        };
+      }
       return {
         ...catalogue,
         engines: [
@@ -7440,8 +7462,11 @@ export async function registerGatewayRoutes(
       }
       const started = Date.now();
       try {
-        if (profile.personalEngine && request.body.engine !== profile.personalEngine)
-          return reply.code(403).send({error: "RELAY_SELECTION_MANAGED"});
+        if (profile.personalEngine && request.body.engine !== profile.personalEngine) {
+          const p = isApiEngine(request.body.engine) && apiProvider(request.body.engine.slice(4));
+          if (!p || !personalApiConnection(context.database, context.config.secretsDirectory, profile.id, p.id))
+            return reply.code(403).send({error: "RELAY_SELECTION_MANAGED"});
+        }
         const result = isApiEngine(request.body.engine)
           ? await testApiModel(
               context.database,

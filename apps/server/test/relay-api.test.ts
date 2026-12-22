@@ -24,6 +24,10 @@ import {
 import { writeRelayConfig } from "../src/modules/core/relay.js";
 import { writeGlobalCapabilities } from "../src/modules/core/capabilities.js";
 import { providerJSON } from "../src/modules/core/relay-api-wire.js";
+import { bindRelay } from "../src/modules/core/relay-binding.js";
+import { changePersonalProvider, personalProviderOptions } from "../src/modules/core/personal-providers.js";
+import { writeProviderConnections } from "../src/modules/models/connections.js";
+import { adoptModel, recordAdmissionTest } from "../src/modules/models/adopted-models.js";
 
 const roots: string[] = [],
   dbs: DatabaseHandle[] = [];
@@ -98,6 +102,76 @@ function mockProvider(
   };
 }
 describe("one central API Relay", () => {
+  it("keeps the existing subscription grant while approving, refreshing and revoking API and local providers", async () => {
+    const { db, secrets } = fixture();
+    for (const id of [A, B]) bindRelay(db, id, {
+      engine: "openai-cli", origin: "https://mail.example", scope: "a".repeat(64), networkUser: "b".repeat(64),
+    });
+    writeProviderConnections(secrets, {
+      openai: { apiKey: "synthetic-owner-api-key" },
+      local: { baseUrl: "http://127.0.0.1:3210/v1" },
+    });
+    const revision = (id: string) =>
+      personalProviderOptions(db, secrets, A).find(p => p.id === id)!.connection_revision;
+    const entries = ["fixture-model"];
+    let wasRevoked = false;
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
+      const url = String(input);
+      calls.push(url);
+      const local = url.startsWith("http://127.0.0.1:3210/v1/");
+      expect(new Headers(init.headers).get("authorization")).toBe(local ? null : "Bearer synthetic-owner-api-key");
+      if (url.includes("/models")) return Response.json({ data: entries.map(id => ({ id })) });
+      if (wasRevoked) throw Error("Revoked connection dispatched");
+      const asked = JSON.parse(String(init.body));
+      return local
+        ? Response.json({ model: asked.model, choices: [{ finish_reason: "stop", message: { content: '{"vaenyx_probe":"ok"}' } }] })
+        : Response.json({ status: "completed", model: asked.model,
+          output: [{ type: "message", content: [{ type: "output_text", text: '{"vaenyx_probe":"ok"}' }] }] });
+    });
+    expect((await apiCatalogue(db, secrets, A, true)).filter(p => p.login_status === "connected")).toEqual([]);
+    expect(calls).toEqual([]);
+    changePersonalProvider(db, secrets, A, "openai", true, revision("openai"));
+    changePersonalProvider(db, secrets, A, "local", true, revision("local"));
+    const options = await apiCatalogue(db, secrets, A, true);
+    expect(options.filter(p => p.login_status === "connected").map(p => p.engine)).toEqual(["api-local", "api-openai"]);
+    expect(JSON.stringify(options)).not.toContain("synthetic-owner-api-key");
+    expect((await apiCatalogue(db, secrets, B, true)).every(p => p.login_status === "not_connected")).toBe(true);
+    entries.push("added-after-connection");
+    const candidate = "added-after-connection";
+    const beforeAdoption = await apiCatalogue(db, secrets, A, true);
+    expect(beforeAdoption.find(p => p.engine === "api-local")?.models).toEqual([]);
+    for (const provider of ["local", "openai"]) {
+      recordAdmissionTest(db, provider, {
+        status: "ok", requestedModel: candidate, model: candidate,
+        modelReportedByEngine: true, message: "Answered.", durationMs: 10,
+        timestamp: new Date().toISOString(),
+      });
+      adoptModel(db, provider, candidate);
+    }
+    const refreshed = await apiCatalogue(db, secrets, A, true);
+    expect(refreshed.find(p => p.engine === "api-local")!.models.map(m => m.id)).toContain("added-after-connection");
+    const local = { engine: "api-local" as const, model: "added-after-connection", capability: "structured_output" as const };
+    const passed = await testApiModel(db, secrets, A, local);
+    expect(passed).toMatchObject({ status: "ok", model: "added-after-connection" });
+    const api = await testApiModel(db, secrets, A, { ...local, engine: "api-openai" });
+    expect(api.status).toBe("ok");
+    await expect(runApiRelay(db, secrets, A, { ...request, ...local })).resolves.toMatchObject({
+      provider: "local", requested_model: "added-after-connection", fallback_occurred: false,
+    });
+    const before = calls.length;
+    changePersonalProvider(db, secrets, A, "local", false, null);
+    wasRevoked = true;
+    await expect(runApiRelay(db, secrets, A, { ...request, ...local })).rejects.toThrow("RELAY_PROFILE_NOT_CONNECTED");
+    expect(calls).toHaveLength(before);
+    writeProviderConnections(secrets, {
+      openai: { apiKey: "rotated-synthetic-owner-key" },
+      local: { baseUrl: "https://example.com/v1" },
+    });
+    const changed = personalProviderOptions(db, secrets, A);
+    expect(changed.find(p => p.id === "openai")).toMatchObject({ approved: false, approval_stale: true });
+    expect(changed.find(p => p.id === "local")?.connected).toBe(false);
+  });
   it("encrypts credentials, binds ciphertext to the exact App and invalidates replaced connections", () => {
     const { db, secrets } = fixture();
     const c = saveApiConnection(

@@ -17,6 +17,7 @@ function fixture(jobs) {
     connected = new Map();
   let user = "a",
     main = "alpha",
+    additional = [],
     inject = null;
   const storeFor = (scope) => ({
     async transact(change) {
@@ -96,6 +97,7 @@ function fixture(jobs) {
                   },
                 ],
               },
+              ...additional,
             ],
           });
         if (path.endsWith("/test"))
@@ -103,14 +105,14 @@ function fixture(jobs) {
             status: "ok",
             requested_model: payload.model,
             effort: payload.effort,
-            engine,
+            engine: payload.engine,
             capability: payload.capability,
             verified_at: "2026-12-01T01:02:03.000Z",
           });
         if (path.endsWith("/run"))
           return globalThis.Response.json({
             text: "result",
-            engine,
+            engine: payload.engine,
             requested_model: payload.model,
             model: payload.model,
             routing_revision: payload.routing_revision,
@@ -139,6 +141,7 @@ function fixture(jobs) {
     switchTo: (v) => {
       user = v;
     },
+    setAdditional: (v) => { additional = v; },
     setMain: (v) => {
       main = v;
     },
@@ -147,6 +150,36 @@ function fixture(jobs) {
     },
   };
 }
+test("one existing connection refreshes provider choices and keeps the other task on its original model", async () => {
+  const f = fixture([
+    { id: "classify", label: "Classify", capability: "text_analysis" },
+    { id: "draft", label: "Draft", capability: "structured_output" },
+  ]);
+  const app = await f.pair(one);
+  await app.choose({ engine, model: "beta" }, "classify");
+  assert.deepEqual((await app.models("draft")).map(x => x.model), ["beta"]);
+  f.setAdditional([
+    { engine: "api-anthropic", provider: "anthropic", provider_name: "Anthropic",
+      connection_kind: "api", catalogue_status: "ok", capabilities: ["structured_output"],
+      models: [{ id: "synthetic-sonnet", selectable: true }] },
+    { engine: "api-local", provider: "local", provider_name: "Local Models",
+      connection_kind: "local", catalogue_status: "ok", capabilities: ["text_analysis"],
+      models: [{ id: "synthetic-local", selectable: true }] },
+  ]);
+  const menu = await app.models("draft");
+  const newChoice = menu.find(x => x.model === "synthetic-sonnet");
+  assert.equal(newChoice.providerName, "Anthropic");
+  assert.equal(menu.find(x => x.kind === "local").selectable, false);
+  const tested = await app.test(newChoice, "draft");
+  assert.equal((await app.status("draft")).model, "alpha");
+  await tested.apply();
+  assert.equal((await app.status("classify")).model, "beta");
+  const draft = await app.run({ task: "draft", capability: "structured_output", prompt: "Synthetic draft" });
+  assert.equal(draft.engine, "api-anthropic");
+  assert.equal(draft.model, "synthetic-sonnet");
+  assert.equal(f.calls.filter(x => x.path.endsWith("/exchange")).length, 1);
+});
+
 test("numbers are checked locally, never credentials or online lookups", async () => {
   const pc = "https://pc.tail001abc.ts.net";
   assert.equal(computerNumber(pc), "40281745223");

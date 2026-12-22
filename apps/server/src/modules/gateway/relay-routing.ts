@@ -23,6 +23,7 @@ import {
   apiModelProofs,
 } from "../core/relay-api.js";
 import { isApiEngine } from "../core/relay-api-config.js";
+import { changePersonalProvider, personalProviderOptions } from "../core/personal-providers.js";
 import { ApiRelayError } from "../core/relay-api-wire.js";
 import type { RelayModelTestRequest } from "@vaenyx/contracts";
 import { recordAudit } from "../guard/audit.js";
@@ -69,6 +70,53 @@ export function registerRelayRoutingRoutes(
           ...apiModelProofs(db, secrets, profile),
         ],
       };
+    },
+  );
+  const providerPath = "/v1/app-profiles/:profile/personal-providers";
+  app.get(providerPath, async (req, reply) => {
+    const profile = options.authorizeOwner(req, reply);
+    if (!profile) return;
+    if (!relayBinding(db, profile)) return reply.code(404).send({ error: "RELAY_PROFILE_REQUIRED" });
+    reply.header("Cache-Control", "no-store");
+    return { providers: personalProviderOptions(db, secrets, profile) };
+  });
+  app.put<{ Body: { provider: string; enabled: boolean; revision: string | null } }>(
+    providerPath,
+    {
+      schema: {
+        body: Type.Object({
+          provider: Type.String({ maxLength: 40 }),
+          enabled: Type.Boolean(),
+          revision: Type.Union([Type.String({ maxLength: 64 }), Type.Null()]),
+        }, { additionalProperties: false }),
+      },
+    },
+    async (req, reply) => {
+      const profile = options.authorizeOwner(req, reply);
+      if (!profile) return;
+      if (req.headers["x-vaenyx-action"] !== "1" ||
+          (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin"))
+        return reply.code(403).send({ error: "RELAY_SELECTION_MANAGED" });
+      const { provider, enabled, revision } = req.body;
+      try {
+        changePersonalProvider(db, secrets, profile, provider, enabled, revision);
+        recordAudit(db, {
+          actorType: "owner",
+          actorName: "Instance Owner",
+          action: enabled ? "relay.provider.approve" : "relay.provider.revoke",
+          decision: "allowed",
+          reason: "Owner changed one provider approval for this App connection.",
+          resourceType: "relay_profile",
+          resourceId: profile,
+        });
+        reply.header("Cache-Control", "no-store");
+        return { providers: personalProviderOptions(db, secrets, profile) };
+      } catch (error) {
+        const code = error instanceof Error ? error.message : "";
+        return reply.code(409).send({
+          error: /^RELAY_[A-Z_]+$/.test(code) ? code : "RELAY_PROVIDER_APPROVAL_FAILED",
+        });
+      }
     },
   );
   const base = "/v1/app-profiles/:profile/relay-routing";

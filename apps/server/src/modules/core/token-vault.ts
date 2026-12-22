@@ -7,6 +7,7 @@
 import {
   createCipheriv,
   createDecipheriv,
+  createHmac,
   randomBytes,
 } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -28,6 +29,12 @@ function loadOrCreateKey(secretsDirectory: string): Buffer {
   mkdirSync(secretsDirectory, { recursive: true });
   writeFileSync(path, `${key.toString("hex")}\n`);
   return key;
+}
+
+export function connectionRevision(secretsDirectory: string, fingerprint: string): string {
+  return createHmac("sha256", loadOrCreateKey(secretsDirectory))
+    .update("relay-provider\0" + fingerprint)
+    .digest("hex");
 }
 
 export function encryptAppToken(

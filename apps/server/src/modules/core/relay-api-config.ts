@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseHandle } from "../../db/database.js";
 import { encryptAppToken, decryptAppToken } from "./token-vault.js";
 export const API_PROVIDERS = [
+  { id: "local", name: "Local Models", base: "", wire: "chat" },
   {
     id: "gemini",
     name: "Gemini",
@@ -70,7 +71,8 @@ export type ApiEngine = `api-${ApiProvider}`;
 export interface ApiConnection {
   apiKey: string;
   revision: string;
-  connectedAt: string;
+  connectedAt: string | null;
+  baseUrl?: string;
 }
 const keyFor = (profile: string, provider: ApiProvider) =>
   "relay.api." + profile + "." + provider;
@@ -113,7 +115,7 @@ export function saveApiConnection(
   provider: ApiProvider,
   apiKey: string,
 ): ApiConnection {
-  if (!apiKey.trim() || apiKey.length > 10000)
+  if (provider === "local" || !apiKey.trim() || apiKey.length > 10000)
     throw Error("RELAY_INVALID_CREDENTIAL");
   const value = {
     profile,

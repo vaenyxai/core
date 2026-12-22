@@ -57,7 +57,7 @@ export function renderAssignments({
   const editor = el(box, "div");
   let open = null;
   async function edit(row, target) {
-    const models = await relay.models();
+    const models = await relay.models(row.id);
     if (!active()) return;
     editor.replaceChildren();
     target.append(editor);
@@ -65,6 +65,14 @@ export function renderAssignments({
     open = target.querySelector("button[aria-expanded]");
     open.setAttribute("aria-expanded", "true");
     const form = line(editor);
+    const companies = new Map(models.map(item => [item.provider ?? item.engine, item.providerName ?? item.engine]));
+    const provider = el(form, "select");
+    provider.setAttribute("aria-label", t("供应商", "Provider"));
+    style(provider, { maxWidth: "100%", minHeight: "44px", flex: "1 1 120px", minWidth: "0" });
+    el(provider, "option", t("选择供应商", "Choose Provider")).value = "";
+    for (const [id, label] of companies) el(provider, "option", label).value = id;
+    const current = models.find(item => item.engine === row.engine && item.model === row.model);
+    provider.value = current ? current.provider ?? current.engine : companies.size === 1 ? companies.keys().next().value : "";
     const select = el(form, "select");
     style(select, {
       maxWidth: "100%",
@@ -73,27 +81,36 @@ export function renderAssignments({
       minWidth: "0",
     });
     select.setAttribute("aria-label", name(row));
-    const prompt = el(select, "option", t("选择模型", "Choose Model"));
-    prompt.value = "";
-    prompt.disabled = true;
-    prompt.selected = true;
-    for (const [i, item] of models.entries()) {
-      const caption = [
-        item.label || item.model,
-        item.selectable ? "" : item.reason || t("不可用", "Unavailable"),
-      ]
-        .filter(Boolean)
-        .join(" · ");
-      const option = el(select, "option", caption);
-      option.value = String(i);
-      option.disabled = !item.selectable;
-      if (
-        item.selectable &&
-        item.model === row.model &&
-        item.engine === row.engine
-      )
-        option.selected = true;
+    function filterModels(keepCurrent = false) {
+      select.replaceChildren();
+      const prompt = el(select, "option", t("选择模型", "Choose Model"));
+      prompt.value = "";
+      prompt.disabled = true;
+      prompt.selected = true;
+      select.disabled = !provider.value;
+      const groups = new Map();
+      for (const [i, item] of models.entries()) {
+        if ((item.provider ?? item.engine) !== provider.value) continue;
+        const kind = item.kind ?? "subscription";
+        if (!groups.has(kind)) {
+          const group = el(select, "optgroup");
+          group.label = kind === "local" ? t("本地", "Local") :
+            kind === "api" ? t("API Key", "API Key") : t("订阅", "Subscription");
+          groups.set(kind, group);
+        }
+        const caption = [
+          item.label || item.model,
+          item.selectable ? "" : item.reason || t("不可用", "Unavailable"),
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        const option = el(groups.get(kind), "option", caption);
+        option.value = String(i);
+        option.disabled = !item.selectable;
+        if (keepCurrent && item === current && item.selectable) option.selected = true;
+      }
     }
+    filterModels(true);
     const hint = el(editor, "small");
     const result = el(editor, "div");
     result.setAttribute("role", "status");
@@ -135,16 +152,22 @@ export function renderAssignments({
       result.textContent = "";
       test.disabled = !select.value;
       const source = select.value ? models[Number(select.value)] : null;
+      const providerNotice = source?.kind === "api"
+        ? t("API 可能按量计费。留存和训练政策请查供应商。", "Provider charges may apply. Check the provider's retention and training terms.")
+        : source?.kind === "local"
+          ? t("在 Vaenyx 电脑的本地模型运行。", "Runs on the Vaenyx computer.")
+          : "";
       hint.textContent =
         kind[row.capability] +
         " · " +
-        (source?.notice ||
+        (providerNotice || source?.notice ||
           state.notice ||
           t(
             "消耗订阅额度。留存与训练政策未核实，内容可能用于训练，请查阅供应商说明。",
             "Uses subscription allowance. Retention and training unverified. Check provider terms.",
           ));
     }
+    provider.onchange = () => { filterModels(); changed(); };
     select.onchange = changed;
     changed();
     action(editor, t("取消", "Cancel"), () => {
@@ -152,7 +175,7 @@ export function renderAssignments({
       open.setAttribute("aria-expanded", "false");
       open.focus();
     });
-    select.focus();
+    (provider.value ? select : provider).focus();
   }
   function rowFor(parent, row) {
     const block = el(parent, "div");

@@ -15,7 +15,7 @@ const aliases = {
   web: "web_search",
 };
 export const providers = () =>
-  API_PROVIDERS.map(({ id, name }) => ({
+  API_PROVIDERS.filter(p => p.id !== "local").map(({ id, name }) => ({
     id,
     name,
     engine: "api-" + id,
@@ -30,7 +30,7 @@ export function createDirectClient({
   timeoutMs = 125000,
 }) {
   if (
-    !API_PROVIDERS.some((p) => p.id === provider) ||
+    !API_PROVIDERS.some((p) => p.id === provider && p.id !== "local") ||
     typeof apiKey !== "string" ||
     !apiKey
   )
