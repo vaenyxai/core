@@ -334,7 +334,6 @@ import {
   fetchAdoptedModels,
   fetchProviderModels,
   testProviderModel,
-  adoptProviderModel,
   unadoptProviderModel,
   type AdoptedModelsValue,
   type EngineChoiceValue,
@@ -16652,10 +16651,11 @@ function ModelsPanel({
     models: string[] | null;
     error: string | null;
     testing: string | null;
+    archiving?: boolean;
     manual?: boolean;
     entered?: string;
     candidate?: string;
-    /** The model picked in the menu; Test and Use act on it. */
+    /** The model picked for a test or archive action. */
     selected: string | null;
   }
   const FINDER_CLOSED: FinderState = {
@@ -16688,20 +16688,25 @@ function ModelsPanel({
       [id]: { ...(current[id] ?? FINDER_CLOSED), ...changes },
     }));
   }
-  async function openFinder(provider: ModelProviderInfo) {
-    if (finderState(provider.id).open) {
-      patchFinder(provider.id, { open: false });
-      return;
-    }
+  async function findModels(provider: ModelProviderInfo) {
     patchFinder(provider.id, { open: true, loading: true, error: null });
     try {
-      // Asked live, every time: the account's own answer, never a kept list.
       const result = await fetchProviderModels(provider.id);
-      patchFinder(provider.id, { loading: false, models: result.models });
+      const known = new Set([
+        ...(finderState(provider.id).models ?? []),
+        ...(adopted?.adopted[provider.id] ?? []).map((entry) => entry.id),
+        ...(adopted?.archived?.[provider.id] ?? []),
+        ...Object.keys(adopted?.tests[provider.id] ?? {}),
+      ]);
+      const discovered = result.models.find((model) => !known.has(model));
+      patchFinder(provider.id, {
+        loading: false,
+        models: result.models,
+        ...(discovered ? { selected: discovered } : {}),
+      });
     } catch (error) {
       patchFinder(provider.id, {
         loading: false,
-        models: [],
         error:
           error instanceof Error && error.message
             ? error.message
@@ -16711,21 +16716,14 @@ function ModelsPanel({
       });
     }
   }
-  async function testModel(provider: ModelProviderInfo, model: string) {
-    patchFinder(provider.id, { testing: model });
+  async function testModel(provider: ModelProviderInfo, model: string, join: boolean) {
+    patchFinder(provider.id, { testing: model, error: null });
     try {
-      const result = await testProviderModel(provider.id, model);
-      setAdopted((current) =>
-        current
-          ? {
-              ...current,
-              tests: {
-                ...current.tests,
-                [provider.id]: { ...current.tests[provider.id], [model]: result },
-              },
-            }
-          : { adopted: {}, tests: { [provider.id]: { [model]: result } } },
-      );
+      const result = await testProviderModel(provider.id, model, join);
+      const saved = await fetchAdoptedModels();
+      setAdopted(saved);
+      if (join && result.status === "ok")
+        window.dispatchEvent(new Event(ADOPTED_MODELS_CHANGED));
     } catch (error) {
       showErrorToast(
         error instanceof Error
@@ -16738,11 +16736,10 @@ function ModelsPanel({
       patchFinder(provider.id, { testing: null });
     }
   }
-  async function useModel(provider: ModelProviderInfo, model: string, on: boolean) {
+  async function archiveModel(provider: ModelProviderInfo, model: string) {
+    patchFinder(provider.id, { archiving: true, error: null });
     try {
-      const result = on
-        ? await adoptProviderModel(provider.id, model)
-        : await unadoptProviderModel(provider.id, model);
+      const result = await unadoptProviderModel(provider.id, model);
       setAdopted(result);
       window.dispatchEvent(new Event(ADOPTED_MODELS_CHANGED));
     } catch (error) {
@@ -16750,20 +16747,21 @@ function ModelsPanel({
         error instanceof Error
           ? error.message
           : lang === "zh"
-            ? "没能改这个型号的使用状态。"
-            : "That model's in-use state could not be changed.",
+            ? "未能归档这个型号。"
+            : "Could not archive this model.",
       );
+    } finally {
+      patchFinder(provider.id, { archiving: false });
     }
   }
-  // The finder's pieces live on the card's ONE row of controls (Oskar,
-  // 2026-09-06: 所有按钮选择放在第二行): the model menu, Test, Use / Stop
-  // using — then the card's own buttons. Its status is the line under it.
   function finderSelection(provider: ModelProviderInfo) {
     const state = finderState(provider.id);
     const adoptedIds = (adopted?.adopted[provider.id] ?? []).map(
       (entry) => entry.id,
     );
-    const found = [...new Set([...(state.models ?? []), ...(state.candidate ? [state.candidate] : [])])];
+    const archived = adopted?.archived?.[provider.id] ?? [];
+    const found = [...new Set([...(state.models ?? []), ...(state.candidate ? [state.candidate] : [])])]
+      .filter((id) => !archived.includes(id));
     // Adopted models first, whether or not today's list still names them:
     // a model in use is never hidden by a list that failed to load.
     const ids = [
@@ -16778,6 +16776,7 @@ function ModelsPanel({
     return {
       state,
       adoptedIds,
+      archived,
       ids,
       selected,
       test: selected ? tests[selected] : undefined,
@@ -16785,60 +16784,56 @@ function ModelsPanel({
     };
   }
   function finderControls(provider: ModelProviderInfo) {
-    const { state, adoptedIds, ids, selected, test, inUse } =
-      finderSelection(provider);
+    const { state, adoptedIds, archived, ids, selected, inUse } = finderSelection(provider);
     if (!state.open) return null;
     const zh = lang === "zh";
+    const busy = state.loading || state.testing !== null || state.archiving === true
+      || (provider.id === "codex" && codexUpdating);
     return (
       <>
         {selected ? <>
         <Picker
           ariaLabel={zh ? "型号" : "Model"}
           className="model-finder-select"
-          disabled={state.testing !== null || (provider.id === "codex" && codexUpdating)}
+          disabled={busy}
           onChange={(next) => patchFinder(provider.id, { selected: next })}
           options={ids.map((id) => ({
             label: adoptedIds.includes(id)
-              ? id + (zh ? " · 使用中" : " · in use")
-              : id,
+              ? id + (zh ? " · 已加入" : " · Added")
+              : adopted?.tests[provider.id]?.[id]
+                ? id
+                : id + (zh ? " · 新候选" : " · New Candidate"),
             value: id,
           }))}
           value={selected}
         />
         <button
           className="capability-row-test"
-          disabled={state.testing !== null || (provider.id === "codex" && codexUpdating)}
-          onClick={() => void testModel(provider, selected)}
+          disabled={busy}
+          onClick={() => void testModel(provider, selected, !inUse)}
           type="button"
         >
           {state.testing === selected
             ? zh
               ? "测试中…"
               : "Testing…"
-            : zh
-              ? "测一次"
-              : "Test"}
+            : inUse
+              ? (zh ? "测一次" : "Test")
+              : (zh ? "测试并加入" : "Test And Add")}
         </button>
-        {inUse ? (
+        {inUse && (
           <button
             className="capability-row-test"
-            onClick={() => void useModel(provider, selected, false)}
+            disabled={busy}
+            onClick={() => void archiveModel(provider, selected)}
             type="button"
           >
-            {zh ? "取消使用" : "Stop using"}
+            {zh ? "归档" : "Archive"}
           </button>
-        ) : test?.status === "ok" ? (
-          <button
-            className="capability-row-test"
-            onClick={() => void useModel(provider, selected, true)}
-            type="button"
-          >
-            {zh ? "使用" : "Use"}
-          </button>
-        ) : null}
+        )}
         </> : null}
         <button className="capability-row-test" type="button"
-          disabled={state.testing !== null || (provider.id === "codex" && codexUpdating)}
+          disabled={busy}
           onClick={() => patchFinder(provider.id, { manual: !state.manual })}>
           {zh ? "输入型号" : "Enter Model ID"}
         </button>
@@ -16847,11 +16842,11 @@ function ModelsPanel({
             {zh ? "型号 ID" : "Model ID"}
             <input aria-label={zh ? "型号 ID" : "Model ID"} value={state.entered ?? ""}
               maxLength={120} autoComplete="off" spellCheck={false}
-              disabled={state.testing !== null || (provider.id === "codex" && codexUpdating)}
+              disabled={busy}
               onChange={(event) => patchFinder(provider.id, { entered: event.target.value })} />
           </label>
           <button className="capability-row-test" type="button"
-            disabled={state.testing !== null || !/^[a-zA-Z0-9._:/-]{1,120}$/.test(state.entered?.trim() ?? "")}
+            disabled={busy || !/^[a-zA-Z0-9._:/-]{1,120}$/.test(state.entered?.trim() ?? "")}
             onClick={() => {
               const model = state.entered?.trim();
               if (model) patchFinder(provider.id, { candidate: model, selected: model, manual: false, error: null });
@@ -16859,9 +16854,29 @@ function ModelsPanel({
             {zh ? "加入待测" : "Add To Test"}
           </button>
           <p className="library-note">{zh
-            ? "目录可能滞后。可输入厂商公布的型号；必须真实测试成功后才能使用，不会自动更换主模型。"
-            : "Catalogues can lag behind. Enter a model ID published by the provider, then Test it. Only a successful test enables Use; your main model stays unchanged."}</p>
+            ? "目录可能滞后。可输入厂商公布的型号，测试通过才会加入可选列表。"
+            : "Catalogues can lag behind. Enter the provider’s model ID to test it and add it to the picker."}</p>
         </div> : null}
+        {archived.length > 0 && (
+          <details className="model-finder-manual">
+            <summary>{zh ? "已归档" : "Archived"} ({archived.length})</summary>
+            {archived.map((model) => (
+              <div key={model}>
+                <span>{model}</span>{" "}
+                <button
+                  className="capability-row-test"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void testModel(provider, model, true)}
+                >
+                  {state.testing === model
+                    ? (zh ? "测试中…" : "Testing…")
+                    : (zh ? "测试并恢复" : "Test And Restore")}
+                </button>
+              </div>
+            ))}
+          </details>
+        )}
       </>
     );
   }
@@ -17067,13 +17082,13 @@ function ModelsPanel({
   // The CLI's own error line surfaces immediately instead of a blind wait,
   // and the sign-in URL is kept as a clickable fallback link.
   const [codexUpdating, setCodexUpdating] = useState(false);
-  async function updateCodex() {
+  async function updateCodex(provider: ModelProviderInfo) {
     setCodexUpdating(true);
     setError(null);
     try {
       const result = await updateCodexComponent();
       applyProviders(result.providers);
-      patchFinder("codex", { open: false, models: null, error: null });
+      await findModels(provider);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not update Codex.");
     } finally {
@@ -17649,18 +17664,18 @@ function ModelsPanel({
                   {finderControls(provider)}
                   <button
                     className="capability-row-test"
-                    onClick={() => void openFinder(provider)}
+                    disabled={finderState(provider.id).loading || finderState(provider.id).testing !== null
+                      || finderState(provider.id).archiving || (provider.id === "codex" && codexUpdating)}
+                    onClick={() => void findModels(provider)}
                     type="button"
                   >
-                    {finderState(provider.id).open
-                      ? lang === "zh"
-                        ? "收起型号"
-                        : "Hide models"
-                      : lang === "zh"
-                        ? "找型号"
-                        : "Find models"}
+                    {finderState(provider.id).loading
+                      ? (lang === "zh" ? "查找中…" : "Checking…")
+                      : (lang === "zh" ? "找新型号" : "Find New Models")}
                   </button>
-                  {provider.kind === "cli-login" ? (
+                  {provider.kind === "cli-login" && (
+                    <details className="model-finder-manual">
+                      <summary>{lang === "zh" ? "连接管理" : "Manage Connection"}</summary>
                     <button
                       className="capability-row-test"
                       disabled={codexWaiting || codexUpdating}
@@ -17675,14 +17690,13 @@ function ModelsPanel({
                           ? lang === "zh" ? "重新登录 ChatGPT" : "Reconnect ChatGPT"
                           : lang === "zh" ? "登录 ChatGPT" : "Sign In With ChatGPT"}
                     </button>
-                  ) : null}
-                  {provider.kind === "cli-login" ? (
                     <button className="capability-row-test" type="button"
                       disabled={codexWaiting || codexUpdating}
-                      onClick={() => void updateCodex()}>
+                      onClick={() => void updateCodex(provider)}>
                       {codexUpdating ? (lang === "zh" ? "正在更新 Codex…" : "Updating Codex…") : (lang === "zh" ? "更新 Codex" : "Update Codex")}
                     </button>
-                  ) : null}
+                    </details>
+                  )}
                   {provider.kind !== "cli-login" ? (
                     <>
                       <button

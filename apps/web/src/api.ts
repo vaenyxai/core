@@ -2836,6 +2836,7 @@ export interface AdoptedModelValue {
 
 export interface AdoptedModelsValue {
   adopted: Record<string, AdoptedModelValue[]>;
+  archived?: Record<string, string[]>;
   tests: Record<string, Record<string, ModelAdmissionTestValue>>;
 }
 
@@ -2848,10 +2849,11 @@ export function fetchAdoptedModels(): Promise<AdoptedModelsValue> {
 export function testProviderModel(
   id: string,
   model: string,
+  join = false,
 ): Promise<ModelAdmissionTestValue> {
   return requestJson<ModelAdmissionTestValue>(
     `/v1/models/providers/${encodeURIComponent(id)}/models/test`,
-    { method: "POST", body: JSON.stringify({ model }) },
+    { method: "POST", body: JSON.stringify({ model, ...(join ? { join } : {}) }) },
   );
 }
 

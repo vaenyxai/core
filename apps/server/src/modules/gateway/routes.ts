@@ -509,6 +509,7 @@ import {
 } from "../models/registry.js";
 import {
   adoptModel,
+  archivedModelIds,
   readAdmissionTests,
   readAdoptedModels,
   recordAdmissionTest,
@@ -2555,7 +2556,7 @@ export async function registerGatewayRoutes(
         // (contract 2.1): Codex's app-server model/list, the Claude SDK's
         // supportedModels — the Owner's own logins, never a stored list.
         if (request.params.id === "codex") {
-          const rows = (await listCodexRelayModels("core")).filter(
+          const rows = (await listCodexRelayModels("core", { refresh: true })).filter(
             (model) => !model.hidden,
           );
           return {
@@ -2605,6 +2606,7 @@ export async function registerGatewayRoutes(
   // engine said answered. Nothing here touches any row's choice.
   const adoptedResponse = () => ({
     adopted: readAdoptedModels(context.database),
+    archived: archivedModelIds(context.database),
     tests: readAdmissionTests(context.database),
   });
 
@@ -2626,7 +2628,7 @@ export async function registerGatewayRoutes(
     },
   );
 
-  app.post<{ Params: { id: string }; Body: ModelIdRequest }>(
+  app.post<{ Params: { id: string }; Body: ModelIdRequest & { join?: boolean } }>(
     "/v1/models/providers/:id/models/test",
     {
       schema: {
@@ -2634,7 +2636,10 @@ export async function registerGatewayRoutes(
           { id: Type.String({ minLength: 1 }) },
           { additionalProperties: false },
         ),
-        body: ModelIdRequestSchema,
+        body: Type.Object(
+          { ...ModelIdRequestSchema.properties, join: Type.Optional(Type.Boolean()) },
+          { additionalProperties: false },
+        ),
         response: {
           200: ModelAdmissionTestSchema,
           400: ErrorResponseSchema,
@@ -2643,7 +2648,8 @@ export async function registerGatewayRoutes(
       },
     },
     async (request, reply) => {
-      if (!requireOwner(request)) {
+      const owner = requireOwner(request);
+      if (!owner) {
         return reply.code(401).send({ error: "Owner login required." });
       }
       const providerId = request.params.id;
@@ -2668,9 +2674,10 @@ export async function registerGatewayRoutes(
             },
           ],
           undefined,
-          { model, signal: AbortSignal.timeout(120_000) },
+          { model, quick: providerId === "codex", allowWeb: false, signal: AbortSignal.timeout(120_000) },
         );
-        const ok = /pong/i.test(answer.answer);
+        const exactModel = providerId !== "codex" || answer.model === model;
+        const ok = exactModel && answer.answer.trim().toUpperCase() === "PONG";
         record = {
           status: ok ? "ok" : "failed",
           requestedModel: model,
@@ -2682,8 +2689,10 @@ export async function registerGatewayRoutes(
             providerId === "claude-sub" && Boolean(answer.model),
           message: ok
             ? "Answered."
-            : "Answered, but not with the expected word: " +
-              answer.answer.trim().slice(0, 120),
+            : !exactModel
+              ? "Codex did not run the requested model."
+              : "Answered, but not with the expected word: " +
+                answer.answer.trim().slice(0, 120),
           durationMs: Date.now() - startedAt,
           timestamp: new Date().toISOString(),
         };
@@ -2706,6 +2715,18 @@ export async function registerGatewayRoutes(
         };
       }
       recordAdmissionTest(context.database, providerId, record);
+      if (request.body.join && record.status === "ok") {
+        adoptModel(context.database, providerId, model);
+        recordAudit(context.database, {
+          actorType: "owner",
+          actorId: owner.id,
+          actorName: owner.name,
+          action: "model.adopt",
+          decision: "allowed",
+          reason: "Owner tested and added " + model + " on " + providerId + ".",
+          resourceType: "system",
+        });
+      }
       return record;
     },
   );
@@ -2724,6 +2745,7 @@ export async function registerGatewayRoutes(
             200: AdoptedModelsResponseSchema,
             400: ErrorResponseSchema,
             401: ErrorResponseSchema,
+            409: ErrorResponseSchema,
           },
         },
       },
@@ -2737,6 +2759,17 @@ export async function registerGatewayRoutes(
           if (verb === "adopt") {
             adoptModel(context.database, request.params.id, model);
           } else {
+            const assigned = ENGINE_SLOTS.some((slot) => {
+              const { primary, backup } = describeEnginePair(context.config.secretsDirectory, slot);
+              return [primary, backup].some(
+                (choice) => choice?.provider === request.params.id && choice.model === model,
+              );
+            });
+            if (assigned) return reply.code(409).send({
+              error: pushLanguage() === "zh"
+                ? "这个型号仍在分配 AI 中使用。请先更换工作型号，再归档。"
+                : "This model is still assigned to a job. Change that assignment before archiving it.",
+            });
             unadoptModel(context.database, request.params.id, model);
           }
         } catch {

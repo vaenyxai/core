@@ -50,6 +50,8 @@ import {
 import { claudeSubscriptionRelay } from "../models/claude-subscription-provider.js";
 
 import { capabilityOff } from "./capabilities.js";
+import { relayBinding } from "./relay-binding.js";
+import { archivedModelIds, provedCodexModels } from "../models/adopted-models.js";
 import { namesRed, probePdf, redSquarePng } from "./capability-probe.js";
 import { renderRelayPdfPages } from "./relay-pdf.js";
 import { recordEngineUsage } from "./relay-usage.js";
@@ -318,6 +320,10 @@ export async function relayModelCatalogue(
   options: { force?: boolean } = {},
 ): Promise<RelayModelCatalogueResponse> {
   const engines: RelayModelCatalogueEngine[] = [];
+  const personal = relayBinding(database, profileId);
+  const archived = personal
+    ? archivedModelIds(database)[personal.engine === "openai-cli" ? "codex" : "claude-sub"] ?? []
+    : [];
   for (const engine of RELAY_ENGINES) {
     if (!engineSignedIn(engine, profileId)) {
       engines.push({
@@ -353,6 +359,15 @@ export async function relayModelCatalogue(
       });
       continue;
     }
+    const listed = catalogue.models;
+    const models = engine === "openai-cli" && personal?.engine === engine
+      ? [
+          ...listed,
+          ...provedCodexModels(database)
+            .filter(({ id }) => !findRelayModel(catalogue, id))
+            .map(({ id }) => admittedCodexRow(id)),
+        ]
+      : listed;
     engines.push({
       engine,
       login_status: "connected",
@@ -361,10 +376,12 @@ export async function relayModelCatalogue(
       verified_at: catalogue.verified_at,
       default_model: catalogue.default_model,
       efforts: engineEfforts(engine),
-      models: catalogue.models.map((model) => ({
-        ...model,
-        verified: modelVerifications(database, profileId, engine, model.id),
-      })),
+      models: models
+        .filter((model) => personal?.engine !== engine || !archived.includes(model.id))
+        .map((model) => ({
+          ...model,
+          verified: modelVerifications(database, profileId, engine, model.id),
+        })),
     });
   }
   return {
@@ -375,9 +392,26 @@ export async function relayModelCatalogue(
   };
 }
 
+function admittedCodexRow(id: string): RelayCatalogueModel {
+  return {
+    id,
+    resolved_id: id,
+    display_name: id,
+    default: false,
+    selectable: true,
+    unavailable_reason: null,
+    efforts: [],
+    default_effort: null,
+    input: [],
+    upgrade_to: null,
+    model_reported_by_engine: false,
+  };
+}
+
 // Resolve a caller's model/effort against the engine's live catalogue —
 // refused by name, never accepted-and-ignored, never swapped for a default.
 async function resolveRelaySelection(
+  database: DatabaseHandle,
   engine: RelayEngine,
   profileId: string,
   secretsDirectory: string,
@@ -404,7 +438,11 @@ async function resolveRelaySelection(
   } catch {
     throw new Error("RELAY_MODEL_CATALOGUE_UNAVAILABLE");
   }
-  const chosen = findRelayModel(catalogue, requestedModel);
+  const admitted = engine === "openai-cli" &&
+    relayBinding(database, profileId)?.engine === engine &&
+    provedCodexModels(database).some(({ id }) => id === requestedModel);
+  const chosen = findRelayModel(catalogue, requestedModel)
+    ?? (admitted ? admittedCodexRow(requestedModel) : null);
   if (!chosen)
     throw new Error(`RELAY_MODEL_INVALID:${engine}:${requestedModel}`);
   if (!chosen.selectable) {
@@ -982,6 +1020,7 @@ export async function probeRelayModel(
   assertRelayRateLimit(profileId, config.maxCallsPerMinute);
   const capability = request.capability ?? "text_analysis";
   const chosen = await resolveRelaySelection(
+    database,
     request.engine,
     profileId,
     secretsDirectory,
@@ -1364,6 +1403,7 @@ export async function runRelay(
       localRead: request.localRead,
       modelCall: async (prompt, imagePaths, web, signal) => {
         chosen ??= await resolveRelaySelection(
+          database,
           request.engine,
           request.appProfileId,
           secretsDirectory,
@@ -1471,6 +1511,7 @@ export async function runRelay(
   // catalogue for this profile and refused echoing the caller's own word —
   // never accepted-and-ignored, never swapped for the default.
   const chosen = await resolveRelaySelection(
+    database,
     request.engine,
     request.appProfileId,
     secretsDirectory,

@@ -1495,6 +1495,7 @@ export async function runCodexResearchTurn(
 // the calls, so what it lists is what it can run.
 export async function listCodexRelayModels(
   profileKey: string = "core",
+  options: { refresh?: boolean } = {},
 ): Promise<CodexCatalogueModel[]> {
   if (profileKey === "core") {
     const status = getCodexStatus();
@@ -1517,7 +1518,10 @@ export async function listCodexRelayModels(
   });
   await previous;
   try {
-    if (!lane.session || lane.session.closed) {
+    // A new child refreshes the CLI's catalogue cache after earlier queued
+    // work completes.
+    if (options.refresh || !lane.session || lane.session.closed) {
+      lane.session?.end();
       lane.session = new CodexChatSession(profileKey, {
         web: false,
         effort: RELAY_DEFAULT_EFFORT,

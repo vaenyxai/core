@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as codex from "../src/modules/harness/codex.js";
+import { CodexProvider } from "../src/modules/models/codex-provider.js";
 import {
   privateRelayAddress,
   unusedServeConfig,
@@ -462,6 +463,42 @@ describe("relay connection HTTP boundary", () => {
     ).toBe(401);
     const before = (await route(a.headers)).json();
     expect(before.primary.model).toBe("alpha");
+
+    // The Owner can add a model by exact ID before the CLI catalogue
+    // catches up. Neither model discovery nor archive can change the grant.
+    const admission = vi.spyOn(CodexProvider.prototype, "sendChat").mockResolvedValue({
+      answer: "PONG", model: "gamma",
+    });
+    const ownerModel = (action: string, model: string, extra = {}) => app.inject({
+      method: "POST",
+      url: "/v1/models/providers/codex/models/" + action,
+      headers: { cookie },
+      payload: { model, ...extra },
+    });
+    const models = async () => {
+      const list = await app.inject({ url: "/v1/relay/models?refresh=1", headers: a.headers });
+      expect(list.statusCode).toBe(200);
+      return list.json().engines[0].models.map((row: { id: string }) => row.id);
+    };
+    expect(await models()).not.toContain("gamma");
+    admission.mockResolvedValueOnce({ answer: "PONG", model: "alpha" });
+    expect((await ownerModel("test", "gamma", { join: true })).json().status).toBe("failed");
+    expect(await models()).not.toContain("gamma");
+    expect((await ownerModel("test", "gamma", { join: true })).json().status).toBe("ok");
+    expect(await models()).toContain("gamma");
+    expect((await route(a.headers)).json()).toEqual(before);
+    const gammaTest = await app.inject({
+      method: "POST", url: "/v1/relay/models/test", headers: a.headers,
+      payload: { engine: "openai-cli", model: "gamma", capability: "text_analysis" },
+    });
+    expect(gammaTest.json()).toMatchObject({ status: "ok", requested_model: "gamma" });
+    expect((await ownerModel("unadopt", "alpha")).statusCode).toBe(409);
+    expect((await ownerModel("unadopt", "gamma")).json().archived.codex).toContain("gamma");
+    expect(await models()).not.toContain("gamma");
+    expect((await ownerModel("test", "gamma", { join: true })).json().status).toBe("ok");
+    expect(await models()).toContain("gamma");
+    expect((await route(a.headers)).json()).toEqual(before);
+
     const run = (payload: Record<string, unknown>, headers = a.headers) =>
       app.inject({
         method: "POST",

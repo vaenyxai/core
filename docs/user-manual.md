@@ -618,8 +618,9 @@ Read this inside the app: **Settings → Manual**.
   quiet swap you meet later as "why does this answer look different".
 - **Text model consistency** — Dinner, other Methods and quick text processing use the model selected on the Text row (or the main model it follows). A per-call test uses the model named on that test. An unavailable model fails; it is never silently replaced.
 - **A refused model is named** — the error identifies the requested model and the model Codex refused, with directions to AI Settings. Retrying does not silently select a different model.
-- **A model missing from the catalogue** — under Find Models, use **Enter Model ID**, paste the provider’s exact model ID and press **Add To Test**. This only adds a test candidate. Test must succeed before Use appears; the main model changes only when you select it. The provider’s catalogue can lag behind actual availability.
-- **Update Codex** — updates Vaenyx’s own Codex component to the version checked with this build, then reloads its model catalogue. It keeps the login and selected model. Use this when an old component lists retired models or cannot use a new model. An update does not grant model access; Test still verifies your account.
+- **Add a new model** — open **AI Settings → Models → Find New Models**, select a candidate, then click **Test And Add**. Only a successful test adds it to the model pickers. If the catalogue is behind, use **Enter Model ID** with the provider’s exact ID. No work is reassigned when you add a model.
+- **Archive a model** — select an added model and click **Archive**. Its record stays under **Archived**, where **Test And Restore** makes it selectable again if it still works. Change any Vaenyx assignment that still uses the model before archiving. A personal app's existing assignment is left in place.
+- **Update Codex** — updates Vaenyx’s own Codex component to the version checked with this build, then refreshes the model picker. It keeps the login and selected model. Use this when an old component lists retired models or cannot use a new model. An update does not grant model access; Test still verifies your account.
 - **Reconnect ChatGPT** — available even when Codex says Connected. Use it on the computer running Vaenyx; the button waits for this sign-in to finish, then new calls use the refreshed connection. It keeps your selected model.
 - **Test results belong to a selection** — changing the provider or model hides results for the old selection. Test is disabled while its choice is being saved.
 - **The main model is a preselection** — the first row of Capabilities. Every
@@ -800,15 +801,7 @@ Read this inside the app: **Settings → Manual**.
   The one worth knowing cold: the two easiest free options (Gemini's free
   tier, Mistral's free tier) **both train on what you send them by default**.
 
-- **Find → Test → Use** — every connected Models card is one line and one
-  row of buttons, starting with **Find models**. It asks the account itself which models your login or key may use
-  right now (never a stored list) and offers them in one menu. **Test** sends
-  one line through the model picked there and shows what the engine reported
-  answered, how long it took and when; only a model that answered gets a
-  **Use** button, and
-  models in use are the ones the Capabilities rows and the switcher under the
-  chat box offer — a row shows no model picker at all until its account has
-  one in use. **Stop using** drops one again. Claude reports its model on
+- **Find New Models → Test And Add** — the account supplies the model list. Testing sends one short sample to the model you select and shows the response, time and model evidence. Added models appear in the Capabilities rows and the chat model picker. Archive an unused model to hide it from new choices; test it again to restore it. Claude reports its model on
   every answer; Codex echoes the model the thread was set to and refuses one
   your plan does not allow; a key backend reports nothing, so its test shows
   the model as requested. The **Main model quick test** on the Connection card
@@ -928,6 +921,7 @@ Read this inside the app: **Settings → Manual**.
   eight characters of your account reference. Approve on Vaenyx. No key to copy.
   A work and a personal account can each connect to one Owner. Another person
   connects their own computer. Revoke a connection by its reference in App Relay.
+- To try a model in a connected app, open its model picker again. A tested-and-added Codex model can appear even while the Codex catalogue catches up. Test it for that app’s specific job before assigning it. The existing connection and assignments stay in place.
 - **Approve On My Phone** lets you sign in to Vaenyx on the phone instead.
   The app still needs your computer number or address on first use. Leave the
   requesting screen open. Use your own Tailscale login on all three devices.
@@ -1252,7 +1246,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.38-dev** · last updated 2026-12-22.
+Manual for **v0.4.14.39-dev** · last updated 2026-12-23.
 Keep this file up to date whenever a feature changes.
 
 

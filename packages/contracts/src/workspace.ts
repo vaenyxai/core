@@ -1911,6 +1911,7 @@ export const AdoptedModelSchema = Type.Object(
 export const AdoptedModelsResponseSchema = Type.Object(
   {
     adopted: Type.Record(Type.String(), Type.Array(AdoptedModelSchema)),
+    archived: Type.Optional(Type.Record(Type.String(), Type.Array(Type.String()))),
     tests: Type.Record(
       Type.String(),
       Type.Record(Type.String(), ModelAdmissionTestSchema),

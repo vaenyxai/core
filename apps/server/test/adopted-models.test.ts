@@ -7,6 +7,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   adoptModel,
+  archivedModelIds,
+  provedCodexModels,
   readAdmissionTests,
   readAdoptedModels,
   recordAdmissionTest,
@@ -79,7 +81,14 @@ describe("adopting a model", () => {
     const left = unadoptModel(db, "codex", "gpt-5.4");
     expect(left.codex?.map((entry) => entry.id)).toEqual(["gpt-5.4-mini"]);
     expect(unadoptModel(db, "codex", "gpt-5.4-mini")).toEqual({});
-    // Dropping something never adopted is not an error.
+    expect(archivedModelIds(db).codex).toEqual(["gpt-5.4", "gpt-5.4-mini"]);
+    expect(provedCodexModels(db).map((entry) => entry.id)).toEqual(["gpt-5.4", "gpt-5.4-mini"]);
     expect(unadoptModel(db, "codex", "nothing")).toEqual({});
+    recordAdmissionTest(db, "codex", test("gpt-5.4", "failed"));
+    expect(() => adoptModel(db, "codex", "gpt-5.4")).toThrow("MODEL_NOT_TESTED");
+    recordAdmissionTest(db, "codex", test("gpt-5.4", "ok"));
+    expect(adoptModel(db, "codex", "gpt-5.4").codex?.map((entry) => entry.id))
+      .toEqual(["gpt-5.4"]);
+    expect(archivedModelIds(db).codex).toEqual(["gpt-5.4-mini"]);
   });
 });

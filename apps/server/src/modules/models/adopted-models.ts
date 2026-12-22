@@ -22,8 +22,31 @@ export interface AdoptedModel {
   test: ModelAdmissionTest | null;
 }
 
+type StoredModel = AdoptedModel & { archivedAt?: string };
+
 const ADOPTED_KEY = "models.adopted";
 const TESTS_KEY = "models.admission-tests";
+
+function storedModels(database: DatabaseHandle): Record<string, StoredModel[]> {
+  return readJson(database, ADOPTED_KEY, {});
+}
+
+// Only exact Codex admissions may fill a gap in a lagging subscription
+// catalogue. Keep original proof for already-assigned, archived models.
+export function provedCodexModels(database: DatabaseHandle): StoredModel[] {
+  return (storedModels(database).codex ?? []).filter(
+    ({ id, test }) => test?.status === "ok" && test.requestedModel === id && test.model === id,
+  );
+}
+
+export function archivedModelIds(database: DatabaseHandle): Record<string, string[]> {
+  return Object.fromEntries(
+    Object.entries(storedModels(database)).map(([provider, entries]) => [
+      provider,
+      entries.filter((entry) => entry.archivedAt).map((entry) => entry.id),
+    ]),
+  );
+}
 
 function readJson<T>(database: DatabaseHandle, key: string, fallback: T): T {
   const row = database.sqlite
@@ -69,18 +92,18 @@ export function recordAdmissionTest(
 export function readAdoptedModels(
   database: DatabaseHandle,
 ): Record<string, AdoptedModel[]> {
-  const stored = readJson<Record<string, AdoptedModel[]>>(
-    database,
-    ADOPTED_KEY,
-    {},
-  );
+  const stored = storedModels(database);
   const tests = readAdmissionTests(database);
   const merged: Record<string, AdoptedModel[]> = {};
   for (const [provider, models] of Object.entries(stored)) {
-    merged[provider] = models.map((entry) => ({
-      ...entry,
-      test: tests[provider]?.[entry.id] ?? entry.test,
-    }));
+    const active = models.filter((entry) => !entry.archivedAt);
+    if (active.length) {
+      merged[provider] = active.map(({ id, adoptedAt, test }) => ({
+        id,
+        adoptedAt,
+        test: tests[provider]?.[id] ?? test,
+      }));
+    }
   }
   return merged;
 }
@@ -96,15 +119,12 @@ export function adoptModel(
   if (!test || test.status !== "ok") {
     throw new Error("MODEL_NOT_TESTED");
   }
-  const stored = readJson<Record<string, AdoptedModel[]>>(
-    database,
-    ADOPTED_KEY,
-    {},
-  );
+  const stored = storedModels(database);
   const current = stored[provider] ?? [];
-  if (!current.some((entry) => entry.id === model)) {
+  const existing = current.find((entry) => entry.id === model);
+  if (!existing || existing.archivedAt) {
     stored[provider] = [
-      ...current,
+      ...current.filter((entry) => entry.id !== model),
       { id: model, adoptedAt: new Date().toISOString(), test },
     ];
     writeJson(database, ADOPTED_KEY, stored);
@@ -117,15 +137,15 @@ export function unadoptModel(
   provider: string,
   model: string,
 ): Record<string, AdoptedModel[]> {
-  const stored = readJson<Record<string, AdoptedModel[]>>(
-    database,
-    ADOPTED_KEY,
-    {},
-  );
+  const stored = storedModels(database);
   const current = stored[provider] ?? [];
-  const next = current.filter((entry) => entry.id !== model);
-  if (next.length === 0) delete stored[provider];
-  else stored[provider] = next;
-  writeJson(database, ADOPTED_KEY, stored);
+  if (current.some((entry) => entry.id === model && !entry.archivedAt)) {
+    stored[provider] = current.map((entry) =>
+      entry.id === model && !entry.archivedAt
+        ? { ...entry, archivedAt: new Date().toISOString() }
+        : entry,
+    );
+    writeJson(database, ADOPTED_KEY, stored);
+  }
   return readAdoptedModels(database);
 }
