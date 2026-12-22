@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { computerNumber } from "../../../packages/relay-client/computer-number.mjs";
 
 export function RelayAddress({
@@ -59,6 +59,7 @@ export function RelayAddress({
   }, [attempt]);
   const number = address && computerNumber(address);
   const [copiedNumber, setCopiedNumber] = useState(false);
+  const numberDetails = useRef<HTMLDetailsElement>(null);
   async function copyAddress(asNumber = false) {
     const value = asNumber ? number : address;
     if (!value) return;
@@ -67,6 +68,9 @@ export function RelayAddress({
       await navigator.clipboard.writeText(value);
       setCopy("done");
     } catch {
+      if (asNumber && numberDetails.current) {
+        numberDetails.current.open = true;
+      }
       setCopy("manual");
     }
   }
@@ -83,39 +87,43 @@ export function RelayAddress({
       {address ? (
         <>
           {number && (
-            <details open={number.length <= 16}>
-              <summary>{zh ? "电脑号码" : "Computer Number"}</summary>
+            <>
               <div className="door-address">
-                <strong
-                  style={{
-                    overflowWrap: "anywhere",
-                    fontVariantNumeric: "tabular-nums",
-                  }}
-                >
-                  {number.match(/.{1,4}/g)?.join(" ")}
-                </strong>
                 <button
-                  className="door-copy"
+                  className="primary-button"
                   type="button"
                   onClick={() => void copyAddress(true)}
                 >
                   {copy === "done" && copiedNumber
                     ? zh
-                      ? "号码已复制"
-                      : "Number Copied"
+                      ? "电脑号码已复制"
+                      : "Computer Number Copied"
                     : zh
-                      ? "复制号码"
-                      : "Copy Number"}
+                      ? "复制电脑号码"
+                      : "Copy Computer Number"}
                 </button>
               </div>
-              <p>
-                {zh
-                  ? "号码只代表地址，不是密码。请和地址一样妥善保管。"
-                  : "This number encodes your address. Keep it private. Access still requires approval."}
-              </p>
-            </details>
+              <details ref={numberDetails}>
+                <summary>{zh ? "显示电脑号码" : "Show Computer Number"}</summary>
+                <div className="door-address">
+                  <strong
+                    style={{
+                      overflowWrap: "anywhere",
+                      fontVariantNumeric: "tabular-nums",
+                    }}
+                  >
+                    {number.match(/.{1,4}/g)?.join(" ")}
+                  </strong>
+                </div>
+                <p>
+                  {zh
+                    ? "号码只代表地址，不是密码。请和地址一样妥善保管。"
+                    : "This number encodes your address. Keep it private. Access still requires approval."}
+                </p>
+              </details>
+            </>
           )}
-          <details open={!number || number.length > 16}>
+          <details open={!number}>
             <summary>{zh ? "显示地址二维码" : "Show Address QR Code"}</summary>
             {qr(address)}
             <p>
@@ -142,9 +150,13 @@ export function RelayAddress({
           </div>
           {copy === "manual" && (
             <p role="status">
-              {zh
-                ? "请长按上面的号码或地址复制。"
-                : "Select the number or address above to copy it."}
+              {copiedNumber
+                ? zh
+                  ? "请选中上面的电脑号码，手动复制。"
+                  : "Select the computer number above to copy it."
+                : zh
+                  ? "请选中上面的地址，手动复制。"
+                  : "Select the address above to copy it."}
             </p>
           )}
         </>

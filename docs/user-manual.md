@@ -914,9 +914,11 @@ Read this inside the app: **Settings → Manual**.
   model and open **AI Settings → App Relay**. Use your own Tailscale login on
   both devices. If needed, select **Enable Private Access** on the computer.
   This uses an unused Serve configuration only. Keep existing phone access as is.
-- In a compatible app, select **Connect Vaenyx**. Enter the computer number,
-  paste the computer address or scan the QR shown in App Relay. Use the QR
-  or paste the address if the number is long. The number represents this
+- On the Vaenyx computer, select **Copy Computer Number**. If the browser
+  blocks copying, select the number shown and copy it manually. In a compatible
+  app, select **Connect Vaenyx** and paste the number. You can also paste the
+  computer address or select **Show Address QR Code** and scan in the app.
+  The number represents this
   address and changes with it. Keep both private. No lookup service is involved.
   On the web, select **Continue**. If the connection succeeds, proceed to approval.
   Otherwise follow the setup or sign-in instructions for Tailscale, then return
@@ -1250,7 +1252,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.37-dev** · last updated 2026-12-21.
+Manual for **v0.4.14.38-dev** · last updated 2026-12-22.
 Keep this file up to date whenever a feature changes.
 
 
