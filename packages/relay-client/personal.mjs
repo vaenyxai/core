@@ -140,12 +140,15 @@ export async function createPersonalRelay({
   async function models(job = "default") {
     const { capability } = plan.lookup(job);
     const snapshot = await check();
-    const { engines } = await send(
-      snapshot,
-      "/v1/relay/models?refresh=1",
-      undefined,
-      "models",
-    );
+    let catalogue;
+    try {
+      catalogue = await send(snapshot, "/v1/relay/models?refresh=1&providers=all", undefined, "models");
+    } catch (error) {
+      // Pre-multi-provider Core rejects the new query parameter before execution.
+      if (error?.status !== 400) throw error;
+      catalogue = await send(snapshot, "/v1/relay/models?refresh=1", undefined, "models");
+    }
+    const { engines } = catalogue;
     const available = (Array.isArray(engines) ? engines : []).filter(engine =>
       substrate(engine?.engine) && engine.catalogue_status === "ok" && Array.isArray(engine.models),
     );

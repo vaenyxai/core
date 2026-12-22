@@ -7360,12 +7360,12 @@ export async function registerGatewayRoutes(
 
   // ── Contract 2.1: the live model catalogue and the per-model test ────────
   // Both answer for the CALLING key's own profile and logins, like health.
-  app.get<{ Querystring: { refresh?: string } }>(
+  app.get<{ Querystring: { refresh?: string; providers?: string } }>(
     "/v1/relay/models",
     {
       schema: {
         querystring: Type.Object(
-          { refresh: Type.Optional(Type.String()) },
+          { refresh: Type.Optional(Type.String()), providers: Type.Optional(Type.Literal("all")) },
           { additionalProperties: false },
         ),
         response: {
@@ -7394,8 +7394,11 @@ export async function registerGatewayRoutes(
         { force: request.query.refresh === "1" },
       );
       if (profile.personalEngine) {
-        const extra = await apiCatalogue(context.database, context.config.secretsDirectory,
-          profile.id, request.query.refresh === "1");
+        // SDK 1.7 understands exactly one engine; opt-in keeps installed Apps working.
+        const extra = request.query.providers === "all"
+          ? await apiCatalogue(context.database, context.config.secretsDirectory,
+            profile.id, request.query.refresh === "1")
+          : [];
         const after = knockingProfile(request);
         if (!after || after === "wrong-kind" || after.id !== profile.id)
           return reply.code(403).send({ error: "RELAY_PROFILE_CHANGED" });

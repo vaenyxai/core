@@ -50,7 +50,7 @@ function fixture(jobs) {
           payload = init.body ? JSON.parse(init.body) : null;
         assert.equal(init.credentials, "omit");
         assert.equal(init.redirect, "error");
-        calls.push({ pc: target.origin, path, payload });
+        calls.push({ pc: target.origin, path, payload, query: target.search });
         if (inject) {
           const fn = inject;
           inject = null;
@@ -167,6 +167,8 @@ test("one existing connection refreshes provider choices and keeps the other tas
       models: [{ id: "synthetic-local", selectable: true }] },
   ]);
   const menu = await app.models("draft");
+  assert.equal(f.calls.filter(x => x.path.endsWith("/models")).at(-1).query,
+    "?refresh=1&providers=all");
   const newChoice = menu.find(x => x.model === "synthetic-sonnet");
   assert.equal(newChoice.providerName, "Anthropic");
   assert.equal(menu.find(x => x.kind === "local").selectable, false);
@@ -178,6 +180,15 @@ test("one existing connection refreshes provider choices and keeps the other tas
   assert.equal(draft.engine, "api-anthropic");
   assert.equal(draft.model, "synthetic-sonnet");
   assert.equal(f.calls.filter(x => x.path.endsWith("/exchange")).length, 1);
+});
+
+test("the picker reads the older catalogue when Core has no multi-provider opt-in", async () => {
+  const f = fixture();
+  const app = await f.pair(one);
+  f.next(() => globalThis.Response.json({error: "Unsupported query"}, {status: 400}));
+  assert.deepEqual((await app.models()).map(row => row.model), ["beta"]);
+  assert.deepEqual(f.calls.filter(x => x.path.endsWith("/models")).map(x => x.query),
+    ["?refresh=1&providers=all", "?refresh=1"]);
 });
 
 test("numbers are checked locally, never credentials or online lookups", async () => {

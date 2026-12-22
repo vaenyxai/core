@@ -1248,7 +1248,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.42-dev** · last updated 2026-12-23.
+Manual for **v0.4.14.43-dev** · last updated 2026-12-23.
 Keep this file up to date whenever a feature changes.
 
 
