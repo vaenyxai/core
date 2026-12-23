@@ -274,25 +274,21 @@ export function getVoiceOutput(
 export function connectVoiceOutput(
   secretsDirectory: string,
   dataDirectory: string,
-  input: { engine: VoiceOutputEngine; voice?: string },
+  input: { engine: VoiceOutputEngine; voice?: string; offlineOnly?: true },
 ): ReturnType<typeof getVoiceOutput> {
   const connections = readProviderConnections(secretsDirectory);
+  if (input.offlineOnly && input.engine !== "local") {
+    throw new Error("OFFLINE_VOICE_REQUIRES_LOCAL");
+  }
   if (input.engine === "none") {
     delete connections.voiceOutput;
   } else if (input.engine === "local") {
     if (!isLocalTtsInstalled(dataDirectory)) {
       throw new Error("LOCAL_TTS_NOT_INSTALLED");
     }
-    // Keep the per-language voice picks across engine switches.
-    connections.voiceOutput = {
-      ...(connections.voiceOutput?.zhVoice
-        ? { zhVoice: connections.voiceOutput.zhVoice }
-        : {}),
-      ...(connections.voiceOutput?.enVoice
-        ? { enVoice: connections.voiceOutput.enVoice }
-        : {}),
-      engine: "local",
-    };
+    if (input.offlineOnly) delete connections.voiceOutputBackup;
+    const { voice, zhVoice, enVoice } = connections.voiceOutput ?? {};
+    connections.voiceOutput = { engine: "local", voice, zhVoice, enVoice };
   } else if (input.engine === "browser") {
     connections.voiceOutput = { engine: "browser" };
   } else {
@@ -374,8 +370,15 @@ export async function synthesizeSpeech(
     /** A Custom Mode's own voice (Oskar, 2026-09-06): one of the voices the
      *  Speaking row's engine offers. The engine itself never changes. */
     voice?: { gemini?: string; en?: string; zh?: string } | null;
+    previewLocal?: true;
   } = {},
 ): Promise<{ audioId: string; note: EngineRunNote }> {
+  if (options.previewLocal) {
+    return {
+      audioId: await speakWith(secretsDirectory, dataDirectory, text, { provider: "local" }),
+      note: { provider: "local", model: null },
+    };
+  }
   const pair = readEnginePair(secretsDirectory, "voiceOutput");
   if (!pair.primary) throw new Error("VOICE_OUTPUT_NOT_CONNECTED");
   // Speaking is where a stand-in pays for itself fastest: Gemini's free tier

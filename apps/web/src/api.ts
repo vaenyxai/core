@@ -1606,6 +1606,7 @@ export function fetchVoiceOutput(): Promise<VoiceOutputStatus> {
 export function connectVoiceOutput(input: {
   engine: "none" | "browser" | "gemini" | "local";
   voice?: string;
+  offlineOnly?: true;
 }): Promise<VoiceOutputStatus> {
   return requestJson<VoiceOutputStatus>("/v1/voice/output", {
     method: "POST",
@@ -1622,10 +1623,13 @@ export interface SpokenClip {
   } | null;
 }
 
-export function synthesizeSpeech(text: string): Promise<SpokenClip> {
+export function synthesizeSpeech(
+  text: string,
+  options?: { previewLocal: true },
+): Promise<SpokenClip> {
   return requestJson<SpokenClip>("/v1/voice/speak", {
     method: "POST",
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, ...options }),
   });
 }
 

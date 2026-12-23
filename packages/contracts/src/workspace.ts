@@ -1703,6 +1703,7 @@ export const ConnectVoiceOutputRequestSchema = Type.Object(
       Type.Literal("local"),
     ]),
     voice: Type.Optional(Type.String({ maxLength: 100 })),
+    offlineOnly: Type.Optional(Type.Literal(true)),
   },
   { additionalProperties: false },
 );
@@ -1748,6 +1749,7 @@ export const SetLocalVoiceRequestSchema = Type.Object(
 export const SpeakRequestSchema = Type.Object(
   {
     text: Type.String({ minLength: 1, maxLength: 4000 }),
+    previewLocal: Type.Optional(Type.Literal(true)),
   },
   { additionalProperties: false },
 );

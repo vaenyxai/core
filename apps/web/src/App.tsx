@@ -15203,6 +15203,8 @@ function CapabilitiesPanel({
   // calls "Unknown", is still in the list for instances that downloaded it.
   const [localZhVoice, setLocalZhVoice] = useState("zh_CN-chaowen-medium");
   const [outputError, setOutputError] = useState<string | null>(null);
+  const [offlineVoicePreviewed, setOfflineVoicePreviewed] = useState(false);
+  const [offlineVoiceRevision, setOfflineVoiceRevision] = useState(0);
   // Separate from `busy`, which names the row whose switch is being written: a
   // drawer's own buttons must not grey out because another row is mid-save.
   const [setupBusy, setSetupBusy] = useState(false);
@@ -15579,6 +15581,43 @@ function CapabilitiesPanel({
               ? "放不出声音。"
               : "No sound came out.",
       };
+    }
+  }
+
+  async function previewOfflineVoice() {
+    setOfflineVoicePreviewed(false);
+    setOutputError(null);
+    setSetupBusy(true);
+    try {
+      const audio = new Audio(SILENT_WAV);
+      void audio.play().catch(() => undefined);
+      const sample = lang === "zh"
+        ? "你好，我是 Vaenyx。下午三点记得浇花。"
+        : "Hello, this is Vaenyx. Remember to water the flowers at three.";
+      const { audioId } = await synthesizeSpeech(sample, { previewLocal: true });
+      audio.src = `/v1/voice/audio/${audioId}`;
+      await audio.play();
+      setOfflineVoicePreviewed(true);
+    } catch (error) {
+      setOutputError(error instanceof Error ? error.message : "Local voice preview failed.");
+    } finally {
+      setSetupBusy(false);
+    }
+  }
+
+  async function useOfflineVoice() {
+    setSetupBusy(true);
+    setOutputError(null);
+    try {
+      const result = await connectVoiceOutput({ engine: "local", offlineOnly: true });
+      setOutput(result);
+      setSpeakingEngine("local");
+      setOfflineVoiceRevision((revision) => revision + 1);
+      setOfflineVoicePreviewed(false);
+    } catch (error) {
+      setOutputError(error instanceof Error ? error.message : "Could not switch to Local Voice.");
+    } finally {
+      setSetupBusy(false);
     }
   }
 
@@ -16016,11 +16055,36 @@ function CapabilitiesPanel({
         </div>
       ) : null;
     return drawer({
-      settings: outputError ? (
-        <p className="form-error">{outputError}</p>
-      ) : null,
+      settings: (
+        <>
+          {localTts?.installed ? (
+            <div className="model-card-actions">
+              <button
+                className="capability-row-test"
+                disabled={setupBusy || global?.speaking !== true}
+                onClick={() => void previewOfflineVoice()}
+                type="button"
+              >
+                {lang === "zh" ? "试听本机语音" : "Preview Local Voice"}
+              </button>
+              {offlineVoicePreviewed ? (
+                <button
+                  className="primary-button"
+                  disabled={setupBusy || global?.speaking !== true}
+                  onClick={() => void useOfflineVoice()}
+                  type="button"
+                >
+                  {lang === "zh" ? "只用本机朗读" : "Use Local Voice Only"}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          {outputError ? <p className="form-error" role="alert">{outputError}</p> : null}
+        </>
+      ),
       who: (
         <EnginePairPicker
+          key={offlineVoiceRevision}
           onChanged={(next) => {
             setSpeakingEngine(next.primary?.provider ?? "none");
             void fetchVoiceOutput()

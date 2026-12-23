@@ -592,6 +592,11 @@ Read this inside the app: **Settings → Manual**.
 
 ## 9. AI Settings — capabilities and models
 
+- **Try the installed local voice** — under **Speaking**, click **Preview
+  Local Voice** to listen without changing your assignment. **Use Local Voice
+  Only** then assigns offline speech and clears the Speaking backup. It has
+  no per-use charge.
+
 - **Where** — Settings → **AI Settings**. Two cards, and the split between them
   never moves: **Capabilities** is what Vaenyx may do, which model does each job,
   and a **Test** to see that it really does; **Models** is where a model gets
@@ -1248,7 +1253,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.43-dev** · last updated 2026-12-23.
+Manual for **v0.4.14.44-dev** · last updated 2026-12-23.
 Keep this file up to date whenever a feature changes.
 
 

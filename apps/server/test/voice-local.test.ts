@@ -11,6 +11,9 @@ import {
   isLocalTtsInstalled,
 } from "../src/modules/core/voice-local.js";
 
+import { connectVoiceOutput } from "../src/modules/core/voice.js";
+import { readProviderConnections, writeProviderConnections } from "../src/modules/models/connections.js";
+
 // "Installed" used to mean "the two ids that happen to be the defaults are on
 // disk". Moving the Chinese default from huayan to chaowen therefore told
 // every existing install that it had no local voice at all, and the option
@@ -81,4 +84,22 @@ describe("the local voice knows what is really on disk", () => {
     expect(firstDownloadedVoice(data, "zh")).toBeNull();
     expect(firstDownloadedVoice(data, "zh", DEFAULT_EN_VOICE)).toBeNull();
   });
+});
+
+it("selects offline speech and clears the cloud backup in one save", () => {
+  const data = machineWith([DEFAULT_EN_VOICE]);
+  const secrets = join(data, "settings");
+  mkdirSync(secrets);
+  writeProviderConnections(secrets, {
+    voiceOutput: { engine: "gemini", voice: "Kore", enVoice: DEFAULT_EN_VOICE },
+    voiceOutputBackup: { engine: "workersai" },
+  });
+
+  expect(connectVoiceOutput(secrets, data, { engine: "local", offlineOnly: true }).engine)
+    .toBe("local");
+  const stored = readProviderConnections(secrets);
+  expect(stored.voiceOutput).toEqual({
+    engine: "local", voice: "Kore", enVoice: DEFAULT_EN_VOICE,
+  });
+  expect(stored.voiceOutputBackup).toBeUndefined();
 });

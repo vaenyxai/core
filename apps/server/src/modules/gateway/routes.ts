@@ -9799,6 +9799,7 @@ export async function registerGatewayRoutes(
           200: VoiceOutputStatusSchema,
           400: ErrorResponseSchema,
           401: ErrorResponseSchema,
+          403: ErrorResponseSchema,
         },
       },
     },
@@ -9808,12 +9809,18 @@ export async function registerGatewayRoutes(
         return reply.code(401).send({ error: "Owner login required." });
       }
       try {
+        if (request.body.offlineOnly && owner.modeId) {
+          return reply.code(403).send({ error: switchesLiveInUserMode(pushLanguage()) });
+        }
         return connectVoiceOutput(
           context.config.secretsDirectory,
           context.config.dataDirectory,
           request.body,
         );
       } catch (error) {
+        if (error instanceof Error && error.message === "OFFLINE_VOICE_REQUIRES_LOCAL") {
+          return reply.code(400).send({ error: "Offline-only speech requires Local Voice." });
+        }
         if (error instanceof Error && error.message === "VOICE_NO_KEY") {
           return reply.code(400).send({
             error:
@@ -9953,7 +9960,13 @@ export async function registerGatewayRoutes(
         /[一-鿿]/.test(request.body.text) ? "zh" : "en",
       );
       if (refused) return reply.code(403).send({ error: refused });
+      if (request.body.previewLocal && owner.modeId) {
+        return reply.code(403).send({ error: switchesLiveInUserMode(pushLanguage()) });
+      }
       try {
+        if (request.body.previewLocal && !isLocalTtsInstalled(context.config.dataDirectory)) {
+          return reply.code(400).send({ error: "Install Local Voice before previewing it." });
+        }
         // A Custom Mode speaks in its own voice when it has one; the engine
         // is still the Speaking row's. And who really spoke rides back.
         const spoken = await synthesizeSpeech(
@@ -9964,6 +9977,7 @@ export async function registerGatewayRoutes(
             voice: owner.modeId
               ? getModeVoice(context.database, owner.modeId)
               : null,
+            ...(request.body.previewLocal ? { previewLocal: true } : {}),
           },
         );
         return {

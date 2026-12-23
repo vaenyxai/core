@@ -251,6 +251,26 @@ describe("the capability ceiling on the routes that perform a capability", () =>
     await app.close();
   });
 
+  it("keeps the local voice preview behind the speech switch and out of cloud fallback", async () => {
+    const { app, cookie } = await startWithOwner();
+    const request = () => app.inject({
+      method: "POST",
+      url: "/v1/voice/speak",
+      headers: { cookie },
+      payload: { text: "Hello there.", previewLocal: true },
+    });
+    try {
+      await switchCapability(app, cookie, "speaking", false);
+      expect((await request()).statusCode).toBe(403);
+      await switchCapability(app, cookie, "speaking", true);
+      const result = await request();
+      expect(result.statusCode).toBe(400);
+      expect(result.json().error).toContain("Install Local Voice");
+    } finally {
+      await app.close();
+    }
+  });
+
   it("refuses to speak when Speaking is off", async () => {
     const { app, cookie } = await startWithOwner();
 
