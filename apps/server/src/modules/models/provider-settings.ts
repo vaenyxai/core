@@ -135,6 +135,7 @@ export const KNOWN_PROVIDERS: KnownProvider[] = [
  *  test result that names `claude-sub` sends them looking for something that is
  *  written nowhere on the screen. */
 export function providerDisplayName(id: string): string {
+  if (id === "sd-local") return "Stable Diffusion 1.5 (Local)";
   if (id === "qwen-local") return "Qwen3-VL (Local)";
   if (id === "windows-ocr") return "Windows OCR";
   return KNOWN_PROVIDERS.find((known) => known.id === id)?.name ?? id;
@@ -346,8 +347,8 @@ export function fillEngineDefaults(
       changed = true;
     }
   } else if (
-    !IMAGE_CAPABLE_PROVIDERS.includes(imageProvider) ||
-    !hasKey(imageProvider)
+    imageProvider !== "sd-local" && (!IMAGE_CAPABLE_PROVIDERS.includes(imageProvider) ||
+    !hasKey(imageProvider))
   ) {
     const pick = IMAGE_CAPABLE_PROVIDERS.find(hasKey);
     if (pick) connections.imageOutput = { provider: pick };

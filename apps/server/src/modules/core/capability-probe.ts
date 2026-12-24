@@ -82,6 +82,7 @@ class ProbeTimeout extends Error {}
 function withDeadline<T>(
   work: Promise<T>,
   lang: CapabilityLanguage,
+  deadline = PROBE_DEADLINE_MS,
 ): Promise<T> {
   return Promise.race([
     work,
@@ -90,11 +91,11 @@ function withDeadline<T>(
         reject(
           new ProbeTimeout(
             lang === "zh"
-              ? `${PROBE_DEADLINE_MS / 1000} 秒内没有回应。`
-              : `nothing came back within ${PROBE_DEADLINE_MS / 1000} seconds.`,
+              ? `${deadline / 1000} 秒内没有回应。`
+              : `nothing came back within ${deadline / 1000} seconds.`,
           ),
         );
-      }, PROBE_DEADLINE_MS);
+      }, deadline);
       // The reply is what matters, not this timer: an unref'd timer never keeps
       // the process (or a test run) alive on its own.
       timer.unref?.();
@@ -430,7 +431,9 @@ async function probeDrawing(
         context.database,
         context.secretsDirectory,
         scratch,
-        "A plain red square on a white background. Flat colour, no text, no shading.",
+        side.choice.provider === "sd-local"
+          ? "A photo of a small orange kitten sitting in a blue ceramic bowl on a wooden table, daylight, realistic photography"
+          : "A plain red square on a white background. Flat colour, no text, no shading.",
         // No mode: /v1/capability-test refuses any session that is in one, so
         // a Test only ever runs as the Owner in User Mode.
         null,
@@ -438,6 +441,7 @@ async function probeDrawing(
         side.choice,
       ),
       lang,
+      side.choice.provider === "sd-local" ? 125_000 : PROBE_DEADLINE_MS,
     );
     const path = resolve(scratch, "images", id);
     const bytes = readFileSync(path);
@@ -457,6 +461,17 @@ async function probeDrawing(
     const ctx = canvas.getContext("2d");
     ctx.drawImage(image, 0, 0, 32, 32);
     const pixels = ctx.getImageData(0, 0, 32, 32).data;
+    if (side.choice.provider === "sd-local") {
+      const colors = new Set<number>();
+      for (let i = 0; i < pixels.length; i += 4) {
+        colors.add((pixels[i] ?? 0) * 65536 + (pixels[i+1] ?? 0) * 256 + (pixels[i+2] ?? 0));
+      }
+      if (colors.size < 32 || size.width !== 512 || size.height !== 512) throw new Error("LOCAL_DRAWING_INVALID");
+      return {
+        status: "ok", engine, preview: "data:image/png;base64," + bytes.toString("base64"),
+        detail: lang === "zh" ? "512×512 · 请核对蓝碗里的橘色小猫。" : "512×512 · Check for an orange kitten in a blue bowl.",
+      };
+    }
     const isRed = (x: number,y: number) => {
       const i = (y * 32 + x) * 4;
       return (pixels[i] ?? 0) > 130 && (pixels[i] ?? 0) > (pixels[i+1] ?? 0) * 1.6 && (pixels[i] ?? 0) > (pixels[i+2] ?? 0) * 1.6;

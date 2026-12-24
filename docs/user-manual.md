@@ -681,7 +681,7 @@ Read this inside the app: **Settings → Manual**.
   - **Drawing** _(Picture out)_ — making a picture.
   - **Reading** _(Documents, PDF)_ — a document you attached.
   - **Local recognition** — In AI Settings, test Windows OCR before selecting it. Scanned PDFs support up to 20 pages and blank pages raise an error. For Vision, download Qwen3-VL (about 3 GB), test it, then select it. Each local choice clears that row's backup. Chat may still receive the extracted text and descriptions. Check dates and amounts against the original.
-  - **Drawing** — Check the account suffix and Workers Free plan in Cloudflare before testing FLUX.2 Klein. Free stops at the quota. Paid plans can bill overages.
+  - **Drawing** — Download Stable Diffusion 1.5 with LCM (about 4.4 GB), check the sample and select it for local drawing. It draws one 512×512 picture at a time. Chat can still use your main model to prepare prompts. For cloud drawing, check the account suffix and Workers Free plan in Cloudflare before testing FLUX.2 Klein. Free stops at the quota. Paid plans can bill overages.
   - **OCR** _(Text in pictures)_ — turns the words in a scan or a photo into
     text, on a dedicated OCR engine (Windows OCR or Mistral OCR), never the main model — a
     chat model that cannot make out a character invents a plausible one, and
@@ -1255,7 +1255,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.45-dev** · last updated 2026-12-24.
+Manual for **v0.4.14.46-dev** · last updated 2026-12-24.
 Keep this file up to date whenever a feature changes.
 
 

@@ -239,7 +239,7 @@ export function EnginePairPicker({
   return (
     <div className="engine-pair">
       {rows.map((row) => {
-        const local = ["qwen-local","windows-ocr"].includes(pair.primary?.provider ?? "");
+        const local = ["qwen-local","windows-ocr","sd-local"].includes(pair.primary?.provider ?? "");
         if (local && row.which === "backup") return null;
         const choice = row.which === "primary" ? pair.primary : pair.backup;
         const follows = !isMain && (pair.follows?.[row.which] ?? false);
@@ -302,7 +302,7 @@ export function EnginePairPicker({
                         },
                       ]
                     : []),
-                  ...providerOptions.filter(option => row.which === "primary" || !["qwen-local","windows-ocr"].includes(option.value)),
+                  ...providerOptions.filter(option => row.which === "primary" || !["qwen-local","windows-ocr","sd-local"].includes(option.value)),
                 ]}
                 value={providerValue}
               />

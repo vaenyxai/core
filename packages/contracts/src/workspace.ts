@@ -4234,6 +4234,7 @@ export const CapabilityTestResultSchema = Type.Object(
     ]),
     engine: Type.String(),
     detail: Type.String(),
+    preview: Type.Optional(Type.String({maxLength: 1_500_000})),
   },
   { additionalProperties: false },
 );

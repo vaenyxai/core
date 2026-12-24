@@ -9,6 +9,7 @@
 // ZERO (verified 2026-07-27: "limit: 0, model: gemini-2.5-flash-preview-image").
 // So "use free Gemini for pictures" does not work today no matter how the code
 // is written, and the failure has to say so rather than looking like a bug.
+import { LOCAL_DRAWING, localDrawing, localDrawingStatus } from "./drawing-local.js";
 import { Buffer } from "node:buffer";
 
 import type { DatabaseHandle } from "../../db/database.js";
@@ -209,6 +210,7 @@ export function getImageEngineStatus(secretsDirectory: string): {
   provider: string | null;
 } {
   const connections = readProviderConnections(secretsDirectory);
+  if (connections.imageOutput?.provider === LOCAL_DRAWING) return {connected: localDrawingStatus() === "ready", provider: LOCAL_DRAWING};
   if (connections.imageOutput?.provider === "workersai") {
     return {
       connected: cloudflareReady(connections),
@@ -396,6 +398,7 @@ export async function generateImage(
   }
   const pair = readEnginePair(secretsDirectory, "imageOutput");
   if (!pair.primary) throw new Error("IMAGE_NOT_CONNECTED");
+  if (pair.primary.provider === LOCAL_DRAWING) pair.backup = null;
   const drawn = await runWithBackup(
     pair,
     (choice) => drawWith(choice, secretsDirectory, dataDirectory, prompt),
@@ -424,6 +427,7 @@ async function drawWith(
 ): Promise<string> {
   const connections = readProviderConnections(secretsDirectory);
 
+  if (choice.provider === LOCAL_DRAWING) return saveImage(dataDirectory, await localDrawing(prompt), "image/png");
   if (choice.provider === "workersai") {
     if (!cloudflareReady(connections)) throw new Error("IMAGE_NOT_CONNECTED");
     return generateWithCloudflare(

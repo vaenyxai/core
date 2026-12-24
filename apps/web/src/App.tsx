@@ -266,6 +266,7 @@ import {
   recordCapabilityWanted,
   runCapabilityTest,
   localMediaStatus,
+  localDrawingStatus,
   VaenyxRequestError,
   fetchRelay,
   fetchRelayUsage,
@@ -15184,7 +15185,14 @@ function CapabilitiesPanel({
   // OCR's row shows its chosen reader; the pair below the row is what sets it.
   const [ocrEngine, setOcrEngine] = useState("mistral");
   const [media, setMedia] = useState<Awaited<ReturnType<typeof localMediaStatus>> | null>(null);
+  const [drawing, setDrawing] = useState("");
   const [preview, setPreview] = useState<Record<string,string>>({});
+  const [sample, setSample] = useState("");
+  useEffect(() => {
+    if (drawing !== "installing") return;
+    const timer = setTimeout(() => void localDrawingStatus().then(r => setDrawing(r.status)).catch(() => setDrawing("")), 3000);
+    return () => clearTimeout(timer);
+  }, [drawing]);
   useEffect(() => {
     if (media?.status !== "installing") return;
     const timer = setTimeout(() => void localMediaStatus().then(setMedia).catch(() => setMedia(null)), 3000);
@@ -15226,6 +15234,7 @@ function CapabilitiesPanel({
   // throw away the only record of what happened.
   const [testing, setTesting] = useState<string | null>(null);
   function providerLabelOf(id: string): string {
+    if (id === "sd-local") return "Stable Diffusion";
     if (id === "qwen-local") return "Qwen3-VL";
     if (id === "windows-ocr") return "Windows OCR";
     return providers.find((provider) => provider.id === id)?.name ?? id;
@@ -15402,6 +15411,7 @@ function CapabilitiesPanel({
     void fetchVisionStatus()
       .then((status) => setVisionEngineState(status.provider ?? "none"))
       .catch(() => undefined);
+    void localDrawingStatus().then(r => setDrawing(r.status)).catch(() => setDrawing(""));
     void localMediaStatus().then(setMedia).catch(() => setMedia(null));
     void fetchEnginePair("ocr").then(pair => setOcrEngine(pair.primary?.provider ?? "mistral")).catch(() => undefined);
     void fetchImageEngine()
@@ -15767,6 +15777,7 @@ function CapabilitiesPanel({
         value: provider.id,
       };
     });
+    if (slot === "image" && drawing === "ready") extra.push({label: lang === "zh" ? "Stable Diffusion · 本机免费" : "Stable Diffusion · Free on this PC", value:"sd-local"});
     if (slot === "vision" && media?.status === "ready") extra.push({label: lang === "zh" ? "Qwen3-VL · 本机免费" : "Qwen3-VL · Free on this PC", value:"qwen-local"});
     if (slot === "ocr" && media?.windowsOcr) extra.push({label: lang === "zh" ? "Windows OCR · 本机免费" : "Windows OCR · Free on this PC", value:"windows-ocr"});
     return [...options, ...extra];
@@ -16129,9 +16140,11 @@ function CapabilitiesPanel({
       <button type="button" className="secondary-button" disabled={testing !== null}
         onClick={async () => {
           setTesting(candidate);
+          if (candidate === "sd-local") setSample("");
           setPreview(old => ({...old, [candidate]:""}));
           try {
             const answer = await runCapabilityTest(id, lang === "zh" ? "zh" : "en", "primary", candidate);
+            if (candidate === "sd-local") setSample(answer.preview ?? "");
             setPreview(old => ({...old, [candidate]: (answer.status === "ok" ? "✓ " : "✗ ") + answer.detail}));
           } catch (error) {
             showErrorToast(String(error));
@@ -16139,6 +16152,7 @@ function CapabilitiesPanel({
         }}>
         {testing === candidate ? (lang === "zh" ? "测试中…" : "Testing…") : label}
       </button>
+      {candidate === "sd-local" && sample ? <img alt={lang === "zh" ? "本机试画" : "Local drawing sample"} src={sample} style={{maxWidth:"100%",width:320}} /> : null}
       <p role="status">{preview[candidate]}</p>
     </div>;
   }
@@ -16179,10 +16193,26 @@ function CapabilitiesPanel({
   function drawingSetup() {
     const cloud = providers.find(p => p.id === "workersai" && p.connected);
     return drawer({
-      settings: cloud ? <div>
+      settings: <>
+        {drawing === "ready" ? testCandidate("drawing", "sd-local", lang === "zh" ? "试画一张本机图片" : "Test local drawing")
+          : drawing && drawing !== "unavailable" ? (
+            <button type="button" className="secondary-button"
+              disabled={setupBusy || drawing === "installing"}
+              onClick={async () => {
+                setSetupBusy(true);
+                try { setDrawing((await localDrawingStatus(true)).status); }
+                catch(error) { showErrorToast(String(error)); }
+                finally { setSetupBusy(false); }
+              }}>
+              {drawing === "installing" ? (lang === "zh" ? "本机画图下载并校验中…" : "Downloading and checking local drawing…")
+                : drawing === "failed" ? (lang === "zh" ? "画图下载失败，重试" : "Drawing download failed. Retry")
+                : (lang === "zh" ? "下载本机画图模型（约 4.4 GB）" : "Download local drawing model (about 4.4 GB)")}
+            </button>
+          ) : null}
+        {cloud ? <div>
         <p>{cloud.detail} · {lang === "zh" ? "先确认 Workers 免费套餐。付费套餐超额会收费。" : "Check the Workers Free plan first. Paid plans bill overages."}</p>
         {testCandidate("drawing", "klein", lang === "zh" ? "试画一次 FLUX.2 Klein" : "Test FLUX.2 Klein")}
-      </div> : null,
+      </div> : null}</>,
       who: (
         <EnginePairPicker
           onChanged={(next) =>

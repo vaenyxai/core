@@ -807,6 +807,7 @@ import {
   writeChatTestRecord,
 } from "../models/chat-test-record.js";
 import { listMonthUsage, usageMonth } from "../core/relay-usage.js";
+import { LOCAL_DRAWING, installLocalDrawing, localDrawingStatus } from "../core/drawing-local.js";
 import { LOCAL_VISION, installLocalVision, localVisionStatus } from "../core/vision-local.js";
 import { ocrEngineConnected } from "../core/ocr.js";
 
@@ -964,6 +965,7 @@ export async function registerGatewayRoutes(
     "/v1/voice/local",
     "/v1/vision/engine",
     "/v1/vision/local",
+    "/v1/images/local",
     // Same ceiling for the unified slot editor: a locked mode must not be
     // able to re-point a capability (or its stand-in) at another backend.
     "/v1/engines/",
@@ -4264,7 +4266,8 @@ export async function registerGatewayRoutes(
                     owner.modeId ?? null,
                   ),
                   new Promise<null>((resolve) => {
-                    const timer = setTimeout(() => resolve(null), 60_000);
+                    const timeout = getImageEngineStatus(context.config.secretsDirectory).provider === LOCAL_DRAWING ? 125_000 : 60_000;
+                    const timer = setTimeout(() => resolve(null), timeout);
                     timer.unref?.();
                   }),
                 ]);
@@ -8406,6 +8409,7 @@ export async function registerGatewayRoutes(
       const candidate = request.query.candidate;
       const preview = capability === "vision" && candidate === LOCAL_VISION ? {provider: LOCAL_VISION}
         : capability === "ocr" && candidate === "windows-ocr" ? {provider: "windows-ocr"}
+        : capability === "drawing" && candidate === LOCAL_DRAWING ? {provider: LOCAL_DRAWING}
         : capability === "drawing" && candidate === "klein" ? {provider: "workersai",model:"@cf/black-forest-labs/flux-2-klein-4b"}
         : undefined;
       if (candidate && !preview) return reply.code(400).send({error:"Unknown test engine."});
@@ -8765,6 +8769,17 @@ export async function registerGatewayRoutes(
   // ── Vision: photo → useful text (mirrors the voice transcribe flow) ───────
   app.route({
     method: ["GET","POST"],
+    url: "/v1/images/local",
+    handler: async (request, reply) => {
+      const owner = requireOwner(request);
+      if (!owner || owner.modeId) return reply.code(401).send({error:"Owner login required."});
+      if (request.method === "POST") installLocalDrawing();
+      return { status: localDrawingStatus() };
+    },
+  });
+
+  app.route({
+    method: ["GET","POST"],
     url: "/v1/vision/local",
     handler: async (request, reply) => {
       const owner = requireOwner(request);
@@ -8873,7 +8888,7 @@ export async function registerGatewayRoutes(
         return reply.code(400).send({ error: "No such capability." });
       }
       const choice = request.body.choice;
-      if (request.body.which === "backup" && choice && ["windows-ocr", LOCAL_VISION].includes(readEnginePair(context.config.secretsDirectory, slot).primary?.provider ?? "")) {
+      if (request.body.which === "backup" && choice && ["windows-ocr", LOCAL_VISION, LOCAL_DRAWING].includes(readEnginePair(context.config.secretsDirectory, slot).primary?.provider ?? "")) {
         return reply.code(400).send({error:"Local mode runs without a cloud backup."});
       }
       // "Follow the main model" names no backend of its own; whatever the
@@ -8882,9 +8897,10 @@ export async function registerGatewayRoutes(
         // Speaking has two answers that are not accounts at all: this browser's
         // own voice, and the one downloaded onto this machine. Neither has a
         // key to check — the downloaded one is checked for being THERE.
-        if (choice.provider === LOCAL_VISION || choice.provider === "windows-ocr") {
+        if (choice.provider === LOCAL_VISION || choice.provider === "windows-ocr" || choice.provider === LOCAL_DRAWING) {
           const valid = choice.provider === LOCAL_VISION
             ? slot === "vision" && localVisionStatus() === "ready"
+            : choice.provider === LOCAL_DRAWING ? slot === "imageOutput" && localDrawingStatus() === "ready"
             : slot === "ocr" && process.platform === "win32";
           if (!valid || choice.model || request.body.which !== "primary") {
             return reply.code(400).send({error:"Local engine unavailable for this choice."});

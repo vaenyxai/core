@@ -1693,6 +1693,10 @@ export function localMediaStatus(install = false) {
   return requestJson<{status: string; windowsOcr: boolean}>("/v1/vision/local", {method: install ? "POST" : "GET"});
 }
 
+export function localDrawingStatus(install = false) {
+  return requestJson<{status: string}>("/v1/images/local", {method: install ? "POST" : "GET"});
+}
+
 export interface VisionStatus {
   connected: boolean;
   provider: string | null;

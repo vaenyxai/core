@@ -21,6 +21,7 @@ import {
 } from "./modules/models/claude-sdk.js";
 import { resolveClaudeSubscriptionAuth } from "./modules/models/claude-subscription-provider.js";
 import { seedLibraryIfEmpty } from "./modules/core/library-seed.js";
+import { setDrawingToolsDirectory } from "./modules/core/drawing-local.js";
 import { setVisionToolsDirectory } from "./modules/core/vision-local.js";
 import { initModelRegistry } from "./modules/models/registry.js";
 import { normalizeEngineConnections } from "./modules/models/provider-settings.js";
@@ -78,6 +79,7 @@ export async function buildApp(
   // Same folder, same reason, for the Claude subscription component.
   setClaudeSdkToolsDirectory(config.dataDirectory);
   setVisionToolsDirectory(config.dataDirectory);
+  setDrawingToolsDirectory(config.dataDirectory);
   initModelRegistry(config);
   // WHAT THE INSTALLER WAS TICKED FOR. A fresh install may have been asked
   // for a subscription component, Tailscale, or an offline voice; the

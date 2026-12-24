@@ -1,12 +1,9 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import { createReadStream, existsSync } from "node:fs";
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
-import { componentsRoot } from "./component-install.js";
-import { downloadFile } from "./voice-local.js";
+import { localImageComponent } from "./local-image-component.js";
 
 export const LOCAL_VISION = "qwen-local";
 export const VISION_MODEL = "Qwen3-VL-4B-Instruct";
@@ -34,70 +31,16 @@ const files = [
 ] as const;
 const exec = promisify(execFile);
 const system = process.env.SystemRoot ?? "C:\\Windows";
-let directory = "";
-let installing = false;
-let failed = false;
+const vision = localImageComponent("qwen3-vl-4b-b13636", runner, files);
+export const setVisionToolsDirectory = vision.configure;
+export const localVisionStatus = vision.status;
+export const installLocalVision = vision.start;
 let queue = Promise.resolve();
-
-export function setVisionToolsDirectory(dataDirectory: string) {
-  directory = resolve(componentsRoot(dataDirectory), "qwen3-vl-4b-b13636");
-}
-
-export function localVisionStatus() {
-  if (process.platform !== "win32" || !directory) return "unavailable";
-  if (installing) return "installing";
-  if (
-    [runner, model, projection].every((file) =>
-      existsSync(resolve(directory, file)),
-    )
-  )
-    return "ready";
-  return failed ? "failed" : "missing";
-}
-
-async function install() {
-  const parent = resolve(directory, "..");
-  await mkdir(parent, { recursive: true });
-  const staging = await mkdtemp(resolve(parent, "vision-install-"));
-  try {
-    for (const [name, url, sha] of files) {
-      const path = resolve(staging, name);
-      await downloadFile(url, path, () => {}, AbortSignal.timeout(900_000));
-      const hash = createHash("sha256");
-      for await (const chunk of createReadStream(path)) hash.update(chunk);
-      if (hash.digest("hex") !== sha)
-        throw new Error("VISION_CHECKSUM_MISMATCH");
-    }
-    await exec(
-      resolve(system, "System32/tar.exe"),
-      ["-xf", "runner.zip", "-C", staging],
-      { cwd: staging, windowsHide: true, timeout: 60000 },
-    );
-    await rm(resolve(staging, "runner.zip"));
-    if (!existsSync(resolve(staging, runner)))
-      throw new Error("VISION_RUNNER_MISSING");
-    await rename(staging, directory);
-  } finally {
-    await rm(staging, { recursive: true, force: true });
-  }
-}
-
-export function installLocalVision() {
-  if (!["missing", "failed"].includes(localVisionStatus())) return;
-  installing = true;
-  failed = false;
-  void install()
-    .catch(() => {
-      failed = true;
-    })
-    .finally(() => {
-      installing = false;
-    });
-}
 
 async function infer(prompt: string, image: Buffer) {
   if (localVisionStatus() !== "ready")
     throw new Error("LOCAL_VISION_NOT_CONNECTED");
+  const directory = vision.path();
   const scratch = await mkdtemp(resolve(tmpdir(), "vaenyx-vision-"));
   try {
     const path = resolve(scratch, "photo");
