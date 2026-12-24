@@ -135,6 +135,8 @@ export const KNOWN_PROVIDERS: KnownProvider[] = [
  *  test result that names `claude-sub` sends them looking for something that is
  *  written nowhere on the screen. */
 export function providerDisplayName(id: string): string {
+  if (id === "qwen-local") return "Qwen3-VL (Local)";
+  if (id === "windows-ocr") return "Windows OCR";
   return KNOWN_PROVIDERS.find((known) => known.id === id)?.name ?? id;
 }
 
@@ -159,7 +161,7 @@ export function listModelProviders(
       needsBaseUrl: known.needsBaseUrl,
       connected,
       healthy: known.nonChat ? keyed : (health?.ok ?? false),
-      detail: known.nonChat
+      detail: known.id === "workersai" && connections.workersai?.accountId ? "Cloudflare ••••" + connections.workersai.accountId.slice(-8) : known.nonChat
         ? keyed
           ? "Key saved."
           : "Not connected."
@@ -320,6 +322,7 @@ export function fillEngineDefaults(
     }
   } else if (
     visionProvider !== LOCAL_MEDIA &&
+    visionProvider !== "qwen-local" &&
     (!VISION_CAPABLE_PROVIDERS.includes(visionProvider) || !hasKey(visionProvider))
   ) {
     const pick = VISION_CAPABLE_PROVIDERS.find(hasKey);

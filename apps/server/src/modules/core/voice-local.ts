@@ -187,12 +187,13 @@ export function getLocalTtsStatus(dataDirectory: string): {
   };
 }
 
-async function downloadFile(
+export async function downloadFile(
   url: string,
   destination: string,
   onBytes: (received: number, total: number | null) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
-  const response = await fetch(url, { redirect: "follow" });
+  const response = await fetch(url, { redirect: "follow", ...(signal ? {signal} : {}) });
   if (!response.ok || !response.body) {
     throw new Error(`Download failed (${response.status}) for ${url}`);
   }

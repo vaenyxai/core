@@ -32,7 +32,7 @@ export const PROVIDER_COST_FACTS: Record<string, ProviderCostFacts> = {
   cerebras: { tier: "free" },
   openrouter: { tier: "mixed" },
   workersai: { tier: "free" },
-  mistral: { tier: "mixed" },
+  mistral: { tier: "mixed", paidCapabilities: ["ocr"] },
   zhipu: {
     tier: "free",
     // Checked 2026-08-07: open.bigmodel.cn is the mainland platform, and

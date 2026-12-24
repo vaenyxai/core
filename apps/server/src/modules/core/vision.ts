@@ -17,6 +17,7 @@ import {
   type EngineRunNote,
 } from "../models/engine-slots.js";
 import { writeConnections } from "../models/provider-settings.js";
+import { LOCAL_VISION, VISION_MODEL, localVision, localVisionStatus } from "./vision-local.js";
 import { isLocalMedia, LOCAL_MEDIA, requestLocalMedia } from "./local-media.js";
 
 // Stored conversation photos (Phase B): originals kept under
@@ -203,6 +204,7 @@ export function getVisionStatus(secretsDirectory: string): {
   provider: string | null;
 } {
   const primary = readEnginePair(secretsDirectory, "vision").primary;
+  if (primary?.provider === LOCAL_VISION) return {connected: localVisionStatus() === "ready", provider: LOCAL_VISION};
   if (isLocalMedia(primary)) return { connected: true, provider: LOCAL_MEDIA };
   const connections = readProviderConnections(secretsDirectory);
   const candidate = pickCandidate(connections);
@@ -294,6 +296,7 @@ export async function askVisionModel(
   // Owner watch a backoff ladder; with no backup, the ladder is all there
   // is, so it still climbs into the seconds a per-minute quota needs.
   const pair = readEnginePair(secretsDirectory, "vision");
+  if (pair.primary?.provider === LOCAL_VISION) pair.backup = null;
   // Named for THIS capability, not "some engine": a refusal has to tell the
   // Owner which thing is not connected (held by capability-gate.test.ts).
   if (!pair.primary) throw new Error("VISION_NOT_CONNECTED");
@@ -361,6 +364,9 @@ async function askVisionModelOnce(
   choice: EngineChoice,
 ): Promise<VisionAnswer> {
   const connections = readProviderConnections(secretsDirectory);
+  if (choice.provider === LOCAL_VISION) {
+    return {engine: LOCAL_VISION, model: VISION_MODEL, text: await localVision(prompt, image)};
+  }
   if (choice.provider === LOCAL_MEDIA) {
     const text = await requestLocalMedia(choice, "vision", {
       prompt,

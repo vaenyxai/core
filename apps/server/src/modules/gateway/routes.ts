@@ -553,6 +553,7 @@ import {
   backupNoteSentence,
   ENGINE_SLOTS,
   describeEnginePair,
+  readEnginePair,
   FOLLOW_MAIN,
   writeEngineChoice,
 } from "../models/engine-slots.js";
@@ -806,6 +807,7 @@ import {
   writeChatTestRecord,
 } from "../models/chat-test-record.js";
 import { listMonthUsage, usageMonth } from "../core/relay-usage.js";
+import { LOCAL_VISION, installLocalVision, localVisionStatus } from "../core/vision-local.js";
 import { ocrEngineConnected } from "../core/ocr.js";
 
 import { registerRoutineShelfRoutes } from "./routine-shelf.js";
@@ -961,6 +963,7 @@ export async function registerGatewayRoutes(
     "/v1/voice/output",
     "/v1/voice/local",
     "/v1/vision/engine",
+    "/v1/vision/local",
     // Same ceiling for the unified slot editor: a locked mode must not be
     // able to re-point a capability (or its stand-in) at another backend.
     "/v1/engines/",
@@ -8336,7 +8339,7 @@ export async function registerGatewayRoutes(
   // would pop "Saved" over a test result on every press.
   app.post<{
     Params: { capability: string };
-    Querystring: { lang?: string; side?: string };
+    Querystring: { lang?: string; side?: string; candidate?: string };
   }>(
     "/v1/capability-test/:capability",
     {
@@ -8400,7 +8403,14 @@ export async function registerGatewayRoutes(
       } catch {
         // Nothing registered at all — the probes say so in the Owner's words.
       }
+      const candidate = request.query.candidate;
+      const preview = capability === "vision" && candidate === LOCAL_VISION ? {provider: LOCAL_VISION}
+        : capability === "ocr" && candidate === "windows-ocr" ? {provider: "windows-ocr"}
+        : capability === "drawing" && candidate === "klein" ? {provider: "workersai",model:"@cf/black-forest-labs/flux-2-klein-4b"}
+        : undefined;
+      if (candidate && !preview) return reply.code(400).send({error:"Unknown test engine."});
       const result = await runCapabilityProbe(capability, {
+        candidate: preview,
         database: context.database,
         dataDirectory: context.config.dataDirectory,
         secretsDirectory: context.config.secretsDirectory,
@@ -8753,6 +8763,17 @@ export async function registerGatewayRoutes(
   );
 
   // ── Vision: photo → useful text (mirrors the voice transcribe flow) ───────
+  app.route({
+    method: ["GET","POST"],
+    url: "/v1/vision/local",
+    handler: async (request, reply) => {
+      const owner = requireOwner(request);
+      if (!owner || owner.modeId) return reply.code(401).send({error:"Owner login required."});
+      if (request.method === "POST") installLocalVision();
+      return { status: localVisionStatus(), windowsOcr: process.platform === "win32" };
+    },
+  });
+
   app.get(
     "/v1/vision/status",
     {
@@ -8852,13 +8873,23 @@ export async function registerGatewayRoutes(
         return reply.code(400).send({ error: "No such capability." });
       }
       const choice = request.body.choice;
+      if (request.body.which === "backup" && choice && ["windows-ocr", LOCAL_VISION].includes(readEnginePair(context.config.secretsDirectory, slot).primary?.provider ?? "")) {
+        return reply.code(400).send({error:"Local mode runs without a cloud backup."});
+      }
       // "Follow the main model" names no backend of its own; whatever the
       // main model is connected to is checked when IT is chosen.
       if (choice && choice.provider !== FOLLOW_MAIN) {
         // Speaking has two answers that are not accounts at all: this browser's
         // own voice, and the one downloaded onto this machine. Neither has a
         // key to check — the downloaded one is checked for being THERE.
-        if (choice.provider === "local") {
+        if (choice.provider === LOCAL_VISION || choice.provider === "windows-ocr") {
+          const valid = choice.provider === LOCAL_VISION
+            ? slot === "vision" && localVisionStatus() === "ready"
+            : slot === "ocr" && process.platform === "win32";
+          if (!valid || choice.model || request.body.which !== "primary") {
+            return reply.code(400).send({error:"Local engine unavailable for this choice."});
+          }
+        } else if (choice.provider === "local") {
           if (!isLocalTtsInstalled(context.config.dataDirectory)) {
             return reply.code(400).send({
               error:

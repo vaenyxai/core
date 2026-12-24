@@ -680,8 +680,10 @@ Read this inside the app: **Settings → Manual**.
   - **Vision** _(Picture in)_ — looking at a photo.
   - **Drawing** _(Picture out)_ — making a picture.
   - **Reading** _(Documents, PDF)_ — a document you attached.
+  - **Local recognition** — In AI Settings, test Windows OCR before selecting it. Scanned PDFs support up to 20 pages and blank pages raise an error. For Vision, download Qwen3-VL (about 3 GB), test it, then select it. Each local choice clears that row's backup. Chat may still receive the extracted text and descriptions. Check dates and amounts against the original.
+  - **Drawing** — Check the account suffix and Workers Free plan in Cloudflare before testing FLUX.2 Klein. Free stops at the quota. Paid plans can bill overages.
   - **OCR** _(Text in pictures)_ — turns the words in a scan or a photo into
-    text, on a dedicated OCR engine (Mistral OCR), never the main model — a
+    text, on a dedicated OCR engine (Windows OCR or Mistral OCR), never the main model — a
     chat model that cannot make out a character invents a plausible one, and
     numbers on a quote turn into money. Reading a scanned PDF is OCR plus
     Reading together, which is why they are separate switches: with only OCR
@@ -690,7 +692,7 @@ Read this inside the app: **Settings → Manual**.
     silent empty answer. Photos work the same way: when OCR is on, the exact
     words in a photo you attach are machine-read by the same engine and handed
     to the model alongside the picture, so a photo of a page and a scan of the
-    same page read identically — each photo is one small metered OCR call.
+    same page read identically — Windows OCR runs locally and Mistral may charge per page.
   - **Fetching** _(Files on this machine)_ — opening text files from folders you
     name yourself, in that row's own setup. Text files only, and not large ones.
     Vaenyx opens the file itself, so it works with whichever main model you
@@ -1253,7 +1255,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.44-dev** · last updated 2026-12-23.
+Manual for **v0.4.14.45-dev** · last updated 2026-12-24.
 Keep this file up to date whenever a feature changes.
 
 

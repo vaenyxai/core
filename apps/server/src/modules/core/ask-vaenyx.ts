@@ -1738,7 +1738,7 @@ export async function createAskVaenyxMessage(
                   mediaType: "application/pdf",
                 });
                 documentText = ocr.text;
-                recordEngineUsage(database, "core", "mistral-ocr");
+                recordEngineUsage(database, "core", ocr.engine === "mistral" ? "mistral-ocr" : ocr.engine);
               } catch {
                 // The reply's stand-in already says the text could not be
                 // read; a failed OCR call must not fail the whole turn.
@@ -1921,6 +1921,7 @@ export async function createAskVaenyxMessage(
     if (
       options?.dataDirectory &&
       !visionRefused &&
+      readEnginePair(options.secretsDirectory ?? "", "vision").primary?.provider !== "qwen-local" &&
       VISION_DIRECT_PROVIDER_IDS.includes(provider.id)
     ) {
       const dataDirectory = options.dataDirectory;
@@ -1999,7 +2000,7 @@ export async function createAskVaenyxMessage(
               base64: found.image.toString("base64"),
               mediaType: found.mimeType,
             });
-            recordEngineUsage(database, "core", "mistral-ocr");
+            recordEngineUsage(database, "core", read.engine === "mistral" ? "mistral-ocr" : read.engine);
             const text = read.text.trim();
             if (!text) return null;
             return messagePhotoIds.length > 1

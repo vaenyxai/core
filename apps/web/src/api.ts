@@ -1689,6 +1689,10 @@ export function sendTestPush(): Promise<PushDiagnostics> {
   });
 }
 
+export function localMediaStatus(install = false) {
+  return requestJson<{status: string; windowsOcr: boolean}>("/v1/vision/local", {method: install ? "POST" : "GET"});
+}
+
 export interface VisionStatus {
   connected: boolean;
   provider: string | null;
@@ -2404,9 +2408,10 @@ export function runCapabilityTest(
   lang: string,
   /** Which side of the row to test; that side runs alone. */
   side?: "primary" | "backup",
+  candidate?: string,
 ): Promise<CapabilityTestResult> {
   return requestJson<CapabilityTestResult>(
-    `/v1/capability-test/${encodeURIComponent(capability)}?lang=${encodeURIComponent(lang)}${side ? `&side=${side}` : ""}`,
+    `/v1/capability-test/${encodeURIComponent(capability)}?lang=${encodeURIComponent(lang)}${side ? `&side=${side}` : ""}${candidate ? "&candidate=" + encodeURIComponent(candidate) : ""}`,
     { method: "POST", body: JSON.stringify({}) },
   );
 }

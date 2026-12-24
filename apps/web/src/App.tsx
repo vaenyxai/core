@@ -265,6 +265,7 @@ import {
   updateCapabilityFolders,
   recordCapabilityWanted,
   runCapabilityTest,
+  localMediaStatus,
   VaenyxRequestError,
   fetchRelay,
   fetchRelayUsage,
@@ -15105,16 +15106,16 @@ const TEST_COST: Record<string, { en: string; zh: string }> = {
     zh: "用这一行的声音,从这台设备真的念一句。这里没有东西能听,最后一步靠你的耳朵。",
   },
   drawing: {
-    en: "Really makes one picture with the engine on this row. Free on Cloudflare Workers AI and Zhipu; on a paid key it costs whatever one picture costs.",
-    zh: "用这一行的引擎真的画一张图。Cloudflare Workers AI 和智谱是免费的;付费 key 就是一张图的钱。",
+    en: "Really makes one picture with the engine on this row. Workers Free stops at its quota. Paid plans can bill overages; on a paid key it costs whatever one picture costs.",
+    zh: "用这一行的引擎真的画一张图。Workers 免费套餐用完即停，付费套餐超额会收费；付费 key 就是一张图的钱。",
   },
   fetching: {
     en: "Looks inside the folders you named and really opens one text file from them. No model is used, nothing is sent anywhere, and the file's contents are not shown.",
     zh: "到你点名的文件夹里看一眼,并真的打开里面的一个文字文件。不用模型,什么都不发出去,文件内容也不会显示出来。",
   },
   ocr: {
-    en: "Sends a tiny built-in picture with known words to the OCR engine and checks it reads them exactly. One metered call, a fraction of a cent.",
-    zh: "把一张内置的、字已知的小图发给图转文引擎,核对一字不差。按量计费一次,几厘钱。",
+    en: "Sends a tiny built-in picture with known words to the OCR engine and checks it reads them exactly. Windows OCR runs locally. Mistral OCR can charge per page.",
+    zh: "把一张内置的、字已知的小图发给图转文引擎,核对一字不差。Windows OCR 在本机运行，Mistral OCR 可能按页收费。",
   },
   reading: {
     en: "Reads a one-page test document. If your main model reads PDFs itself, that is one small request to it; otherwise nothing leaves this machine.",
@@ -15182,6 +15183,13 @@ function CapabilitiesPanel({
   const [drawingEngine, setDrawingEngine] = useState("none");
   // OCR's row shows its chosen reader; the pair below the row is what sets it.
   const [ocrEngine, setOcrEngine] = useState("mistral");
+  const [media, setMedia] = useState<Awaited<ReturnType<typeof localMediaStatus>> | null>(null);
+  const [preview, setPreview] = useState<Record<string,string>>({});
+  useEffect(() => {
+    if (media?.status !== "installing") return;
+    const timer = setTimeout(() => void localMediaStatus().then(setMedia).catch(() => setMedia(null)), 3000);
+    return () => clearTimeout(timer);
+  }, [media]);
   // Which row has its setup showing. One at a time: four drawers open at once
   // is a wall of forms with the switches lost somewhere inside it.
   // 🔴 EACH DRAWER IS INDEPENDENT, AND NOTHING ABOVE ONE EVER MOVES. This was a
@@ -15218,6 +15226,8 @@ function CapabilitiesPanel({
   // throw away the only record of what happened.
   const [testing, setTesting] = useState<string | null>(null);
   function providerLabelOf(id: string): string {
+    if (id === "qwen-local") return "Qwen3-VL";
+    if (id === "windows-ocr") return "Windows OCR";
     return providers.find((provider) => provider.id === id)?.name ?? id;
   }
   // EACH SIDE HAS ITS OWN TEST (Oskar, 2026-09-05; the ruleset's ⭐): the
@@ -15392,6 +15402,8 @@ function CapabilitiesPanel({
     void fetchVisionStatus()
       .then((status) => setVisionEngineState(status.provider ?? "none"))
       .catch(() => undefined);
+    void localMediaStatus().then(setMedia).catch(() => setMedia(null));
+    void fetchEnginePair("ocr").then(pair => setOcrEngine(pair.primary?.provider ?? "mistral")).catch(() => undefined);
     void fetchImageEngine()
       .then((status) => setDrawingEngine(status.provider ?? "none"))
       .catch(() => undefined);
@@ -15755,6 +15767,8 @@ function CapabilitiesPanel({
         value: provider.id,
       };
     });
+    if (slot === "vision" && media?.status === "ready") extra.push({label: lang === "zh" ? "Qwen3-VL · 本机免费" : "Qwen3-VL · Free on this PC", value:"qwen-local"});
+    if (slot === "ocr" && media?.windowsOcr) extra.push({label: lang === "zh" ? "Windows OCR · 本机免费" : "Windows OCR · Free on this PC", value:"windows-ocr"});
     return [...options, ...extra];
   }
   // No "off" in any of these lists (Oskar): off is what the switch on the right
@@ -16110,8 +16124,42 @@ function CapabilitiesPanel({
     });
   }
 
+  function testCandidate(id: string, candidate: string, label: string) {
+    return <div>
+      <button type="button" className="secondary-button" disabled={testing !== null}
+        onClick={async () => {
+          setTesting(candidate);
+          setPreview(old => ({...old, [candidate]:""}));
+          try {
+            const answer = await runCapabilityTest(id, lang === "zh" ? "zh" : "en", "primary", candidate);
+            setPreview(old => ({...old, [candidate]: (answer.status === "ok" ? "✓ " : "✗ ") + answer.detail}));
+          } catch (error) {
+            showErrorToast(String(error));
+          } finally { setTesting(null); }
+        }}>
+        {testing === candidate ? (lang === "zh" ? "测试中…" : "Testing…") : label}
+      </button>
+      <p role="status">{preview[candidate]}</p>
+    </div>;
+  }
+
   function visionSetup() {
     return drawer({
+      settings: media?.status === "ready" ? testCandidate("vision", "qwen-local", lang === "zh" ? "试用本机 Qwen3-VL" : "Test local Qwen3-VL")
+        : media && media.status !== "unavailable" ? (
+          <button type="button" className="secondary-button"
+            disabled={setupBusy || media.status === "installing"}
+            onClick={async () => {
+              setSetupBusy(true);
+              try { setMedia(await localMediaStatus(true)); }
+              catch(error) { showErrorToast(String(error)); }
+              finally { setSetupBusy(false); }
+            }}>
+            {media.status === "installing" ? (lang === "zh" ? "下载并校验中…" : "Downloading and checking…")
+              : media.status === "failed" ? (lang === "zh" ? "下载失败，重试" : "Download failed. Retry")
+              : (lang === "zh" ? "下载本机看图模型（约 3 GB）" : "Download local vision model (about 3 GB)")}
+          </button>
+        ) : null,
       who: (
         <EnginePairPicker
           onChanged={(next) =>
@@ -16129,7 +16177,12 @@ function CapabilitiesPanel({
   }
 
   function drawingSetup() {
+    const cloud = providers.find(p => p.id === "workersai" && p.connected);
     return drawer({
+      settings: cloud ? <div>
+        <p>{cloud.detail} · {lang === "zh" ? "先确认 Workers 免费套餐。付费套餐超额会收费。" : "Check the Workers Free plan first. Paid plans bill overages."}</p>
+        {testCandidate("drawing", "klein", lang === "zh" ? "试画一次 FLUX.2 Klein" : "Test FLUX.2 Klein")}
+      </div> : null,
       who: (
         <EnginePairPicker
           onChanged={(next) =>
@@ -16273,7 +16326,7 @@ function CapabilitiesPanel({
       (provider) => provider.id === "mistral" && provider.connected,
     );
     return drawer({
-      settings: mistralConnected ? null : (
+      settings: media?.windowsOcr ? testCandidate("ocr", "windows-ocr", lang === "zh" ? "试用本机 Windows OCR" : "Test local Windows OCR") : mistralConnected ? null : (
         <button
           className="secondary-button"
           onClick={() => {

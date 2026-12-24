@@ -7,9 +7,7 @@
 // number you cannot see. On a quote, the number goes into money. (Measured
 // no-invention rates: dedicated ~93%; GPT-5.5 78%, Qwen3-VL 80.6%.)
 //
-// This round is the ONLINE engine only. The local engines (PaddleOCR via
-// onnxruntime, and Windows' built-in OCR) are verified feasible on this very
-// machine and recorded in docs/local-engines.md for a later round.
+import { readWindowsOcr } from "./windows-ocr.js";
 import { readProviderConnections } from "../models/connections.js";
 import {
   readEnginePair,
@@ -18,14 +16,7 @@ import {
   type EngineRunNote,
 } from "../models/engine-slots.js";
 
-// One engine, and that is a deliberate state rather than a gap. OCR.space was
-// added on 2026-08-16 as the free stand-in and removed on 2026-08-18: measured
-// against the Owner's own key, engine 1 answered HTTP 502 in every language
-// (60s, 25s, 9s), and engine 2 — which did read a drawn "12345" correctly
-// twice — then returned 502/503 for everything under light use. A stand-in
-// that works occasionally is worse than a named gap, because it gets trusted.
-// OCR's stand-in may still never be a chat model (see the note above).
-export const OCR_ENGINES = ["mistral"] as const;
+export const OCR_ENGINES = ["mistral", "windows-ocr"] as const;
 export type OcrEngine = (typeof OCR_ENGINES)[number];
 
 // Mistral OCR: already a connected provider (one key, the shared pool), a
@@ -69,6 +60,7 @@ function ocrPrimary(secretsDirectory: string): EngineChoice | null {
 
 export function ocrEngineConnected(secretsDirectory: string): boolean {
   const primary = ocrPrimary(secretsDirectory);
+  if (primary?.provider === "windows-ocr") return process.platform === "win32";
   return Boolean(primary && keyFor(secretsDirectory, primary.provider));
 }
 
@@ -94,7 +86,7 @@ export async function runOcr(
   if (!primary) throw new OcrNotConnectedError();
   const pair = {
     primary,
-    backup: readEnginePair(secretsDirectory, "ocr").backup,
+    backup: primary.provider === "windows-ocr" ? null : readEnginePair(secretsDirectory, "ocr").backup,
   };
   const read = await runWithBackup(
     pair,
@@ -104,11 +96,13 @@ export async function runOcr(
   return { ...read.value, note: read.note };
 }
 
-function readWith(
+async function readWith(
   secretsDirectory: string,
   choice: EngineChoice,
   input: { base64: string; mediaType: string },
 ): Promise<OcrResult> {
+  if (choice.provider === "windows-ocr") return { text: await readWindowsOcr(input), engine: "windows-ocr" };
+  if (choice.provider !== "mistral") throw new OcrNotConnectedError();
   const key = keyFor(secretsDirectory, choice.provider);
   if (!key) throw new OcrNotConnectedError();
   return readWithMistral(key, choice.model, input);

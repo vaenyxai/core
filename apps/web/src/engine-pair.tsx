@@ -201,7 +201,9 @@ export function EnginePairPicker({
     provider: string | undefined,
     chosen: string | undefined,
   ): PickerOption[] | null {
-    const listed = provider ? (models[provider] ?? []) : [];
+    const listed = provider === "workersai" && slot === "imageOutput"
+      ? ["@cf/black-forest-labs/flux-1-schnell","@cf/black-forest-labs/flux-2-klein-4b"]
+      : provider ? (models[provider] ?? []) : [];
     if (listed.length === 0 && !chosen) return null;
     const options: PickerOption[] = [
       {
@@ -237,6 +239,8 @@ export function EnginePairPicker({
   return (
     <div className="engine-pair">
       {rows.map((row) => {
+        const local = ["qwen-local","windows-ocr"].includes(pair.primary?.provider ?? "");
+        if (local && row.which === "backup") return null;
         const choice = row.which === "primary" ? pair.primary : pair.backup;
         const follows = !isMain && (pair.follows?.[row.which] ?? false);
         const providerValue = follows
@@ -298,7 +302,7 @@ export function EnginePairPicker({
                         },
                       ]
                     : []),
-                  ...providerOptions,
+                  ...providerOptions.filter(option => row.which === "primary" || !["qwen-local","windows-ocr"].includes(option.value)),
                 ]}
                 value={providerValue}
               />

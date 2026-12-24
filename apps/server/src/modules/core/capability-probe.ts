@@ -29,6 +29,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
+import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { crc32, deflateSync } from "node:zlib";
 
 import type { CapabilityTestResult } from "@vaenyx/contracts";
@@ -291,6 +292,7 @@ export interface CapabilityProbeContext {
   /** Which side of the row's pair to test. A test must never earn its tick
    *  from the other side standing in, so the chosen side runs alone. */
   side?: "primary" | "backup";
+  candidate?: EngineChoice;
 }
 
 /** The one engine this test may use: the row's primary, or its backup when
@@ -299,6 +301,7 @@ function sideChoice(
   context: CapabilityProbeContext,
   slot: EngineSlot,
 ): { choice: EngineChoice | null; missing: CapabilityTestResult | null } {
+  if (context.candidate) return {choice: context.candidate, missing: null};
   const pair = readEnginePair(context.secretsDirectory, slot);
   const choice = context.side === "backup" ? pair.backup : pair.primary;
   if (choice) return { choice, missing: null };
@@ -338,7 +341,7 @@ async function probeVision(
   const { lang } = context;
   const status = getVisionStatus(context.secretsDirectory);
   const side = sideChoice(context, "vision");
-  if (!status.connected || !side.choice) {
+  if ((!context.candidate && !status.connected) || !side.choice) {
     return (
       side.missing ?? {
         status: "failed",
@@ -405,7 +408,7 @@ async function probeDrawing(
   const { lang } = context;
   const status = getImageEngineStatus(context.secretsDirectory);
   const side = sideChoice(context, "imageOutput");
-  if (!status.connected || !side.choice) {
+  if ((!context.candidate && !status.connected) || !side.choice) {
     return (
       side.missing ?? {
         status: "failed",
@@ -417,7 +420,7 @@ async function probeDrawing(
       }
     );
   }
-  const engine = providerDisplayName(side.choice.provider);
+  const engine = [providerDisplayName(side.choice.provider), side.choice.model].filter(Boolean).join(" · ");
   // A scratch directory, not the Owner's own images folder: a Test pressed
   // twenty times must not leave twenty test pictures inside their backups.
   const scratch = mkdtempSync(resolve(tmpdir(), "vaenyx-drawing-test-"));
@@ -449,13 +452,25 @@ async function probeDrawing(
             : `answered, but what came back was not a picture (${bytes.length} bytes).`,
       };
     }
+    const image = await loadImage(bytes);
+    const canvas = createCanvas(32, 32);
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(image, 0, 0, 32, 32);
+    const pixels = ctx.getImageData(0, 0, 32, 32).data;
+    const isRed = (x: number,y: number) => {
+      const i = (y * 32 + x) * 4;
+      return (pixels[i] ?? 0) > 130 && (pixels[i] ?? 0) > (pixels[i+1] ?? 0) * 1.6 && (pixels[i] ?? 0) > (pixels[i+2] ?? 0) * 1.6;
+    };
+    const whiteCorners = [1,30].every(x => [1,30].every(y => {
+      const i = (y * 32 + x) * 4;
+      return (pixels[i] ?? 0) > 200 && (pixels[i+1] ?? 0) > 200 && (pixels[i+2] ?? 0) > 200;
+    }));
+    const passed = whiteCorners && [13,16,19].every(x => [13,16,19].every(y => isRed(x,y)));
     return {
-      status: "ok",
-      engine,
-      detail:
-        lang === "zh"
-          ? `真的画出了一张图:${size.width}×${size.height},${Math.round(bytes.length / 1000)} KB。画的内容没有检查 —— 这台机器上没有东西能替你看图。`
-          : `really made a picture: ${size.width}×${size.height}, ${Math.round(bytes.length / 1000)} KB. What it drew is not checked — nothing on this machine can look at a picture for you.`,
+      status: passed ? "ok" : "failed", engine,
+      detail: `${size.width}×${size.height} · ` + (lang === "zh"
+        ? passed ? "已核对红色中心和白色四角。" : "已出图，颜色和背景未通过检查。"
+        : passed ? "Verified red centre and white corners." : "Image returned, colour or background check failed."),
     };
   } catch (error) {
     return {
@@ -836,6 +851,7 @@ async function probeOcr(
 ): Promise<CapabilityTestResult> {
   const { runOcr, OcrNotConnectedError } = await import("./ocr.js");
   const side = sideChoice(context, "ocr");
+  const engine = side.choice?.provider === "windows-ocr" ? "Windows OCR" : "Mistral OCR";
   if (side.missing) return side.missing;
   try {
     const result = await runOcr(
@@ -850,7 +866,7 @@ async function probeOcr(
     if (flat.includes("VAENYX") && flat.includes("2468")) {
       return {
         status: "ok",
-        engine: "Mistral OCR",
+        engine,
         detail:
           context.lang === "zh"
             ? "认出了内置测试图上的字,一字不差。"
@@ -859,7 +875,7 @@ async function probeOcr(
     }
     return {
       status: "failed",
-      engine: "Mistral OCR",
+      engine,
       detail:
         context.lang === "zh"
           ? `没认对。测试图上写着 VAENYX 2468,它读到的是:「${result.text.slice(0, 80)}」`
@@ -869,7 +885,7 @@ async function probeOcr(
     if (error instanceof OcrNotConnectedError) {
       return {
         status: "failed",
-        engine: "Mistral OCR",
+        engine,
         detail:
           context.lang === "zh"
             ? "「图转文」的引擎还没连上 —— 到 Models 里给 Mistral 贴上 key。"
@@ -878,7 +894,7 @@ async function probeOcr(
     }
     return {
       status: "failed",
-      engine: "Mistral OCR",
+      engine,
       detail: error instanceof Error ? error.message : "OCR_FAILED",
     };
   }

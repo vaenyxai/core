@@ -209,6 +209,7 @@ export function writeEngineChoice(
     if (choice.model) next.model = choice.model;
     else delete next.model;
     connections[key] = next;
+    if (which === "primary" && ["windows-ocr", "qwen-local"].includes(choice.provider)) delete connections[backupKey(slot)];
   }
   writeProviderConnections(secretsDirectory, connections);
   return readEnginePair(secretsDirectory, slot);

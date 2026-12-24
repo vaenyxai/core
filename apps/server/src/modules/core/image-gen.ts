@@ -9,7 +9,7 @@
 // ZERO (verified 2026-07-27: "limit: 0, model: gemini-2.5-flash-preview-image").
 // So "use free Gemini for pictures" does not work today no matter how the code
 // is written, and the failure has to say so rather than looking like a bug.
-import type { Buffer } from "node:buffer";
+import { Buffer } from "node:buffer";
 
 import type { DatabaseHandle } from "../../db/database.js";
 import { readProviderConnections } from "../models/connections.js";
@@ -113,15 +113,21 @@ async function generateWithCloudflare(
   slotModel?: string,
 ): Promise<string> {
   const model = slotModel?.trim() || connection.imageModel || CLOUDFLARE_MODEL;
+  const klein = model === "@cf/black-forest-labs/flux-2-klein-4b";
+  const form = new FormData();
+  form.set("prompt", prompt);
+  form.set("width", "1024");
+  form.set("height", "1024");
   const response = await fetch(
     `${CLOUDFLARE_API}/accounts/${connection.accountId}/ai/run/${model}`,
     {
       method: "POST",
       headers: {
-        "content-type": "application/json",
+        ...(!klein ? {"content-type":"application/json"} : {}),
         authorization: `Bearer ${connection.apiKey ?? ""}`,
       },
-      body: JSON.stringify({ prompt }),
+      body: klein ? form : JSON.stringify({ prompt }),
+      signal: AbortSignal.timeout(55000),
     },
   );
   if (!response.ok) {
@@ -144,7 +150,7 @@ async function generateWithCloudflare(
   const contentType = response.headers.get("content-type") ?? "";
   if (contentType.startsWith("image/")) {
     const bytes = new Uint8Array(await response.arrayBuffer());
-    return saveImage(dataDirectory, bytes as unknown as Buffer, "image/png");
+    return saveImage(dataDirectory, Buffer.from(bytes), bytes[0] === 0xff ? "image/jpeg" : "image/png");
   }
   const parsed = (await response.json()) as {
     result?: { image?: unknown };
@@ -156,7 +162,7 @@ async function generateWithCloudflare(
   const bytes = Uint8Array.from(globalThis.atob(image), (char) =>
     char.charCodeAt(0),
   );
-  return saveImage(dataDirectory, bytes as unknown as Buffer, "image/png");
+  return saveImage(dataDirectory, Buffer.from(bytes), bytes[0] === 0xff ? "image/jpeg" : "image/png");
 }
 
 // Provider defaults for the OpenAI-compatible /images/generations endpoint.
