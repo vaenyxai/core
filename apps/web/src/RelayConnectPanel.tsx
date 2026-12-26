@@ -151,8 +151,8 @@ export function RelayConnectPanel({ requestId }: { requestId: string }) {
                   <p role="alert">
                     {entry.personal?.blocked === "relay_off"
                       ? zh
-                        ? "请在设置中打开 App Relay，然后重新连接。"
-                        : "Turn on App Relay in Settings, then reconnect."
+                        ? "请在「AI 设置 → 连接 App」打开开关，然后重新连接。"
+                        : "Turn on App Relay in AI Settings, then reconnect."
                       : entry.personal?.blocked === "sign_in"
                         ? zh
                           ? "请在 Vaenyx 登录主模型的订阅，再连接。"
@@ -179,7 +179,7 @@ export function RelayConnectPanel({ requestId }: { requestId: string }) {
                     </p>
                     <p>
                       {zh
-                        ? "单独授权，可随时在 App Relay 吊销。网站不会收到你的登录密码、记忆或其他对话。"
+                        ? "单独授权，可随时在「连接 App」吊销。网站不会收到你的登录密码、记忆或其他对话。"
                         : "Revoke this connection separately in App Relay. Your sign-in password, memory and other chats stay private."}
                     </p>
                   </>
@@ -214,7 +214,7 @@ export function RelayConnectPanel({ requestId }: { requestId: string }) {
                     <option value="">{zh ? "请选择" : "Choose An App"}</option>
                     {profiles.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name}
+                        {p.displayName ? p.displayName + " · " + p.name : p.name}
                       </option>
                     ))}
                   </select>
@@ -280,7 +280,7 @@ export function RelayConnectPanel({ requestId }: { requestId: string }) {
             <p>{zh ? "正在读取连接请求…" : "Loading Connection Request…"}</p>
           )
         )}
-        <a href="/?view=settings">{zh ? "返回设置" : "Back To Settings"}</a>
+        <a href="/?view=settings&ai=apps">{zh ? "返回设置" : "Back To Settings"}</a>
       </section>
     </main>
   );

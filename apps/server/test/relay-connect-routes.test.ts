@@ -87,6 +87,28 @@ describe("relay connection HTTP boundary", () => {
     delete process.env.VAENYX_DATA_DIR;
     rmSync(config.repositoryRoot, { recursive: true, force: true });
   });
+  it("keeps labels private to the Owner and preserves the registered name and key", async () => {
+    const url = "/v1/app-profiles/" + profileId + "/display-name";
+    const headers = { cookie, "x-vaenyx-action": "1" };
+    const put = (displayName: string | null, h: Record<string, string> = headers) =>
+      app.inject({ method: "PUT", url, headers: h, payload: { displayName } });
+    const read = async () => (await app.inject({ url: "/v1/app-profiles", headers: { cookie } })).json()[0];
+    const original = await read();
+    expect((await put("Test", {})).statusCode).toBe(401);
+    expect((await put("Test", { authorization: "Bearer " + token })).statusCode).toBe(401);
+    expect((await put("Test", { cookie })).statusCode).toBe(403);
+    expect((await put("Test", { ...headers, "sec-fetch-site": "cross-site" })).statusCode).toBe(403);
+    for (const value of [" ", "a\nb", "a".repeat(81), "a\u202eb"]) {
+      expect((await put(value)).statusCode).toBe(400);
+    }
+    expect((await put("  工作邮箱  ")).json()).toEqual({ displayName: "工作邮箱" });
+    expect(await read()).toEqual({ ...original, displayName: "工作邮箱" });
+    const key = await app.inject({ url: "/v1/app-profiles/" + profileId + "/token", headers: { cookie } });
+    expect(key.json().token).toBe(token);
+    expect((await put(null)).statusCode).toBe(200);
+    expect(await read()).toEqual(original);
+  });
+
   it("preserves Origin only on the bounded handover HTML document", async () => {
     const response = await app.inject("/?connect=" + "r".repeat(43));
     expect(response.statusCode).toBe(200);
@@ -463,6 +485,15 @@ describe("relay connection HTTP boundary", () => {
     ).toBe(401);
     const before = (await route(a.headers)).json();
     expect(before.primary.model).toBe("alpha");
+    const label = await app.inject({
+      method: "PUT", url: "/v1/app-profiles/" + a.id + "/display-name",
+      headers: { cookie, "x-vaenyx-action": "1" }, payload: { displayName: "Personal Mail" },
+    });
+    expect(label.statusCode).toBe(200);
+    const listed = (await app.inject({ url: "/v1/app-profiles", headers: { cookie } })).json();
+    expect(listed.find((p: { id: string }) => p.id === a.id).displayName).toBe("Personal Mail");
+    expect(listed.find((p: { id: string }) => p.id === b.id)).not.toHaveProperty("displayName");
+    expect((await route(a.headers)).json()).toEqual(before);
 
     // The Owner can add a model by exact ID before the CLI catalogue
     // catches up. Neither model discovery nor archive can change the grant.
@@ -784,6 +815,10 @@ describe("relay connection HTTP boundary", () => {
       payload: { modeId: mode.json().id },
     });
     expect(entered.statusCode).toBe(200);
+    expect((await app.inject({
+      method: "PUT", url: "/v1/app-profiles/" + profileId + "/display-name",
+      headers: { cookie, "x-vaenyx-action": "1" }, payload: { displayName: "Blocked" },
+    })).statusCode).toBe(403);
     const path = "/v1/app-profiles/connect/" + id;
     expect(
       (await app.inject({ method: "GET", url: path, headers: { cookie } }))

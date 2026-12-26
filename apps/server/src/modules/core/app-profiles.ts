@@ -239,6 +239,28 @@ function toAppProfile(
 
 const profileSelect = "SELECT app_profiles.* FROM app_profiles";
 
+// Keep the registered name intact. File approvals and pending requests check it.
+const labelKey = (id: string) => "relay.display-name." + id;
+
+export function ownerAppProfiles(database: DatabaseHandle): AppProfile[] {
+  const labels = database.sqlite.prepare("SELECT value FROM instance_settings WHERE key=?");
+  return listAppProfiles(database).map(profile => {
+    if (profile.kind !== "relay") return profile;
+    const row = labels.get(labelKey(profile.id)) as { value: string } | undefined;
+    return row?.value ? { ...profile, displayName: row.value } : profile;
+  });
+}
+
+export function setRelayDisplayName(database: DatabaseHandle, id: string, name: string | null) {
+  if (name === null) {
+    database.sqlite.prepare("DELETE FROM instance_settings WHERE key=?").run(labelKey(id));
+    return;
+  }
+  database.sqlite.prepare(
+    "INSERT INTO instance_settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+  ).run(labelKey(id), name);
+}
+
 export function listAppProfiles(database: DatabaseHandle): AppProfile[] {
   const rows = database.sqlite
     .prepare(`${profileSelect} ORDER BY app_profiles.created_at DESC`)
@@ -682,6 +704,7 @@ export function deleteAppProfile(
   if (result.changes === 0) {
     throw new Error("APP_PROFILE_NOT_FOUND");
   }
+  setRelayDisplayName(database, profileId, null);
   forgetPersonalProviders(database, profileId);
   forgetBinding(database, profileId);
 }

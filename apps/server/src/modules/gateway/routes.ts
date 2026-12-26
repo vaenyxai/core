@@ -332,6 +332,7 @@ import {
   getAppProfileMethodLock,
   getAppProfileRoutineLock,
   listAppProfiles,
+  ownerAppProfiles,
   appProfileKeyInfo,
   regenerateAppProfileToken,
   revealAppProfileToken,
@@ -6637,7 +6638,7 @@ export async function registerGatewayRoutes(
         });
       }
 
-      return listAppProfiles(context.database);
+      return ownerAppProfiles(context.database);
     },
   );
 

@@ -597,24 +597,22 @@ Read this inside the app: **Settings → Manual**.
   Only** then assigns offline speech and clears the Speaking backup. It has
   no per-use charge.
 
-- **Where** — Settings → **AI Settings**. Two cards, and the split between them
-  never moves: **Capabilities** is what Vaenyx may do, which model does each job,
-  and a **Test** to see that it really does; **Models** is where a model gets
-  connected. Every provider API key is pasted in Models, without exception. (An
-  app's **Model Key** is a different thing: it opens the Subscription Door, and
-  it is made, and replaced, on that card — see _Subscription Door_ below.)
-- **Models connects the account; Capabilities picks the model** — the Models
-  card asks for the key and nothing else. Which model does which job is asked
-  once per job, on the capability row, because the answers differ: the model
-  you want for conversation is rarely the one you want reading photos, and one
-  shared answer is how a chat model chosen for quality ends up putting every
-  photo on its tightest free bucket.
-- **Every job has a main model and a backup** — each capability row shows
-  its two lines, Primary and Backup, each with its own **Test** that runs
-  that side alone and paints the result green or red under the line. Pick
-  the account, then a model from that account's **adopted** list — the models
-  you found, tested and chose to use under Models (below). The **backup** line
-  is empty until you fill it, and Vaenyx never fills it for you.
+- **Capabilities** opens first in **Settings → AI Settings**. Select a row to
+  change its account or model and test that choice. Check the primary model,
+  any backup and the switches at a glance. A row marked **Follows Main**
+  changes with Main. Other assignments stay in place. Turning on an empty row
+  does not pick a model for you.
+- **Models** groups subscriptions, APIs and local connections. Use **Manage Models**
+  to see existing choices without a new search. **Find New Models** checks the
+  catalogue. Adding a model leaves assignments unchanged.
+- **App Relay** connects other apps. Copy the computer number, paste it into
+  the other app's Vaenyx settings and approve the matching site and account.
+  Use **Refresh Apps** to see a new approval. Open an app and choose **Rename**
+  to give it a private label here. Its original name, key and permissions
+  stay intact. Use **Manage Providers** for additional access. Choose the
+  model for each task inside the connected personal app.
+- **Testing** uses the selected account. Voice backups cannot be tested
+  separately. Local OCR, vision and drawing have no backup.
 - **The backup only stands in when the main model could not answer at all** —
   out of free quota, key rejected, model retired, provider down, unreachable.
   A poor answer is not that, and standing in there would only hide it. When
@@ -627,7 +625,7 @@ Read this inside the app: **Settings → Manual**.
 - **Archive a model** — select an added model and click **Archive**. Its record stays under **Archived**, where **Test And Restore** makes it selectable again if it still works. Change any Vaenyx assignment that still uses the model before archiving. A personal app's existing assignment is left in place.
 - **Update Codex** — updates Vaenyx’s own Codex component to Codex 0.173.0 for this build, then refreshes the model picker. It keeps the login and selected model. Use this when an old component lists retired models or cannot use a new model. An update does not grant model access; Test still verifies your account.
 - **Update Claude** — installs the checked Claude subscription component alongside the original and refreshes the model list. Choose a versioned ID such as `claude-sonnet-5-6` to test it before adding. Existing Claude aliases keep using their original component. The Anthropic API Key connection is separate.
-- **App provider access** — open **Settings → App Relay**, expand a personal App and choose **Manage Providers**. Approve a configured API connection or a loopback local model for this App. API usage may be billed to that Key. The App still uses its existing connection and shows the updated catalogue when its model picker opens. Each job needs its own model test before assignment. Revoking a provider blocks it for this App. An API Key or local address change requires a fresh approval.
+- **App provider access** — open **Settings → AI Settings → App Relay**, expand a personal App and choose **Manage Providers**. Approve a configured API connection or a loopback local model for this App. API usage may be billed to that Key. The App still uses its existing connection and shows the updated catalogue when its model picker opens. Each job needs its own model test before assignment. Revoking a provider blocks it for this App. An API Key or local address change requires a fresh approval.
 - **Reconnect ChatGPT** — available even when Codex says Connected. Use it on the computer running Vaenyx; the button waits for this sign-in to finish, then new calls use the refreshed connection. It keeps your selected model.
 - **Test results belong to a selection** — changing the provider or model hides results for the old selection. Test is disabled while its choice is being saved.
 - **The main model is a preselection** — the first row of Capabilities. Every
@@ -830,7 +828,7 @@ Read this inside the app: **Settings → Manual**.
 
 - **One fold per app** — the switch, address, limits and usage stay in
   sight; each app's key, logins and test results open under its own name.
-- **What it is** — Settings → AI Settings → **Subscription Door**. Your other
+- **What it is** — Settings → AI Settings → **App Relay**. Your other
   apps borrow your ChatGPT and Claude subscriptions through this computer.
 - **Why it exists** — those subscriptions can only be used by a machine running
   their command-line tools. Websites and cloud servers cannot.
@@ -1149,7 +1147,7 @@ Read this inside the app: **Settings → Manual**.
 - **Chat text size** — the same screen.
 - **Language** — Settings → Language. Switches the app immediately.
 - **Your assistant's name** — Settings → Personal. The instance's own name is
-  under AI Settings → Identity.
+  under AI Settings → App Relay → This Vaenyx Computer.
 
 ## 15. Privacy and legal
 
@@ -1255,13 +1253,13 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.46-dev** · last updated 2026-12-24.
+Manual for **v0.4.14.47-dev** · last updated 2026-12-26.
 Keep this file up to date whenever a feature changes.
 
 
 ## App Relay And Direct API
 
-- A connected App may use Vaenyx or its independent Direct API route. In Vaenyx, open Settings → AI Settings → the App's connection and choose **Model For This App**. The choice can use its dedicated subscription login or one of its own API connections. Find Models reads the current catalogue; Test calls the selected model; Use saves it for the next task. Other Apps and other Vaenyx machines keep their choices.
+- An App Key connection may use Vaenyx or its independent Direct API route. In Vaenyx, open Settings → AI Settings → App Relay → the App's connection and choose **Model For This App**. The choice can use its dedicated subscription login or one of its own API connections. Find Models reads the current catalogue; Test calls the selected model; Use saves it for the next task. Other Apps and other Vaenyx machines keep their choices.
 - API keys are encrypted and isolated by App profile. A connected key is not a passed capability test. The App sends its task and output/tool/file requirements; incompatible requirements fail rather than silently switching models. Actual model and routing revision accompany the response.
 - Direct API remains independent when Vaenyx is offline. Automatic paid backup is off by default: it needs a separately selected compatible backup, advance paid authorization, an enforceable budget and atomic budget reservation. Unknown outcomes never automatically retry or switch.
 

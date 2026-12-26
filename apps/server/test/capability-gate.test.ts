@@ -4,7 +4,7 @@
 // ever asked. Each capability here gets both halves of the promise: the route
 // REFUSES with the switch off, and the route still runs with it on. Without
 // the second half a gate that simply broke the feature would look correct.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -30,8 +30,12 @@ afterEach(() => {
 });
 
 function createTestConfig(): AppConfig {
-  const dataDirectory = mkdtempSync(resolve(tmpdir(), "vaenyx-capgate-test-"));
-  temporaryDirectories.push(dataDirectory);
+  // Voice assets live beside the database directory. Keep both under this
+  // fixture so a pre-existing temporary voice cannot satisfy the preview.
+  const root = mkdtempSync(resolve(tmpdir(), "vaenyx-capgate-test-"));
+  temporaryDirectories.push(root);
+  const dataDirectory = resolve(root, "db");
+  mkdirSync(dataDirectory);
   return {
     corsOrigins: [],
     dataDirectory,

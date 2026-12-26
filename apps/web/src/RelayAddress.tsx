@@ -19,6 +19,7 @@ export function RelayAddress({
     setAddress(value.address || null);
   }
   async function enable() {
+    setCopy(null);
     setAddress(undefined);
     try {
       const result = await fetch("/v1/app-profiles/relay-address", {
@@ -75,15 +76,13 @@ export function RelayAddress({
     }
   }
   return (
-    <section>
-      <h3 className="door-subhead">
-        {zh ? "连接我的其他 App" : "Connect My Other Apps"}
-      </h3>
-      <p>
-        {zh
-          ? "两台设备都登录你自己的同一个 Tailscale 账号。在 App 点「连接 Vaenyx」，扫码或填电脑号码，再核对网站和账号并批准。"
-          : "Use your own Tailscale login on both devices. Choose Connect Vaenyx in your app. Scan or enter the computer number, check the site and account, then approve."}
-      </p>
+    <section className="ai-connect">
+      <h3>{zh ? "用电脑号码连接" : "Connect With A Computer Number"}</h3>
+      <ol>
+        <li>{zh ? "两台电脑用同一个 Tailscale 账号登录，复制下方号码。" : "Sign in to Tailscale on both computers with the same account. Copy the number below."}</li>
+        <li>{zh ? "在另一个 App 的 AI 设置里选「我的 Vaenyx」或「连接 Vaenyx」，粘贴号码，点「继续」。" : "In the other app’s AI settings, choose My Vaenyx or Connect Vaenyx. Paste the number and select Continue."}</li>
+        <li>{zh ? "核对网站和账号末八位，点「批准并返回 App」。已有连接直接在 App 里选型号。" : "Check the site and last eight account characters. Approve and return to the app. Already connected? Choose models there."}</li>
+      </ol>
       {address ? (
         <>
           {number && (
@@ -132,6 +131,7 @@ export function RelayAddress({
                 : "Scan this address inside a compatible app. For a request QR on another screen, use your phone camera."}
             </p>
           </details>
+          <details className="ai-address"><summary>{zh ? "使用完整地址" : "Use Full Address"}</summary>
           <div className="door-address">
             <code style={{ overflowWrap: "anywhere" }}>{address}</code>
             <button
@@ -148,6 +148,7 @@ export function RelayAddress({
                   : "Copy Address"}
             </button>
           </div>
+          </details>
           {copy === "manual" && (
             <p role="status">
               {copiedNumber
@@ -196,6 +197,7 @@ export function RelayAddress({
             type="button"
             className="door-copy"
             onClick={() => {
+              setCopy(null);
               setAddress(undefined);
               setAttempt((n) => n + 1);
             }}

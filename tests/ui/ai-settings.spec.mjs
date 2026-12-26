@@ -1,0 +1,340 @@
+import { test, expect } from "@playwright/test";
+import { computerAddress } from "../../packages/relay-client/computer-number.mjs";
+
+// A throwaway owner and synthetic providers. No catalogue, model or mailbox call.
+test("AI settings separate assignments, provider management and personal app access", async ({
+  page,
+}, info) => {
+  test.setTimeout(120000);
+  page.setDefaultTimeout(16000);
+  await page.route("**/v1/phone/**", (route) =>
+    route.fulfill({ status: 503, json: { error: "No phone in UI test" } }),
+  );
+  const calls = [],
+    errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (
+      request.method() !== "GET" &&
+      /^\/v1\/(engines|ai|models|relay|app-profiles)\b/.test(path)
+    )
+      calls.push(path);
+  });
+  const providers = [
+    {
+      id: "codex",
+      name: "ChatGPT (Codex)",
+      kind: "cli-login",
+      isDefault: true,
+      capabilities: ["chat"],
+    },
+    {
+      id: "claude-sub",
+      name: "Claude",
+      kind: "subscription",
+      capabilities: ["chat", "vision"],
+    },
+    {
+      id: "groq",
+      name: "Groq",
+      kind: "api-key",
+      capabilities: ["chat", "voice-in"],
+    },
+    { id: "local", name: "Local", kind: "local", capabilities: ["chat"] },
+  ].map((p) => ({ ...p, connected: true, healthy: true }));
+  const address = "https://mini-pc.tail12345.ts.net";
+  const json = (path, value) =>
+    page.route("**/v1/" + path, (r) => r.fulfill({ json: value }));
+  await json("models/providers", { providers });
+  await json("models/adopted", {
+    adopted: {
+      codex: [{ id: "chat-fixture" }],
+      "claude-sub": [{ id: "reply-fixture" }],
+    },
+    tests: {},
+  });
+  await json("legal/acknowledgements", {
+    acknowledgements: [{ keyName: "legal.notice.capability.web" }],
+  });
+  const engine = { provider: "codex", model: "chat-fixture" };
+  await page.route("**/v1/engines/*", (r) => {
+    const slot = r.request().url().split("/").pop();
+    const primary =
+      {
+        chat: engine,
+        text: engine,
+        vision: { provider: "qwen-local" },
+        ocr: { provider: "windows-ocr" },
+        imageOutput: { provider: "sd-local" },
+        voice: {
+          provider: "groq",
+          model: "long-synthetic-model-name-for-mobile-coverage",
+        },
+      }[slot] ?? null;
+    return r.fulfill({
+      json: {
+        slot,
+        primary,
+        backup:
+          slot === "chat"
+            ? { provider: "claude-sub", model: "other-model" }
+            : null,
+        follows: { primary: slot === "text", backup: false },
+      },
+    });
+  });
+  await json("relay", {
+    settings: {
+      enabled: true,
+      fileHosts: [],
+      maxFiles: 5,
+      maxFileBytes: 1048576,
+      maxTotalBytes: 1048576,
+    },
+    calls: [],
+  });
+  await json("app-profiles/relay-address", {
+    address,
+    state: "ready",
+    local: true,
+  });
+  await json("relay/logins", {
+    owner: { "openai-cli": true, "claude-cli": false },
+    apps: [
+      {
+        id: "fictional",
+        "openai-cli": true,
+        "claude-cli": false,
+        capabilityStatus: [],
+      },
+    ],
+  });
+  await json("app-profiles/fictional/personal-providers", {
+    providers: [
+      {
+        id: "local",
+        name: "Local",
+        connected: true,
+        approved: true,
+        billing: "local",
+      },
+    ],
+  });
+  await page.goto("/");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.getByLabel("Owner name").fill("Test Owner");
+  await page
+    .locator('input[type="password"]')
+    .nth(0)
+    .fill("synthetic-owner-123");
+  await page
+    .locator('input[type="password"]')
+    .nth(1)
+    .fill("synthetic-owner-123");
+  await button("Create Vaenyx").click();
+  await page.locator(".acceptance-choices button").first().click();
+  await page.locator(".acceptance-continue").click();
+  await button("Skip for now").click();
+  await button("Skip").click();
+  await page.getByRole("button", { name: /Start Using Vaenyx/ }).click();
+  await page.locator(".sidebar-settings-button").click();
+  await button("AI Settings").click();
+  await expect(page.locator(".ai-row")).toHaveCount(10);
+  const row = (id) => page.locator("#capability-block-" + id);
+  await expect(row("chat")).toContainText("chat-fixture");
+  await expect(row("chat")).toContainText("other-model");
+  await expect(row("text")).toContainText("Follows Main");
+  await expect(row("vision")).toContainText("Qwen3-VL");
+  await expect(row("ocr")).toContainText("Windows OCR");
+  await expect(row("speaking")).toContainText("Not Set");
+  await expect(page.locator(".ai-edit:visible")).toHaveCount(0);
+  await page
+    .locator(".ai-settings")
+    .screenshot({ path: info.outputPath("capabilities.png") });
+  await row("chat").locator(".ai-row-open").click();
+  await row("hearing").locator(".ai-row-open").click();
+  await expect(page.locator(".ai-edit:visible")).toHaveCount(2);
+  await expect(button("chat primary model")).toBeVisible();
+  const speaking = row("speaking").getByRole("switch");
+  await speaking.click();
+  await expect(speaking).not.toBeChecked();
+  await speaking.click();
+  await expect(speaking).toBeChecked();
+  await expect(row("speaking")).toContainText("Not Set");
+  await button("Models").click();
+  await expect(page.getByText("Subscriptions", { exact: true })).toBeVisible();
+  await page
+    .locator("#model-card-codex")
+    .getByRole("button", { name: /Manage Models/ })
+    .click();
+  await expect(page.locator("#model-card-codex")).toContainText("chat-fixture");
+  await page
+    .locator(".ai-settings")
+    .screenshot({ path: info.outputPath("models.png") });
+  await button("Capabilities").click();
+  await expect(button("chat primary model")).toBeVisible();
+  const created = await page.request.post(
+    new URL("/v1/app-profiles", page.url()).href,
+    { data: { kind: "relay", name: "Sample Mail" } },
+  );
+  expect(created.ok()).toBe(true);
+  await button("App Relay").click();
+  await expect(button("Copy Computer Number")).toBeVisible();
+  await page.getByText("Show Computer Number").click();
+  expect(
+    computerAddress(
+      await page.locator(".ai-connect .door-address strong").innerText(),
+    ),
+  ).toBe(address);
+  await page.locator(".door-app-head").first().click();
+  await button("Rename").click();
+  await page.locator(".ai-label input").fill("Work Mail");
+  await button("Capabilities").click();
+  await button("App Relay").click();
+  await expect(page.locator(".ai-label input")).toHaveValue("Work Mail");
+  await page
+    .locator(".ai-label")
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+  await expect(page.locator(".door-app-head")).toContainText("Work Mail");
+  await page.reload();
+  await expect(page.locator(".door-app-head")).toContainText("Work Mail");
+  await expect(page.locator(".door-app-head")).toContainText("Sample Mail");
+  await json("app-profiles", [
+    {
+      kind: "relay",
+      id: "fictional",
+      name: "example.test · 12345678",
+      enabled: true,
+      personalEngine: "openai-cli",
+    },
+  ]);
+  await button("Refresh Apps").click();
+  await page.getByText("example.test · 12345678", { exact: true }).click();
+  await expect(page.locator(".door-app-head")).toContainText("Signed In");
+  await button("Manage Providers").click();
+  await expect(page.locator(".door-app select")).toContainText("Approved");
+  await expect(page.locator(".door-key-row")).toHaveCount(0);
+  await page
+    .locator(".ai-settings")
+    .screenshot({ path: info.outputPath("apps.png") });
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const tab of ["App Relay", "Models", "Capabilities"]) {
+      await button(tab).click();
+      if (tab === "Capabilities")
+        await row("hearing").locator(".ai-row-open").click();
+      await expect
+        .poll(() =>
+          page
+            .locator(".ai-settings")
+            .evaluate((e) => e.scrollWidth - e.clientWidth),
+        )
+        .toBeLessThanOrEqual(1);
+      if (width === 390)
+        await page
+          .locator(".ai-settings")
+          .screenshot({ path: info.outputPath(tab + "-mobile.png") });
+    }
+  }
+  expect(errors).toEqual([]);
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toMatch(/display-name$/);
+
+  // Change only Text and test the exact choice, never a real subscription.
+  let textChoice;
+  const probes = [];
+  await page.route("**/v1/engines/text", (r) => {
+    if (r.request().method() === "POST")
+      textChoice = r.request().postDataJSON().choice;
+    return r.fulfill({
+      json: {
+        slot: "text",
+        primary: textChoice ?? engine,
+        backup: null,
+        follows: { primary: !textChoice, backup: false },
+      },
+    });
+  });
+  await page.route("**/v1/settings/chat-test", (r) => {
+    const { provider, model } = r.request().postDataJSON();
+    probes.push([provider, model]);
+    return r.fulfill({
+      json: { status: "passed", message: "PONG", provider, model },
+    });
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await row("text").locator(".ai-row-open").click();
+  await button("text primary provider").click();
+  await page.getByRole("option", { name: /^Claude/ }).click();
+  await button("text primary model").click();
+  await page.getByRole("option", { name: "reply-fixture" }).click();
+  await expect(row("text").locator(".ai-row-summary")).toContainText(
+    "reply-fixture",
+  );
+  await expect(row("chat").locator(".ai-row-summary")).toContainText(
+    "chat-fixture",
+  );
+  await row("text")
+    .getByRole("button", { name: "Test", exact: true })
+    .first()
+    .click();
+  await expect(row("text")).toContainText("PONG");
+  expect(probes).toEqual([["claude-sub", "reply-fixture"]]);
+  await expect
+    .poll(() => calls.filter((p) => p.startsWith("/v1/engines/")))
+    .toEqual(["/v1/engines/text", "/v1/engines/text"]);
+
+  // Walk a Chinese personal approval with a synthetic identity and intercept
+  // the exact callback before the browser can contact any other website.
+  await page.evaluate(() => localStorage.setItem("vaenyx.lang", "zh"));
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/?view=settings&ai=apps");
+  await expect(button("复制电脑号码")).toBeVisible();
+  await expect(page.locator(".version-badge")).toBeHidden();
+  await button("能力").click();
+  await expect(row("text")).toContainText("reply-fixture");
+  await page
+    .locator(".ai-settings")
+    .screenshot({ path: info.outputPath("zh.png") });
+  const id = "r".repeat(43);
+  const origin = "https://example.test";
+  const target = origin + "/auth/vaenyx/personal-return";
+  const sample = {
+    status: "pending",
+    client_origin: origin,
+    return_uri: target,
+    client_name: "Mail",
+    account_scope: "a".repeat(35) + "12345678",
+    personal: {
+      engine: "openai-cli",
+      model: "chat-fixture",
+      confirmation: "demo",
+    },
+  };
+  await json("app-profiles/connect/" + id, sample);
+  let approval;
+  await page.route("**/v1/app-profiles/connect/" + id + "/approve", (r) => {
+    approval = r.request().postDataJSON();
+    return r.fulfill({
+      json: { return_uri: target, code: "f".repeat(43), state: "s".repeat(43) },
+    });
+  });
+  let returned;
+  await page.route(origin + "/**", (r) => {
+    returned = [r.request().method(), r.request().url()];
+    return r.fulfill({ contentType: "text/html", body: "<p>Returned</p>" });
+  });
+  await page.goto("/?connect=" + id);
+  await expect(page.getByText("账号标识 · 12345678")).toBeVisible();
+  await button("批准并返回 App").click();
+  await expect(page.getByText("Returned")).toBeVisible();
+  expect(approval).toEqual({
+    profile_id: "new",
+    confirmation: "demo",
+    confirmed_origin: origin,
+  });
+  expect(returned).toEqual(["POST", target]);
+  expect(errors).toEqual([]);
+});

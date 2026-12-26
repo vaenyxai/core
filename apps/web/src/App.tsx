@@ -7,6 +7,8 @@ import { RelayConnectPanel } from "./RelayConnectPanel.js";
 import { ReportReplyMenu } from "./ReportReplyMenu.js";
 import { AiReportInbox } from "./AiReportInbox.js";
 import "./ai-report.css";
+import { AiAssignments, AssignmentSummary, CapabilityRow, useAssignments } from "./ai-assignments";
+import { RelayLabel } from "./RelayLabel";
 import { LocalFilesPanel } from "./LocalFilesPanel.js";
 import { HouseholdBoard } from "./household-board";
 import { HouseholdJournalContent } from "./household-result";
@@ -234,7 +236,6 @@ import {
   subscribePush,
   unsubscribePush,
   fetchVoiceStatus,
-  setVoiceInput,
   transcribeAudio,
   fetchPushStatus,
   sendTestPush,
@@ -278,7 +279,6 @@ import {
   withdrawFlywheelItem,
   type FlywheelState,
   fetchImageEngine,
-  setImageEngineChoice,
   connectWorkersAi,
   saveAnnotations,
   uploadDocument,
@@ -293,7 +293,6 @@ import {
   installLocalTts,
   removeLocalTtsDownload,
   setLocalVoice,
-  setVisionEngine,
   fetchModes,
   createMode,
   deleteMode,
@@ -14182,6 +14181,11 @@ function claudeSignInError(message: string, zh: boolean): string {
 function SubscriptionDoorPanel() {
   const { lang } = useI18n();
   const [panel, setPanel] = useState<RelayPanelData | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [appsFailed, setAppsFailed] = useState(false);
+  const [savingRelay, setSavingRelay] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => { setLoadFailed(false); setAppsFailed(false); setAttempt(n => n+1); };
   const [hostDraft, setHostDraft] = useState("");
   const [usage, setUsage] = useState<RelayUsageResponse | null>(null);
   // THE APPS (2026-08-02): each app has its own relay key, listed and managed
@@ -14250,7 +14254,7 @@ function SubscriptionDoorPanel() {
   async function copyKey(profileId: string): Promise<void> {
     try {
       const token = await keyPlaintext(profileId);
-      await navigator.clipboard?.writeText(token);
+      await navigator.clipboard.writeText(token);
       setKeyErrors((current) => {
         const next = { ...current };
         delete next[profileId];
@@ -14290,11 +14294,11 @@ function SubscriptionDoorPanel() {
       .catch(() => undefined);
     void fetchAppProfiles()
       .then((all) => setApps(all.filter((profile) => profile.kind === "relay")))
-      .catch(() => undefined);
+      .catch(() => setAppsFailed(true));
     void fetchRelayLogins()
       .then(setLogins)
       .catch(() => undefined);
-  }, []);
+  }, [attempt]);
 
   async function addApp() {
     const name = newAppName.trim();
@@ -14326,7 +14330,7 @@ function SubscriptionDoorPanel() {
       const result = await regenerateAppProfileToken(profileId);
       setApps((current) =>
         current.map((entry) =>
-          entry.id === profileId ? result.profile : entry,
+          entry.id === profileId ? { ...result.profile, displayName: entry.displayName } : entry,
         ),
       );
       setRevealedKeys((current) => ({
@@ -14452,82 +14456,51 @@ function SubscriptionDoorPanel() {
   }
 
   useEffect(() => {
-    void fetchRelay()
-      .then(setPanel)
-      .catch(() => setPanel(null));
-  }, []);
+    void fetchRelay().then(setPanel).catch(() => setLoadFailed(true));
+  }, [attempt]);
 
+  const zh = lang === "zh";
   async function save(changes: Partial<RelaySettings>) {
-    const settings = await updateRelaySettings(changes);
-    setPanel((current) => (current ? { ...current, settings } : current));
+    if ("enabled" in changes) setSavingRelay(true);
+    try {
+      const settings = await updateRelaySettings(changes);
+      setPanel((current) => (current ? { ...current, settings } : current));
+    } catch {
+      showErrorToast(zh ? "连接设置未保存，请重试。" : "App settings were not saved. Try again.");
+    } finally {
+      if ("enabled" in changes) setSavingRelay(false);
+    }
   }
-
-  if (!panel) return null;
+  const retryButton = <button className="door-copy" type="button" onClick={retry}>{zh ? "重试" : "Retry"}</button>;
+  if (!panel) return <p role="status">{loadFailed ?
+    <>{zh ? "无法读取连接设置。" : "Cannot read App Relay settings."} {retryButton}</> :
+    (zh ? "正在读取…" : "Loading…")}</p>;
   const { settings, calls } = panel;
 
   return (
-    <section className="settings-card">
-      <p className="eyebrow">For your other apps</p>
-      <h2>{lang === "zh" ? "App Relay" : "App Relay"}</h2>
-      {/* One fold per app (Oskar, 2026-09-05: 每一个折叠的是一个 app); the
-          switch, the address, the limits and the usage stay in sight. */}
-
-      <div className="door-switch">
-        <div>
-          <strong>{settings.enabled ? "Open" : "Closed"}</strong>
-          <p>
-            {lang === "zh" ? "为每个 App 选择独立订阅或 API 型号。仅在你的私网内可用。" : "Select a dedicated subscription or API model for each App. Available only inside your private network."}
-          </p>
-        </div>
-        <input
-          checked={settings.enabled}
-          className="door-toggle"
-          onChange={(event) => void save({ enabled: event.target.checked })}
-          role="switch"
-          type="checkbox"
-        />
+    <section className="settings-card ai-apps">
+      <div className="ai-relay-head">
+        <h2>{zh ? "连接 App" : "App Relay"}</h2>
+        <label className="ai-switch">
+          {savingRelay ? (zh ? "保存中…" : "Saving…") : settings.enabled ? (zh ? "已开启" : "On") : (zh ? "已关闭" : "Off")}
+          <input checked={settings.enabled} className="door-toggle" disabled={savingRelay}
+            aria-label={zh ? "连接 App" : "App Relay"} onChange={(event) => void save({ enabled: event.target.checked })}
+            role="switch" type="checkbox" />
+        </label>
       </div>
-
-      <RelayAddress zh={lang === "zh"} qr={address => <PhoneQrCode url={address} />} />
-
-      <h3 className="door-subhead">Your apps</h3>
-      <ul className="settings-dots">
-        <li>
-          {lang === "zh"
-            ? "每个 App 独立 Key、登录与 API 连接"
-            : "Each App has its own Relay Key, logins and API connections"}
-        </li>
-        <li>
-          {lang === "zh"
-            ? "登录:app 自己登录一次,或按下面的按钮把你的登录授予它"
-            : "Sign in from inside the app, or grant your own login with the button below"}
-        </li>
-        <li>
-          {lang === "zh"
-            ? "它花的是它自己登录的账号,绝不借用 Vaenyx 的"
-            : "It spends the account it signed in with, never Vaenyx's own"}
-        </li>
-      </ul>
-      <div className="door-address">
-        <input
-          className="door-add-input"
-          onChange={(event) => setNewAppName(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") void addApp();
-          }}
-          placeholder={lang === "zh" ? "App 的名字" : "App name"}
-          value={newAppName}
-        />
-        <button
-          className="door-copy"
-          disabled={addBusy || newAppName.trim() === ""}
-          onClick={() => void addApp()}
-          type="button"
-        >
-          {lang === "zh" ? "添加 App" : "Add App"}
+      {settings.enabled ?
+        <RelayAddress zh={zh} qr={address => <PhoneQrCode url={address} />} /> :
+        <p className="ai-alert">{zh ? "先打开右上角的开关。关闭期间，所有 App 的调用都会暂停。" :
+          "Turn on App Relay to connect. Calls from all apps are paused while it is off."}</p>}
+      <div className="ai-relay-head">
+        <h3 className="door-subhead">{zh ? "我的 App" : "My Apps"}</h3>
+        <button type="button" className="door-copy" disabled={!!appBusy || savingRelay || addBusy} onClick={retry}>
+          {zh ? "刷新列表" : "Refresh Apps"}
         </button>
       </div>
-      {apps.map((appProfile) => {
+      {appsFailed ? <p role="alert">{zh ? "无法读取授权列表。" : "Cannot read app permissions."} {retryButton}</p> :
+        !apps.length ? <p className="settings-card-copy">{zh ? "批准后，App 会自动出现在这里。" : "Apps appear here after approval."}</p> : null}
+      {[...apps].sort((a,b) => Number(Boolean(b.personalEngine))-Number(Boolean(a.personalEngine))).map((appProfile) => {
         const appLogin = logins?.apps.find(
           (entry) => entry.id === appProfile.id,
         );
@@ -14547,7 +14520,9 @@ function SubscriptionDoorPanel() {
           // inside, only the key, the actions, and what each engine proved.
           <details className="door-app" key={appProfile.id}>
             <summary className="door-app-head">
-              <strong>{appProfile.name}</strong>
+              <strong>{appProfile.displayName || appProfile.name}</strong>
+              <span className="library-chip">{appProfile.personalEngine ? (zh ? "个人连接" : "Personal") : "App Key"}</span>
+              {!appProfile.enabled && <span className="ai-alert">{zh ? "已停用" : "Disabled"}</span>}
               {engineRows.filter(row => !appProfile.personalEngine || row.engine === appProfile.personalEngine).map((row) => (
                 <span
                   className={
@@ -14557,13 +14532,17 @@ function SubscriptionDoorPanel() {
                   }
                   key={row.engine}
                 >
-                  {row.name}
+                  {row.name} · {appLogin?.[row.engine] === true ? (zh ? "已登录" : "Signed In") : appLogin ? (zh ? "未登录" : "Signed Out") : (zh ? "未核实" : "Unknown")}
                 </span>
               ))}
+              {appProfile.displayName && <small className="ai-original">{appProfile.name}</small>}
             </summary>
+            {appProfile.enabled && <RelayLabel profile={appProfile} zh={zh} onChange={name =>
+              setApps(current => current.map(item => item.id === appProfile.id ?
+                {...item, displayName: name ?? undefined} : item))}/>}
             {appProfile.personalEngine ? (
               <>
-                <p>{lang === "zh" ? "独立账号连接 · 在 App 中为各项工作选已批准的型号。" : "Personal connection · Choose an approved model for each task in the App."}</p>
+                <p>{lang === "zh" ? "在这里批准额外的 API 或本机模型。每项工作的型号在对应 App 里选。" : "Approve additional APIs or local models here. Choose a model for each task in the app."}</p>
                 <PersonalProviderApprovals profileId={appProfile.id} zh={lang === "zh"} />
               </>
             ) : <>
@@ -14716,6 +14695,32 @@ function SubscriptionDoorPanel() {
         );
       })}
 
+      <details className="ai-more">
+        <summary>{zh ? "手动创建 App Key（高级）" : "Create An App Key (Advanced)"}</summary>
+        <p className="settings-card-copy">{zh ? "仅供要求独立 Key 的 App 使用。用电脑号码连接时无需创建。" :
+          "Only for apps requesting a dedicated key. Skip this for computer number connections."}</p>
+      <div className="door-address">
+        <input
+          className="door-add-input"
+          onChange={(event) => setNewAppName(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") void addApp();
+          }}
+          placeholder={lang === "zh" ? "App 的名字" : "App name"}
+          value={newAppName}
+        />
+        <button
+          className="door-copy"
+          disabled={addBusy || newAppName.trim() === ""}
+          onClick={() => void addApp()}
+          type="button"
+        >
+          {lang === "zh" ? "添加 App" : "Add App"}
+        </button>
+      </div>
+      </details>
+      <details className="ai-more">
+        <summary>{zh ? "文件来源与调用限制" : "File Sources And Limits"}</summary>
       <h3 className="door-subhead">
         {lang === "zh" ? "文件可以来自" : "Files may come from"}
       </h3>
@@ -14830,6 +14835,9 @@ function SubscriptionDoorPanel() {
           sees a bill that grew and cannot say which app grew it. Token counts
           appear only when an engine really reported them — the Claude SDK
           does, the Codex CLI does not — never estimated. */}
+      </details>
+      <details className="ai-more">
+        <summary>{zh ? "本月用量与最近调用" : "Usage And Recent Calls"}</summary>
       <h3 className="door-subhead">This month</h3>
       {!usage || usage.rows.length === 0 ? (
         <p className="door-legend">
@@ -14895,6 +14903,7 @@ function SubscriptionDoorPanel() {
         What happened, never what was in it: no prompt, no file, no answer is
         written down.
       </p>
+      </details>
     </section>
   );
 }
@@ -15069,20 +15078,13 @@ function FreeModelsModal({
 // capability you cannot try is one you cannot trust. All eight are here: the
 // two that cannot be tested by machine say so in their own drawer instead of
 // showing a button that would have to pretend.
-/** Rows with an engine pair of their own (Primary + Backup, each with a
- *  Test). The others ride the Text row and carry one Test on the header. */
-const PAIR_ROWS = new Set(["hearing", "speaking", "vision", "drawing", "ocr"]);
-
-const SETUP_ROWS = new Set([
-  "hearing",
-  "speaking",
-  "vision",
-  "drawing",
-  "reading",
-  "ocr",
-  "fetching",
-  "web",
-]);
+const PAIR_SLOTS: Record<string, string | undefined> = {
+  hearing: "voice", speaking: "voiceOutput", vision: "vision", drawing: "imageOutput", ocr: "ocr",
+};
+const CAPABILITY_NAMES: Record<string, string> = {
+  hearing: "语音转文字", speaking: "朗读", vision: "看图", drawing: "画图",
+  reading: "读文档", ocr: "图片识字", fetching: "取本机文件", web: "联网搜索",
+};
 
 // WHAT ONE PRESS REALLY DOES, said in front of the button instead of after it.
 // Two of these spend the Owner's own money on their own account, and finding
@@ -15161,12 +15163,16 @@ function CapabilitiesPanel({
   // token and the local voice moved over there, a connect on that card is now
   // what fills a row here.
   refreshKey,
+  visible,
 }: {
+  visible: boolean;
   localTts: LocalTtsStatus | null;
   onLocalTtsChanged: (next: LocalTtsStatus) => void;
   refreshKey: number;
 }) {
   const { lang, t } = useI18n();
+  const zh = lang === "zh";
+  const { refresh: refreshAssignments } = useAssignments();
   const [global, setGlobal] = useState<Record<string, boolean> | null>(null);
   // Told apart from "not loaded yet", because the two need different sentences.
   const [ceilingUnread, setCeilingUnread] = useState(false);
@@ -15180,10 +15186,6 @@ function CapabilitiesPanel({
   const [providers, setProviders] = useState<ModelProviderInfo[]>([]);
   const [hearingEngine, setHearingEngine] = useState("none");
   const [speakingEngine, setSpeakingEngine] = useState("none");
-  const [visionEngine, setVisionEngineState] = useState("none");
-  const [drawingEngine, setDrawingEngine] = useState("none");
-  // OCR's row shows its chosen reader; the pair below the row is what sets it.
-  const [ocrEngine, setOcrEngine] = useState("mistral");
   const [media, setMedia] = useState<Awaited<ReturnType<typeof localMediaStatus>> | null>(null);
   const [drawing, setDrawing] = useState("");
   const [preview, setPreview] = useState<Record<string,string>>({});
@@ -15220,7 +15222,6 @@ function CapabilitiesPanel({
   const [localZhVoice, setLocalZhVoice] = useState("zh_CN-chaowen-medium");
   const [outputError, setOutputError] = useState<string | null>(null);
   const [offlineVoicePreviewed, setOfflineVoicePreviewed] = useState(false);
-  const [offlineVoiceRevision, setOfflineVoiceRevision] = useState(0);
   // Separate from `busy`, which names the row whose switch is being written: a
   // drawer's own buttons must not grey out because another row is mid-save.
   const [setupBusy, setSetupBusy] = useState(false);
@@ -15253,7 +15254,7 @@ function CapabilitiesPanel({
       const separable = !(
         which === "backup" && (id === "speaking" || id === "hearing")
       );
-      const cost = TEST_COST[id];
+      const cost = TEST_COST[id === "chat" ? "text" : id];
       return (
         <button
           className="capability-row-test"
@@ -15308,7 +15309,7 @@ function CapabilitiesPanel({
     setTesting(key);
     try {
       let result: CapabilityTestResult;
-      if (id === "text") {
+      if (id === "text" || id === "chat") {
         // One short line through this side exactly as it stands.
         const answer = await testChatConnection({
           prompt: "Reply with exactly the single word PONG.",
@@ -15408,15 +15409,8 @@ function CapabilitiesPanel({
         if (status.zhVoice) setLocalZhVoice(status.zhVoice);
       })
       .catch(() => undefined);
-    void fetchVisionStatus()
-      .then((status) => setVisionEngineState(status.provider ?? "none"))
-      .catch(() => undefined);
     void localDrawingStatus().then(r => setDrawing(r.status)).catch(() => setDrawing(""));
     void localMediaStatus().then(setMedia).catch(() => setMedia(null));
-    void fetchEnginePair("ocr").then(pair => setOcrEngine(pair.primary?.provider ?? "mistral")).catch(() => undefined);
-    void fetchImageEngine()
-      .then((status) => setDrawingEngine(status.provider ?? "none"))
-      .catch(() => undefined);
     void fetchModelProviders()
       .then((result) => setProviders(result.providers))
       .catch(() => undefined);
@@ -15432,6 +15426,10 @@ function CapabilitiesPanel({
   }, []);
 
   useEffect(reload, [reload, refreshKey]);
+  useEffect(() => {
+    window.addEventListener(MODEL_DEFAULT_CHANGED, reload);
+    return () => window.removeEventListener(MODEL_DEFAULT_CHANGED, reload);
+  }, [reload]);
 
   // Which explainers this Owner has already answered (copy pack N1/N2). Read
   // once on mount and never again — deliberately NOT part of `reload`, which
@@ -15634,7 +15632,7 @@ function CapabilitiesPanel({
       const result = await connectVoiceOutput({ engine: "local", offlineOnly: true });
       setOutput(result);
       setSpeakingEngine("local");
-      setOfflineVoiceRevision((revision) => revision + 1);
+      refreshAssignments();
       setOfflineVoicePreviewed(false);
     } catch (error) {
       setOutputError(error instanceof Error ? error.message : "Could not switch to Local Voice.");
@@ -15762,7 +15760,10 @@ function CapabilitiesPanel({
       // provider does with your content, and — per capability, not per
       // provider — whether THIS job is the one it charges for.
       const badges = [
-        capabilityCostNote(provider.id, slot, lang),
+        capabilityCostNote(provider.id, slot === "image" ? "drawing" : slot, lang) ??
+          (["codex", "claude-sub", "local"].includes(provider.id)
+            ? costBadge(provider.id, lang)
+            : (zh ? "API 可能收费" : "Metered API")),
         // Marking accuracy differs sharply between vision backends; the
         // picker is where that has to be visible.
         slot === "vision" ? visionMarkNote(provider.id, lang) : null,
@@ -15773,138 +15774,17 @@ function CapabilitiesPanel({
         : provider.name;
       return {
         disabled: !provider.capabilities.includes(slot),
-        label: badges.length ? `${name} · ${badges.join(" · ")}` : name,
+        label: [name, ...badges, !provider.capabilities.includes(slot) ? (zh ? "不支持此项" : "Unsupported") : null].filter(Boolean).join(" · "),
         value: provider.id,
       };
     });
     if (slot === "image" && drawing === "ready") extra.push({label: lang === "zh" ? "Stable Diffusion · 本机免费" : "Stable Diffusion · Free on this PC", value:"sd-local"});
     if (slot === "vision" && media?.status === "ready") extra.push({label: lang === "zh" ? "Qwen3-VL · 本机免费" : "Qwen3-VL · Free on this PC", value:"qwen-local"});
     if (slot === "ocr" && media?.windowsOcr) extra.push({label: lang === "zh" ? "Windows OCR · 本机免费" : "Windows OCR · Free on this PC", value:"windows-ocr"});
-    return [...options, ...extra];
+    return [...options.filter(option => !extra.some(item => item.value === option.value)), ...extra];
   }
-  // No "off" in any of these lists (Oskar): off is what the switch on the right
-  // is for, and offering it twice means two controls that can disagree. So the
-  // list is only ever "which one", and the main model is what you get until you
-  // say otherwise.
-  function firstUsable(options: PickerOption[]) {
-    const main = options.find(
-      (option) => !option.disabled && option.label.endsWith(mainNote),
-    );
-    return (main ?? options.find((option) => !option.disabled))?.value ?? "";
-  }
-  const mainOnly = (() => {
-    const main = providers.find(
-      (provider) => provider.connected && provider.isDefault,
-    );
-    return main
-      ? [{ label: `${main.name} ${mainNote}`, value: main.id }]
-      : ([] as PickerOption[]);
-  })();
-
-  // Fetching rides the main model like Reading does, and for the same reason
-  // (Oskar, 2026-08-01: "不应该限制到claude"). Tying it to one backend was an
-  // implementation showing through the product: it was built on that backend's
-  // own file tool, so only that backend could do it. Wrong way round — VAENYX
-  // opens the file, against the folders the Owner named, and hands the words to
-  // whichever model answers. Every model works, and the model never gets a tool
-  // that can reach a disk at all, which is also the safer half of the trade.
-
-  const engines: Record<
-    string,
-    | {
-        options: PickerOption[];
-        /** `voice` is Speaking's alone — the Gemini voices are a property of
-         *  the connection, so choosing one goes through the same call that
-         *  chose the engine rather than a second path that could drift. */
-        set: (next: string, voice?: string) => Promise<void>;
-        value: string;
-      }
-    | undefined
-  > = {
-    drawing: {
-      options: slotOptions("image"),
-      set: async (next) => {
-        const status = await setImageEngineChoice(
-          next as "none" | "workersai" | "gemini" | "openai" | "zhipu",
-        );
-        setDrawingEngine(status.provider ?? "none");
-      },
-      value: drawingEngine,
-    },
-    hearing: {
-      options: slotOptions("voice-in"),
-      set: async (next) => {
-        const status = await setVoiceInput(next as "none" | "groq" | "openai");
-        setHearingEngine(status.provider ?? "none");
-      },
-      value: hearingEngine,
-    },
-    // Reading and Web are done by whichever model answers you; there is no
-    // second choice to offer yet, so the list is one entry — the real name.
-    reading: { options: mainOnly, set: async () => undefined, value: "" },
-    speaking: {
-      // The two that are not models at all: this browser's own voice, and the
-      // voice downloaded onto this machine.
-      options: slotOptions("voice-out", [
-        {
-          label: lang === "zh" ? "本机浏览器" : "This device",
-          value: "browser",
-        },
-        {
-          label: lang === "zh" ? "本机语音" : "On this machine",
-          value: "local",
-        },
-      ]),
-      set: async (next, voice) => {
-        const status = await connectVoiceOutput({
-          engine: next as "none" | "browser" | "gemini" | "local",
-          ...(voice ? { voice } : {}),
-        });
-        setOutput(status);
-        setSpeakingEngine(status.engine ?? "none");
-        if (status.voice && status.engine === "gemini") {
-          setOutputVoice(status.voice);
-        }
-      },
-      value: speakingEngine,
-    },
-    vision: {
-      options: slotOptions("vision"),
-      set: async (next) => {
-        const status = await setVisionEngine(
-          next as
-            | "none"
-            | "gemini"
-            | "zhipu"
-            | "openai"
-            | "mistral"
-            | "groq"
-            | "claude-sub",
-        );
-        setVisionEngineState(status.provider ?? "none");
-      },
-      value: visionEngine,
-    },
-    fetching: { options: mainOnly, set: async () => undefined, value: "" },
-    // 🔴 OCR's engine is NEVER the main model, and the list says so by
-    // holding only dedicated engines: a chat model asked to read unclear ink
-    // generates a plausible character instead of admitting it cannot see —
-    // fluent wrong numbers on a quote. A dedicated engine fails as visible
-    // garbage. (Measured no-invention rates: dedicated ~93%, GPT-5.5 78%.)
-    ocr: {
-      options: slotOptions("ocr"),
-      set: async () => undefined,
-      value: ocrEngine,
-    },
-    web: { options: mainOnly, set: async () => undefined, value: "" },
-  };
-  for (const entry of Object.values(engines)) {
-    // Nothing chosen yet reads as the main model, not as a blank.
-    if (entry && (entry.value === "" || entry.value === "none")) {
-      entry.value = firstUsable(entry.options);
-    }
-  }
-
+  // Switching a capability on grants permission only. A blank row must stay
+  // blank until the Owner chooses an engine, which might incur charges.
   async function flip(id: string, on: boolean) {
     setBusy(id);
     try {
@@ -15915,24 +15795,6 @@ function CapabilitiesPanel({
       // machine's answer is the session's answer here: this write is refused
       // inside a mode altogether, so nothing can be narrowing it.
       noteSpeakingOn(next);
-      // The row shows a model the moment you switch it on, so that model has to
-      // be the one really wired up — otherwise the display is a promise the
-      // machine never made. Only ever fills a blank; it never overrides a
-      // choice you made.
-      const engine = engines[id];
-      const unset =
-        id === "hearing"
-          ? hearingEngine
-          : id === "speaking"
-            ? speakingEngine
-            : id === "vision"
-              ? visionEngine
-              : id === "drawing"
-                ? drawingEngine
-                : null;
-      if (on && engine && (unset === "none" || unset === "") && engine.value) {
-        await engine.set(engine.value);
-      }
       // Two of the eight say what they really do before they do it (copy pack
       // N1/N2). The switch has already moved by the time this opens, on purpose:
       // the window's own "Switch it off" is the undo, so the Owner reads an
@@ -15985,7 +15847,11 @@ function CapabilitiesPanel({
     setOutputError(null);
     try {
       setOutputVoice(voice);
-      await engines.speaking?.set("gemini", voice);
+      const status = await connectVoiceOutput({ engine: "gemini", voice });
+      setOutput(status);
+      setSpeakingEngine(status.engine ?? "none");
+      if (status.voice) setOutputVoice(status.voice);
+      refreshAssignments();
     } catch (nextError) {
       setOutputError(
         nextError instanceof Error
@@ -16008,9 +15874,7 @@ function CapabilitiesPanel({
           onChanged={(next) =>
             setHearingEngine(next.primary?.provider ?? "none")
           }
-          providerOptions={slotOptions("voice-in").filter(
-            (option) => !option.disabled,
-          )}
+          providerOptions={slotOptions("voice-in")}
           renderTest={sideTest("hearing")}
           renderTestResult={sideResult("hearing")}
           slot="voice"
@@ -16109,7 +15973,6 @@ function CapabilitiesPanel({
       ),
       who: (
         <EnginePairPicker
-          key={offlineVoiceRevision}
           onChanged={(next) => {
             setSpeakingEngine(next.primary?.provider ?? "none");
             void fetchVoiceOutput()
@@ -16125,7 +15988,7 @@ function CapabilitiesPanel({
               label: lang === "zh" ? "本机语音" : "On this machine",
               value: "local",
             },
-          ]).filter((option) => !option.disabled)}
+          ])}
           renderTest={sideTest("speaking")}
           renderTestResult={sideResult("speaking")}
           renderUnder={(_which, providerId) => voiceFor(providerId)}
@@ -16176,12 +16039,7 @@ function CapabilitiesPanel({
         ) : null,
       who: (
         <EnginePairPicker
-          onChanged={(next) =>
-            setVisionEngineState(next.primary?.provider ?? "none")
-          }
-          providerOptions={slotOptions("vision").filter(
-            (option) => !option.disabled,
-          )}
+          providerOptions={slotOptions("vision")}
           renderTest={sideTest("vision")}
           renderTestResult={sideResult("vision")}
           slot="vision"
@@ -16215,12 +16073,7 @@ function CapabilitiesPanel({
       </div> : null}</>,
       who: (
         <EnginePairPicker
-          onChanged={(next) =>
-            setDrawingEngine(next.primary?.provider ?? "none")
-          }
-          providerOptions={slotOptions("image").filter(
-            (option) => !option.disabled,
-          )}
+          providerOptions={slotOptions("image")}
           renderTest={sideTest("drawing")}
           renderTestResult={sideResult("drawing")}
           slot="imageOutput"
@@ -16375,12 +16228,7 @@ function CapabilitiesPanel({
       ),
       who: (
         <EnginePairPicker
-          onChanged={(next) =>
-            setOcrEngine(next.primary?.provider ?? "mistral")
-          }
-          providerOptions={slotOptions("ocr").filter(
-            (option) => !option.disabled,
-          )}
+          providerOptions={slotOptions("ocr")}
           renderTest={sideTest("ocr")}
           renderTestResult={sideResult("ocr")}
           slot="ocr"
@@ -16452,8 +16300,8 @@ function CapabilitiesPanel({
   }) {
     return (
       <>
-        {parts.settings ?? null}
         {parts.who}
+        {parts.settings ?? null}
       </>
     );
   }
@@ -16485,68 +16333,8 @@ function CapabilitiesPanel({
     // "engines" because that is the value already parked in localStorage by
     // installed copies; renaming it would strand every pending jump.
     <section className="settings-card" id="engines">
-      <p className="eyebrow">What Vaenyx may do</p>
-      <div className="settings-card-head">
-        <h2>Capabilities</h2>
-        {/* The free-model survey lives behind these two, not on the page
-            (Oskar, 2026-07-31). It is a thing you consult perhaps twice a
-            year; on the page it was permanent furniture in front of the
-            switches you touch weekly. The first opens LAST time's answer — a
-            stale answer you can see beats a spinner every time you look — and
-            the second is the survey's ONE refresh, on the page rather than
-            inside the window because that is where it sat on the Model keys
-            card this page swallowed.
-
-            The two labels name different things on purpose. "Update Free
-            Options" contained "Free models" word for word, so on a phone the
-            pair read as one label wrapped onto two lines and either one could
-            be pressed for the other — and pressing the wrong one costs a real
-            request to the main model. */}
-        <div className="card-head-actions">
-          <button
-            className="text-button"
-            onClick={() => setShowFree(true)}
-            type="button"
-          >
-            {lang === "zh" ? "免费额度" : "Free models"}
-          </button>
-          <button
-            className="text-button"
-            disabled={freeBusy}
-            onClick={() => void updateFreeOptions()}
-            type="button"
-          >
-            {freeBusy
-              ? lang === "zh"
-                ? "问着…"
-                : "Asking…"
-              : lang === "zh"
-                ? "再问一次"
-                : "Ask again"}
-          </button>
-        </div>
-      </div>
-      {/* Three facts, three dots (Oskar, 2026-08-31: 设置文字都用简洁 dot
-          point) — the same content the three paragraphs carried, without the
-          wall. The Web caveat stays because a promise quietly not kept is
-          worse than a named gap. */}
-      <ul className="settings-dots">
-        <li>
-          {lang === "zh"
-            ? "天花板:这里关掉的,任何 Method、模式、app 钥匙都够不着"
-            : "The ceiling: switched off here = out of reach of every Method, mode and app key"}
-        </li>
-        <li>
-          {lang === "zh"
-            ? "只有「上网」差一步:关掉挡住 Method 和 app 钥匙,普通聊天还是会查"
-            : "Web is the one exception: off stops Methods and app keys, an ordinary chat still looks things up"}
-        </li>
-        <li>
-          {lang === "zh"
-            ? "服务商在下面 Models 连一次就进同一个池子,哪行用得上都能挑它"
-            : "Connect a provider once under Models and every row it can serve may choose it"}
-        </li>
-      </ul>
+      <h2>{zh ? "1 · 分配 AI" : "1 · Assign AI"}</h2>
+      <p className="ai-hint">{zh ? "点一行查看、选择或测试型号。更改会自动保存。" : "Select a row to choose or test a model. Changes save automatically."}</p>
       {/* N5 — the answer to "what does one call cost", which the app could not
           give anywhere except in the title of a Test button. Above the switches
           because that is where somebody is deciding whether to switch one on,
@@ -16571,7 +16359,7 @@ function CapabilitiesPanel({
           real: "Switch it off" really switches it off, so this is a decision
           rather than a wall to click past. Closing it without answering records
           nothing and it comes back next visit. */}
-      {capabilityNotice ? (
+      {visible && capabilityNotice ? (
         <Modal
           onClose={() => {
             setNoticePutOff((current) =>
@@ -16610,7 +16398,7 @@ function CapabilitiesPanel({
           </div>
         </Modal>
       ) : null}
-      {showFree ? (
+      {visible && showFree ? (
         <FreeModelsModal
           lang={lang}
           onClose={() => setShowFree(false)}
@@ -16628,142 +16416,82 @@ function CapabilitiesPanel({
             : "The switches could not be read, so they cannot be changed right now. The setup on each row still works."}
         </p>
       ) : null}
-      {/* The main model, first and on its own — it is not one capability among
-          eight, it is the one that answers when nothing more specialised is
-          asked for, and Reading, Fetching and Web ride on it. Setting it here
-          sets the very same thing the switcher under the chat box sets: one
-          value, two windows onto it (Oskar, 2026-08-16: 实时统一). */}
-      <div className="capability-block">
-        <div className="capability-row open">
-          <span className="capability-row-icon">✦</span>
-          <span className="capability-row-name">
-            {lang === "zh" ? "主模型" : "Main model"}
-            <em>
-              (
-              {lang === "zh"
-                ? "预选,下面各行可跟随"
-                : "a preselection the rows below may follow"}
-              )
-            </em>
-          </span>
-        </div>
-        <div className="capability-setup open">
-          <EnginePairPicker
-            providerOptions={slotOptions("chat").filter(
-              (option) => !option.disabled,
-            )}
-            slot="chat"
-          />
-          <p className="settings-card-copy">
-            {lang === "zh"
-              ? "各行可跟随它;型号在下面 Models 里找、测、用。"
-              : "Rows below may follow it; find, test and adopt models under Models."}
-          </p>
-        </div>
-      </div>
-      {/* TEXT (Oskar, 2026-09-05): chat and every written job — Routines,
-          Methods, the Journal — one row like the others: its pair, each side
-          with a Test. It follows the main model until pointed elsewhere and
-          cannot be switched off; a conversation's own pin under the chat box
-          stays with that conversation. */}
-      <div className="capability-block" id="capability-block-text">
-        <div className="capability-row">
-          <span className="capability-row-icon">✎</span>
-          <span className="capability-row-name">
-            {lang === "zh" ? "文字" : "Text"}
-            <em>
-              (
-              {lang === "zh"
-                ? "对话、Routine、Method、日记"
-                : "chat, Routines, Methods, Journal"}
-              )
-            </em>
-          </span>
-          <span className="capability-row-engine" />
-          <span className="capability-row-pending">
-            {lang === "zh" ? "常开" : "always on"}
-          </span>
-        </div>
-        <div className="capability-setup" id="setup-text">
-          <EnginePairPicker
-            providerOptions={slotOptions("chat").filter(
-              (option) => !option.disabled,
-            )}
-            renderTest={sideTest("text")}
-            renderTestResult={sideResult("text")}
-            slot="text"
-          />
-        </div>
-      </div>
-      <div className="capability-rows">
-        {CAPABILITY_META.map((meta) => {
+      <div className="ai-rows">
+        {(["chat", "text"] as const).map(slot => (
+          <CapabilityRow key={slot} id={slot} title={slot === "chat" ?
+            (zh ? "主模型" : "Main Model") : (zh ? "文字对话" : "Text")}
+            icon={slot === "chat" ? "✦" : "✎"}
+            state={<span className="ai-always">{slot === "chat" ? (zh ? "默认" : "Default") : (zh ? "常开" : "Always On")}</span>}
+            summary={<AssignmentSummary slot={slot} label={providerLabelOf} zh={zh}/>}
+            description={slot === "chat" ? (zh ? "修改后，跟随主模型的工作会一起更新。" : "Changing Main updates tasks that follow it.") :
+              (zh ? "聊天、例程、方法和日记" : "Chat, routines, methods and journal")}>
+            <EnginePairPicker slot={slot} providerOptions={slotOptions("chat")}
+              renderTest={sideTest(slot)} renderTestResult={sideResult(slot)} />
+          </CapabilityRow>
+        ))}
+        {CAPABILITY_META.map(meta => {
           const built = implemented[meta.id] !== false;
-          const hasPair = PAIR_ROWS.has(meta.id);
-          const setup = SETUP_ROWS.has(meta.id) ? setupFor(meta.id) : null;
+          const enabled = global?.[meta.id];
+          const slot = PAIR_SLOTS[meta.id];
+          const count = usedByMethods[meta.id] ?? 0;
+          const title = zh ? (CAPABILITY_NAMES[meta.id] ?? meta.name.zh) : meta.name.en;
+          const summary = slot ? <AssignmentSummary slot={slot} label={providerLabelOf} zh={zh} /> :
+            meta.id === "fetching" ?
+              (folders.length ? (zh ? "授权文件夹 · " + folders.length : "Allowed Folders · " + folders.length)
+                : (zh ? "未指定文件夹" : "No Folders Selected")) :
+              <><AssignmentSummary slot="chat" label={providerLabelOf} zh={zh} />
+                <small>{zh ? "跟随主模型" : "Follows Main"}</small></>;
           return (
-            <div
-              className="capability-block"
-              id={`capability-block-${meta.id}`}
-              key={meta.id}
-            >
-              {/* The header: name, who would notice if it went off, the
-                  switch — and, for a row that rides the Text row, its one
-                  Test. A row with a pair of its own tests each side below. */}
-              <div className="capability-row">
-                <span className="capability-row-icon">{meta.icon}</span>
-                <span className="capability-row-name">
-                  {lang === "zh" ? meta.name.zh : meta.name.en}
-                  <em>({lang === "zh" ? meta.gloss.zh : meta.gloss.en})</em>
-                  {(usedByMethods[meta.id] ?? 0) > 0 ? (
-                    <em className="capability-row-users">
-                      {lang === "zh"
-                        ? `${usedByMethods[meta.id]} 个 Method 在用`
-                        : `${usedByMethods[meta.id]} Method${
-                            usedByMethods[meta.id] === 1 ? "" : "s"
-                          } use this`}
-                    </em>
-                  ) : null}
-                </span>
-                <span className="capability-row-engine" />
-                {!hasPair ? rowTest(meta.id) : null}
-                {built ? (
-                  <input
-                    aria-label={lang === "zh" ? meta.name.zh : meta.name.en}
-                    checked={global?.[meta.id] === true}
-                    className="door-toggle"
-                    disabled={busy === meta.id || !global}
-                    onChange={(event) =>
-                      void flip(meta.id, event.target.checked)
-                    }
-                    role="switch"
-                    type="checkbox"
-                  />
-                ) : (
-                  <span className="capability-row-pending">
-                    {lang === "zh" ? "还没做出来" : "not built yet"}
-                  </span>
-                )}
-              </div>
-              {!hasPair ? testAnswer(meta.id) : null}
-              {setup ? (
-                <div className="capability-setup" id={`setup-${meta.id}`}>
-                  {setup}
-                </div>
-              ) : null}
-            </div>
+            <CapabilityRow key={meta.id} id={meta.id} title={title} icon={meta.icon}
+              summary={<>{summary}
+                {meta.id === "web" && <small>{zh ? "关闭仅限制方法和 App，普通聊天仍可能搜索。" : "Off blocks methods and apps. Chat can still search."}</small>}
+              </>}
+              state={built ? <label className="ai-switch">
+                <span>{ceilingUnread ? (zh ? "未知" : "Unknown") : enabled === undefined || busy === meta.id ? "…" :
+                  enabled ? (zh ? "开" : "On") : (zh ? "关" : "Off")}</span>
+                <input aria-label={title} checked={enabled === true} className="door-toggle"
+                  disabled={busy !== null || !global || ceilingUnread} onChange={event => void flip(meta.id, event.target.checked)}
+                  role="switch" type="checkbox" />
+              </label> : <span className="ai-always">{zh ? "暂不支持" : "Unavailable"}</span>}
+              description={<>{zh ? meta.gloss.zh : meta.gloss.en}
+                {count > 0 && (zh ? " · " + count + " 个方法在用" : " · Used by " + count + " method(s)")}
+                {TEST_COST[meta.id] && " · " + (zh ? TEST_COST[meta.id]!.zh : TEST_COST[meta.id]!.en)}
+              </>}>
+              {!slot && <>{rowTest(meta.id)}{testAnswer(meta.id)}</>}
+              {setupFor(meta.id)}
+            </CapabilityRow>
           );
         })}
       </div>
-      {/* Adding a model happens in ONE place and it is not this card (Oskar,
-          2026-08-01). A key belongs to the model, not to the job: the same key
-          serves every row that model can do, so offering to add it on four
-          different rows made one thing look like four. Here you only choose
-          among what is connected. */}
-      <p className="door-legend">
-        {lang === "zh"
-          ? "这里只选模型。要加新模型、贴 key,都在下面的 Models 里。"
-          : "You only choose here. Connecting a model and pasting its key both happen below, in Models."}
-      </p>
+      <p className="ai-hint">{zh ? "关闭某项能力也会限制方法、模式和 App。添加或管理账号请打开「模型」。" :
+        "Switches also limit methods, modes and apps. Open Models to manage accounts."}</p>
+      <details className="ai-more">
+        <summary>{zh ? "查询免费额度" : "Explore Free Options"}</summary>
+        <p className="settings-card-copy">{zh ? "再问一次会调用主模型，消耗额度。请到官网确认费用。" : "Ask again uses your main model's allowance. Check pricing with the provider."}</p>
+        <div className="card-head-actions">
+          <button
+            className="text-button"
+            onClick={() => setShowFree(true)}
+            type="button"
+          >
+            {lang === "zh" ? "免费额度" : "Free models"}
+          </button>
+          <button
+            className="text-button"
+            disabled={freeBusy}
+            onClick={() => void updateFreeOptions()}
+            type="button"
+          >
+            {freeBusy
+              ? lang === "zh"
+                ? "问着…"
+                : "Asking…"
+              : lang === "zh"
+                ? "再问一次"
+                : "Ask again"}
+          </button>
+        </div>
+      </details>
     </section>
   );
 }
@@ -16785,6 +16513,10 @@ function ModelsPanel({
 }) {
   const { lang, t } = useI18n();
   const [providers, setProviders] = useState<ModelProviderInfo[]>([]);
+  useEffect(() => {
+    window.addEventListener(MODEL_DEFAULT_CHANGED, reload);
+    return () => window.removeEventListener(MODEL_DEFAULT_CHANGED, reload);
+  }, []);
   const [drafts, setDrafts] = useState<
     Record<string, { apiKey: string; baseUrl: string; model: string }>
   >({});
@@ -17748,14 +17480,16 @@ function ModelsPanel({
     availableProviders.find((provider) => provider.id === addTargetId) ?? null;
 
   return (
-    <section className="settings-card">
-      <p className="eyebrow">Models</p>
+    <section className="settings-card ai-models">
+      <h2>{lang === "zh" ? "2 · 连接 AI" : "2 · Connect AI"}</h2>
+      <p className="ai-hint">{lang === "zh" ? "连接账号 → 找新型号 → 测试并加入。加入后，在「能力」里选择使用。" :
+        "Connect an account, find models, then test and add. Assign them in Capabilities."}</p>
       {/* Three lines became one. The rest was true and rarely needed, so it
           moved behind the same expander pattern the rows use. */}
       <p className="settings-card-copy">
         {lang === "zh"
-          ? "key 只存在这台电脑上,永不上传。"
-          : "Keys stay on this machine and are never uploaded."}
+          ? "API 可能收费。请到官网确认额度和数据政策，未核实的服务可能保留内容用于训练。"
+          : "APIs may charge. Check limits and privacy terms with each provider. Unverified services may retain data for training."}
       </p>
       <details className="settings-help">
         <summary>{lang === "zh" ? "怎么选" : "How to choose"}</summary>
@@ -17766,8 +17500,13 @@ function ModelsPanel({
         </p>
       </details>
       {error ? <p className="form-error">{error}</p> : null}
-      <div className="model-cards">
-        {cardProviders.map((provider) => (
+      {(["subscription", "api", "local"] as const).map(group => {
+        const members = cardProviders.filter(provider => (FEATURED.includes(provider.id) ? "subscription" : provider.id === "local" ? "local" : "api") === group);
+        return !members.length ? null : <section key={group}>
+        <h3 className="ai-group">{group === "subscription" ? (lang === "zh" ? "订阅" : "Subscriptions") :
+          group === "local" ? (lang === "zh" ? "本机模型" : "Local Models") : "API Key"}</h3>
+        <div className="model-cards">
+        {members.map((provider) => (
           <div
             className={
               connectTarget === provider.id
@@ -17787,20 +17526,17 @@ function ModelsPanel({
                 }
               >
                 {provider.healthy
-                  ? "Connected"
+                  ? (lang === "zh" ? "已连接" : "Connected")
                   : provider.connected
-                    ? "Needs Attention"
-                    : "Not Connected"}
+                    ? (lang === "zh" ? "需检查" : "Needs Attention")
+                    : (lang === "zh" ? "未连接" : "Not Connected")}
               </span>
               {provider.isDefault ? (
-                <span className="library-chip chip-installed">Default</span>
+                <span className="library-chip chip-installed">{lang === "zh" ? "主模型" : "Main"}</span>
               ) : null}
               {/* Free or paid, first glance, before any of the detail. */}
-              {costBadge(provider.id, lang) ? (
-                <span className="library-chip">
-                  {costBadge(provider.id, lang)}
-                </span>
-              ) : null}
+              <span className="library-chip">{group === "api" ?
+                (lang === "zh" ? "可能收费" : "May Charge") : costBadge(provider.id, lang)}</span>
             </div>
             {(() => {
               // The provider's data terms in a few words with the dated
@@ -17811,7 +17547,7 @@ function ModelsPanel({
               return (
                 <small className="model-data-facts">
                   {dataFactsBadge(provider.id, lang) ??
-                    (lang === "zh" ? "不用于训练" : "not used for training")}
+                    (lang === "zh" ? "请核对当前账号的数据政策" : "Check terms for this account")}
                   {" · "}
                   <a href={facts.sourceUrl} rel="noreferrer" target="_blank">
                     {lang === "zh" ? "来源" : "source"}, {facts.checkedAt}
@@ -17829,7 +17565,6 @@ function ModelsPanel({
                 {/* Every action in one row — find models, sign in, main, key,
                     disconnect. Test and Use sit on each found model below. */}
                 <div className="model-card-actions">
-                  {finderControls(provider)}
                   <button
                     className="capability-row-test"
                     disabled={finderState(provider.id).loading || finderState(provider.id).testing !== null
@@ -17842,9 +17577,15 @@ function ModelsPanel({
                       ? (lang === "zh" ? "查找中…" : "Checking…")
                       : (lang === "zh" ? "找新型号" : "Find New Models")}
                   </button>
-                  {provider.kind === "cli-login" && (
-                    <details className="model-finder-manual">
-                      <summary>{lang === "zh" ? "连接管理" : "Manage Connection"}</summary>
+                  <button className="capability-row-test" type="button"
+                    aria-expanded={finderState(provider.id).open}
+                    onClick={()=>patchFinder(provider.id, { open: !finderState(provider.id).open })}>
+                    {lang === "zh" ? "管理型号" : "Manage Models"} · {adopted?.adopted[provider.id]?.length ?? 0}
+                  </button>
+                  <details className="ai-manage">
+                    <summary>{lang === "zh" ? "连接管理" : "Manage Connection"}</summary>
+                    <div className="model-card-actions">
+                  {provider.kind === "cli-login" && (<>
                     <button
                       className="capability-row-test"
                       disabled={codexWaiting || codexUpdating}
@@ -17864,7 +17605,7 @@ function ModelsPanel({
                       onClick={() => void updateCodex(provider)}>
                       {codexUpdating ? (lang === "zh" ? "正在更新 Codex…" : "Updating Codex…") : (lang === "zh" ? "更新 Codex" : "Update Codex")}
                     </button>
-                    </details>
+                    </>
                   )}
                   {provider.id === "claude-sub" && (
                     <button
@@ -17931,7 +17672,10 @@ function ModelsPanel({
                       )}
                     </>
                   ) : null}
+                   </div>
+                  </details>
                 </div>
+                {finderState(provider.id).open && <div className="model-card-actions">{finderControls(provider)}</div>}
                 {provider.kind === "cli-login" ? (
                   <>
                     {/* F1 (copy pack): a cloud-provider connect surface carries
@@ -17967,7 +17711,8 @@ function ModelsPanel({
             )}
           </div>
         ))}
-      </div>
+      </div></section>;
+      })}
       {availableProviders.length > 0 ? (
         <>
           <div className="settings-card-divider" />
@@ -17990,7 +17735,7 @@ function ModelsPanel({
               ...availableProviders.map((provider) => {
                 // One badge from one table, so the dropdown and the connected
                 // cards can never disagree about what a provider costs.
-                const badge = costBadge(provider.id, lang);
+                const badge = provider.id === "local" ? costBadge(provider.id, lang) : (lang === "zh" ? "API 可能收费" : "API May Charge");
                 return {
                   label: badge ? `${provider.name} — ${badge}` : provider.name,
                   value: provider.id,
@@ -19229,6 +18974,8 @@ function SettingsPanel({
 }) {
   const { lang, setLang, t } = useI18n();
   const [instanceName, setInstanceName] = useState(settings.instanceName);
+  const [instanceSaved, setInstanceSaved] = useState(false);
+  const [savingName, setSavingName] = useState(false);
   const [agentName, setAgentName] = useState(settings.agentName || "Vaenyx");
   const [saved, setSaved] = useState(false);
   const [theme, setTheme] = useState(readStoredTheme);
@@ -19283,6 +19030,18 @@ function SettingsPanel({
   // Regrouped 2026-07-22 (Oskar): User Settings = Appearance + Account;
   // AI Settings = Identity + Connection + Models; Notifications its own tab;
   // Manual second-to-last.
+  type AiPage = "capabilities" | "models" | "apps";
+  const [aiPage, setAiPage] = useState<AiPage>(() => {
+    if (localStorage.getItem(CONNECT_MODEL_INTENT)) return "models";
+    if (localStorage.getItem("vaenyx.toolsIntent")) return "capabilities";
+    const value = new URLSearchParams(window.location.search).get("ai");
+    return value === "models" || value === "apps" ? value : "capabilities";
+  });
+  const [visited, setVisited] = useState<Set<AiPage>>(() => new Set([aiPage]));
+  function visit(page: AiPage) {
+    setVisited(previous => new Set(previous).add(page));
+    setAiPage(page);
+  }
   const [settingsTab, setSettingsTab] = useState<
     | "user"
     | "ai"
@@ -19300,7 +19059,8 @@ function SettingsPanel({
     () =>
       initialTab ??
       (localStorage.getItem(CONNECT_MODEL_INTENT) ||
-      localStorage.getItem("vaenyx.toolsIntent")
+      localStorage.getItem("vaenyx.toolsIntent") ||
+      ["capabilities", "models", "apps"].includes(new URLSearchParams(window.location.search).get("ai") ?? "")
         ? "ai"
         : "user"),
   );
@@ -19523,8 +19283,15 @@ function SettingsPanel({
       ? "user"
       : settingsTab;
 
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (activeTab === "ai") url.searchParams.set("ai", aiPage);
+    else url.searchParams.delete("ai");
+    window.history.replaceState(window.history.state, "", url);
+  }, [activeTab, aiPage]);
+
   return (
-    <div className="settings-layout">
+    <div className={activeTab === "ai" ? "settings-layout ai-settings" : "settings-layout"}>
       <nav aria-label="Settings sections" className="library-subtabs">
         <button
           className={activeTab === "user" ? "active" : ""}
@@ -19540,7 +19307,7 @@ function SettingsPanel({
               onClick={() => setSettingsTab("ai")}
               type="button"
             >
-              AI Settings
+              {lang === "zh" ? "AI 设置" : "AI Settings"}
             </button>
             <button
               className={activeTab === "tools" ? "active" : ""}
@@ -19880,65 +19647,67 @@ function SettingsPanel({
           <PhoneAccessPanel />
         </section>
       ) : null}
-      {activeTab === "ai" ? (
-        <section className="settings-card">
-          <p className="eyebrow">Visible identity</p>
-          <h2>Identity</h2>
-          <form
-            className="memory-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void updateSettings({ instanceName, agentName }).then(
-                (updated) => {
-                  onUpdate(updated);
-                  setSaved(true);
-                },
-              );
-            }}
-          >
-            <label>
-              Instance Name
-              <input
-                maxLength={100}
-                onChange={(event) => {
-                  setInstanceName(event.target.value);
-                  setSaved(false);
-                }}
-                required
-                value={instanceName}
-              />
-            </label>
-            <p className="settings-card-copy">
-              The name of this Vaenyx install. Your assistant's name lives in
-              User Settings.
-            </p>
-            <button className="primary-button" type="submit">
-              Save
+      {activeTab === "ai" && <>
+        <nav className="ai-tabs" aria-label={lang === "zh" ? "AI 设置" : "AI Settings"}>
+          {(["capabilities", "models", "apps"] as const).map((page, i) => (
+            <button key={page} type="button" aria-pressed={page === aiPage} onClick={()=>visit(page)}>
+              {(lang === "zh" ? ["能力", "模型", "连接 App"] : ["Capabilities", "Models", "App Relay"])[i]}
             </button>
-            {saved ? <p className="saved-note">Saved locally.</p> : null}
-          </form>
-        </section>
-      ) : null}
-      {activeTab === "ai" ? (
-        <CapabilitiesPanel
-          localTts={localTts}
-          onLocalTtsChanged={setLocalTts}
-          refreshKey={modelsChanged}
-        />
-      ) : null}
-      {activeTab === "ai" ? (
-        <ModelsPanel
-          localTts={localTts}
-          onConnectionsChanged={() => setModelsChanged((count) => count + 1)}
-          onLocalTtsChanged={setLocalTts}
-        />
-      ) : null}
-      {activeTab === "ai" ? <SubscriptionDoorPanel /> : null}
+          ))}
+        </nav>
+        {visited.has("capabilities") && <div className="ai-pane" hidden={aiPage !== "capabilities"}>
+          <AiAssignments revision={modelsChanged}>
+            <CapabilitiesPanel
+              localTts={localTts}
+              onLocalTtsChanged={setLocalTts}
+              refreshKey={modelsChanged}
+              visible={aiPage === "capabilities"}
+            />
+          </AiAssignments>
+        </div>}
+        {visited.has("models") && <div className="ai-pane" hidden={aiPage !== "models"}>
+          <ModelsPanel
+            localTts={localTts}
+            onConnectionsChanged={() => setModelsChanged((count) => count + 1)}
+            onLocalTtsChanged={setLocalTts}
+          />
+        </div>}
+        {visited.has("apps") && <div className="ai-pane" hidden={aiPage !== "apps"}>
+          <SubscriptionDoorPanel />
+          {!sessionMode && <details className="settings-card ai-more">
+            <summary>{lang === "zh" ? "这台 Vaenyx 的名称" : "This Vaenyx Computer"} · {settings.instanceName}</summary>
+            <form className="memory-form" onSubmit={(event) => {
+              event.preventDefault();
+              if (savingName || !instanceName.trim()) return;
+              setSavingName(true);
+              void updateSettings({ instanceName: instanceName.trim() }).then(updated => {
+                onUpdate(updated);
+                setInstanceName(updated.instanceName);
+                setInstanceSaved(true);
+              }).catch(() => {
+                setInstanceSaved(false);
+                showErrorToast(lang === "zh" ? "未能保存名称，请重试。" : "Could not save the name. Try again.");
+              }).finally(() => setSavingName(false));
+            }}>
+              <label>{lang === "zh" ? "本机名称" : "Instance Name"}
+                <input disabled={savingName} maxLength={100} onChange={event => {
+                  setInstanceName(event.target.value);
+                  setInstanceSaved(false);
+                }} required value={instanceName} />
+              </label>
+              <p className="settings-card-copy">{lang === "zh" ? "不改变电脑号码或 App 权限。助手的名字在用户设置里改。" : "Your computer number and permissions stay the same. Change the assistant name in User Settings."}</p>
+              <button className="primary-button" disabled={savingName || !instanceName.trim()} type="submit">{lang === "zh" ? "保存" : "Save"}</button>
+              {instanceSaved && <p role="status">{lang === "zh" ? "已保存" : "Saved"}</p>}
+            </form>
+          </details>}
+        </div>}
+        <small className="ai-version">v{settings.version}</small>
+      </>}
       {/* The "OpenAI / Codex connection" card is gone (Oskar, 2026-08-11):
           connecting lives in Models above, where OpenAI and Anthropic lead.
           What the card still earned its keep with — the connection tests and
           the facts list — is this Diagnostics card, last on the tab. */}
-      {activeTab === "ai" ? (
+      {activeTab === "ai" && aiPage === "models" ? (
         <section className="settings-card" id="ai-diagnostics">
           <p className="eyebrow">Advanced</p>
           <h2>Diagnostics</h2>
@@ -28975,7 +28744,10 @@ function VaenyxWorkspace({
   // A model button on the sign-in page leaves a connect intent; land straight
   // on Settings (whose Models tab picks it up) instead of the chat portal.
   const [screen, setScreen] = useState<Screen>(() =>
-    localStorage.getItem(CONNECT_MODEL_INTENT) ? "settings" : "ask-vaenyx",
+    localStorage.getItem(CONNECT_MODEL_INTENT) ||
+    (new URLSearchParams(window.location.search).get("view") === "settings" &&
+      !new URLSearchParams(window.location.search).has("chat") &&
+      !new URLSearchParams(window.location.search).has("task")) ? "settings" : "ask-vaenyx",
   );
   const [askVaenyxConversations, setAskVaenyxConversations] = useState<
     AskVaenyxConversation[]
@@ -29721,6 +29493,7 @@ function VaenyxWorkspace({
     // shortcut created while it sat in the address bar would open with it
     // forever, busting the cache on every launch.
     url.searchParams.delete("r");
+    if (screen !== "settings") url.searchParams.delete("ai");
     if (screen !== "ask-vaenyx") {
       url.searchParams.set("view", screen);
     } else if (focusedTaskId) {

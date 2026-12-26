@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
+import { setRelayDisplayName } from "../core/app-profiles.js";
 import { relayBinding } from "../core/relay-binding.js";
 import {
   personalRouting,
@@ -70,6 +71,36 @@ export function registerRelayRoutingRoutes(
           ...apiModelProofs(db, secrets, profile),
         ],
       };
+    },
+  );
+  app.put<{ Body: { displayName: string | null } }>(
+    "/v1/app-profiles/:profile/display-name",
+    {
+      schema: {
+        body: Type.Object({
+          displayName: Type.Union([Type.Null(), Type.String({ minLength: 1, maxLength: 80 })]),
+        }, { additionalProperties: false }),
+      },
+    },
+    async (req, reply) => {
+      const id = options.authorizeOwner(req, reply);
+      if (!id) return;
+      if (req.headers["x-vaenyx-action"] !== "1" ||
+          (req.headers["sec-fetch-site"] && req.headers["sec-fetch-site"] !== "same-origin"))
+        return reply.code(403).send({ error: "Same-site action required." });
+      const raw = req.body.displayName;
+      const displayName = raw === null ? null : raw.trim();
+      if (raw !== null && (!displayName || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(raw)))
+        return reply.code(400).send({ error: "Use a visible, single-line name." });
+      setRelayDisplayName(db, id, displayName);
+      recordAudit(db, {
+        actorType: "owner", actorName: "Instance Owner",
+        action: "relay.display_name", decision: "allowed",
+        reason: "Owner updated the private label of an App connection.",
+        resourceType: "relay_profile", resourceId: id,
+      });
+      reply.header("Cache-Control", "no-store");
+      return { displayName };
     },
   );
   const providerPath = "/v1/app-profiles/:profile/personal-providers";

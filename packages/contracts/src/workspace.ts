@@ -1496,6 +1496,8 @@ export const AppProfileKindSchema = Type.Union([
 
 export const AppProfileSchema = Type.Object(
   {
+    // Only the Owner's management list includes a private display label.
+    displayName: Type.Optional(Type.String()),
     id: Type.String(),
     name: Type.String(),
     tokenPrefix: Type.String(),

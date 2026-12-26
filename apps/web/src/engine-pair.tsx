@@ -15,11 +15,11 @@
 // The backup half is deliberately identical in shape and deliberately EMPTY
 // until the Owner fills it: the app never chooses a stand-in. What it does do
 // is say, on every use, that the stand-in answered and why.
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { MODEL_DEFAULT_CHANGED, useAssignments } from "./ai-assignments";
+export { MODEL_DEFAULT_CHANGED, ADOPTED_MODELS_CHANGED } from "./ai-assignments";
 
 import {
-  fetchAdoptedModels,
-  fetchEnginePair,
   setEngineChoice,
   type EngineChoiceValue,
   type EnginePairValue,
@@ -32,14 +32,6 @@ const NONE = "__none__";
 const DEFAULT_MODEL = "__default__";
 /** The server's name for "follow the main model" (engine-slots.ts). */
 export const FOLLOW_MAIN = "main";
-
-/** Fired when the MAIN model (or the Text row it feeds) changes, so the
- *  switcher under the chat box — which shows the same value from a different
- *  window — updates with it instead of showing the model chosen before. */
-export const MODEL_DEFAULT_CHANGED = "vaenyx:model-default-changed";
-/** Fired when a model is adopted or dropped under Models, so every picker
- *  offering "which model" refreshes its list. */
-export const ADOPTED_MODELS_CHANGED = "vaenyx:adopted-models-changed";
 
 /** A test belongs to the exact selection, never just the row it sits under. */
 export function engineTestKey(
@@ -87,74 +79,20 @@ export function EnginePairPicker({
 }) {
   const { lang } = useI18n();
   const zh = lang === "zh";
-  const [pair, setPair] = useState<EnginePairValue | null>(null);
-  // The main model itself, for every other row: "follow" is only offered
-  // when the main model's account can do THIS job (a text-only main model
-  // cannot suddenly see), and Text may always follow.
-  const [mainPair, setMainPair] = useState<EnginePairValue | null>(null);
-  const [models, setModels] = useState<Record<string, string[]>>({});
+  const {pairs, saved, models, refresh} = useAssignments();
+  const pair = pairs[slot];
+  const mainPair = pairs.chat;
   const [busy, setBusy] = useState<"primary" | "backup" | null>(null);
   const isMain = slot === "chat";
   const isText = slot === "text";
-
-  useEffect(() => {
-    let active = true;
-    function load() {
-      fetchEnginePair(slot)
-        .then((next) => {
-          if (active) setPair(next);
-        })
-        .catch(() => undefined);
-      if (!isMain) {
-        fetchEnginePair("chat")
-          .then((next) => {
-            if (active) setMainPair(next);
-          })
-          .catch(() => undefined);
-      }
-    }
-    load();
-    // A follower shows the main model's real answer, so it re-reads when the
-    // main model changes — from this row's neighbour or from the chat box.
-    if (!isMain) window.addEventListener(MODEL_DEFAULT_CHANGED, load);
-    return () => {
-      active = false;
-      if (!isMain) window.removeEventListener(MODEL_DEFAULT_CHANGED, load);
-    };
-  }, [slot, isMain]);
 
   function mainCanServe(which: "primary" | "backup"): boolean {
     const choice = which === "primary" ? mainPair?.primary : mainPair?.backup;
     return (
       Boolean(choice) &&
-      providerOptions.some((option) => option.value === choice?.provider)
+      providerOptions.some((option) => !option.disabled && option.value === choice?.provider)
     );
   }
-
-  // The adopted lists, all accounts at once — one small read, refreshed when
-  // Models adopts or drops one. A failure is not fatal: the model picker then
-  // offers the default and whatever is already chosen.
-  useEffect(() => {
-    let active = true;
-    function load() {
-      fetchAdoptedModels()
-        .then((result) => {
-          if (!active) return;
-          const next: Record<string, string[]> = {};
-          for (const [provider, entries] of Object.entries(result.adopted)) {
-            next[provider] = entries.map((entry) => entry.id);
-          }
-          setModels(next);
-        })
-        .catch(() => undefined);
-    }
-    load();
-    window.addEventListener(ADOPTED_MODELS_CHANGED, load);
-    return () => {
-      active = false;
-      window.removeEventListener(ADOPTED_MODELS_CHANGED, load);
-    };
-  }, []);
 
   async function save(
     which: "primary" | "backup",
@@ -175,7 +113,7 @@ export function EnginePairPicker({
                 ...(model && model !== DEFAULT_MODEL ? { model } : {}),
               },
       );
-      setPair(next);
+      saved(next);
       onChanged?.(next);
       if (isMain || isText) {
         window.dispatchEvent(new Event(MODEL_DEFAULT_CHANGED));
@@ -201,6 +139,7 @@ export function EnginePairPicker({
     provider: string | undefined,
     chosen: string | undefined,
   ): PickerOption[] | null {
+    if (slot === "voiceOutput" && (provider === "local" || provider === "browser")) return null;
     const listed = provider === "workersai" && slot === "imageOutput"
       ? ["@cf/black-forest-labs/flux-1-schnell","@cf/black-forest-labs/flux-2-klein-4b"]
       : provider ? (models[provider] ?? []) : [];
@@ -226,7 +165,10 @@ export function EnginePairPicker({
     return providerOptions.find((option) => option.value === id)?.label ?? id;
   }
 
-  if (!pair) return null;
+  if (pair === undefined) return <p role="status">{zh ? "读取中…" : "Loading…"}</p>;
+  if (!pair) return <button type="button" className="door-copy" onClick={refresh}>
+    {zh ? "重新读取" : "Retry"}
+  </button>;
 
   // "Primary" and "Backup" need no gloss — the words are the explanation
   // (Oskar, 2026-08-17). What is NOT obvious is when the backup fires, so that
@@ -252,7 +194,7 @@ export function EnginePairPicker({
         // main model on a text-only backend cannot suddenly see.
         const canServe =
           !choice ||
-          providerOptions.some((option) => option.value === choice.provider);
+          providerOptions.some((option) => !option.disabled && option.value === choice.provider);
         const modelMenu =
           choice && !follows
             ? modelOptions(choice.provider, choice.model)
@@ -302,6 +244,8 @@ export function EnginePairPicker({
                         },
                       ]
                     : []),
+                  ...(!canServe && choice && !follows && !providerOptions.some(o => o.value === choice.provider)
+                    ? [{ label: choice.provider + (zh ? " · 不可用" : " · Unavailable"), value: choice.provider, disabled: true }] : []),
                   ...providerOptions.filter(option => row.which === "primary" || !["qwen-local","windows-ocr","sd-local"].includes(option.value)),
                 ]}
                 value={providerValue}
@@ -309,7 +253,7 @@ export function EnginePairPicker({
               {choice && modelMenu ? (
                 <Picker
                   ariaLabel={`${slot} ${row.which} model`}
-                  disabled={busy !== null}
+                  disabled={busy !== null || !canServe}
                   onChange={(next) =>
                     void save(row.which, choice.provider, next)
                   }

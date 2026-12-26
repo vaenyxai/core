@@ -1447,6 +1447,17 @@ export function fetchAppProfiles(): Promise<AppProfile[]> {
   return requestJson<AppProfile[]>("/v1/app-profiles");
 }
 
+export function renameRelayApp(id: string, displayName: string | null) {
+  return requestJson<{ displayName: string | null }>(
+    "/v1/app-profiles/" + encodeURIComponent(id) + "/display-name",
+    {
+      method: "PUT",
+      headers: { "x-vaenyx-action": "1", "content-type": "application/json" },
+      body: JSON.stringify({ displayName }),
+    },
+  );
+}
+
 export function createAppProfile(
   input: CreateAppProfileRequest,
 ): Promise<CreateAppProfileResponse> {
