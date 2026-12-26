@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { computerNumber } from "../computer-number.mjs";
-import { checkPrivateAccess, renderPrivateAccess } from "../private-access.mjs";
+import { checkPrivateAccess, renderPrivateAccess, privateAccessIssue, networkMessage } from "../private-access.mjs";
 import { problem } from "../protocol.mjs";
 
 const origin = "https://my-computer.example.ts.net";
@@ -57,10 +57,61 @@ test("distinguishes outside-Tailnet, unreachable, and unrecognized responses", a
   );
 });
 
+test("offline, denied permission and a verified private refusal take priority over VPN advice", async () => {
+  let calls = 0;
+  const probe = async () => { calls++; };
+  const browser = { onLine: false, permissions: {
+    query: async ({ name }) => {
+      assert.equal(name, "local-network");
+      return { state: "denied" };
+    },
+  } };
+  const failure = problem("unreachable");
+  assert.equal(await privateAccessIssue(failure, { browser, probe }), "offline");
+  assert.equal(await privateAccessIssue(problem("authority_unavailable"), { browser, probe }), "offline");
+  browser.onLine = true;
+  assert.equal(await privateAccessIssue(problem("authority_unavailable"), { browser, probe }), "app");
+  assert.equal(await privateAccessIssue(failure, { browser, probe }), "permission");
+  assert.equal(await privateAccessIssue(problem("RELAY_TAILNET_REQUIRED"), { browser, probe }), "tailnet");
+  for (const error of [problem("unauthorized"), problem("unreachable", { unknown: true }), problem("outcome_unknown")]) {
+    assert.equal(await privateAccessIssue(error, { browser, probe }), null);
+  }
+  assert.equal(calls, 0);
+  assert.match(networkMessage("permission", cn => cn), /本地网络/);
+  for (const issue of ["offline", "permission", "tailnet", "responding", "unverified"]) {
+    assert.doesNotMatch(networkMessage(issue, (_, en) => en), /VPN/);
+  }
+});
+
+test("missing permission support does not impersonate a denial or authorize a connection", async () => {
+  const failure = problem("unreachable");
+  for (const browser of [{}, { permissions: { query() { throw new TypeError(); } } },
+    { permissions: { query: async () => ({ state: "prompt" }) } },
+    { permissions: { query: async () => ({ state: "granted" }) } }]) {
+    assert.equal(await privateAccessIssue(failure, { browser }), "network");
+    assert.equal(await privateAccessIssue(failure, { browser, probe: async () => {} }), "responding");
+    for (const [code, expected] of [["RELAY_TAILNET_REQUIRED", "tailnet"], ["private_access_unverified", "unverified"], ["unreachable", "network"]]) {
+      assert.equal(await privateAccessIssue(failure, { browser, probe: async () => { throw problem(code); } }), expected);
+    }
+    await assert.rejects(privateAccessIssue(failure, { browser, probe: async () => { throw problem("identity_changed"); } }), {code: "identity_changed"});
+  }
+});
+
+test("a diagnostic timeout aborts once, and an unexpected status is not a private refusal", async () => {
+  let signal;
+  await assert.rejects(checkPrivateAccess(origin, { timeoutMs: 15, fetcher: (_, init) => {
+    signal = init.signal;
+    return new Promise(() => {});
+  }}), {code: "unreachable"});
+  assert.equal(signal.aborted, true);
+  await assert.rejects(checkPrivateAccess(origin, { fetcher: async () =>
+    Response.json({ error: "RELAY_TAILNET_REQUIRED" }, { status: 500 }) }), {code: "private_access_unverified"});
+});
+
 function panel(options) {
   const nodes = [];
   const add = (tag, textContent) => {
-    const el = { tag, textContent, style: {}, append() {}, setAttribute() {} };
+    const el = { tag, textContent, style: {}, append() {}, replaceChildren() {}, setAttribute(name, value) { this[name] = value; } };
     nodes.push(el);
     return el;
   };
@@ -74,7 +125,8 @@ function panel(options) {
   return {
     input: nodes.find((el) => el.tag === "input"),
     help: nodes.find((el) => el.tag === "section"),
-    click: (text) => nodes.find((el) => el.textContent === text).click(),
+    issue: () => nodes.find((el) => el["data-vaenyx-issue"]),
+    click: (text) => nodes.findLast((el) => el.textContent === text).click(),
   };
 }
 
@@ -97,7 +149,7 @@ test("keeps the computer number on retries and starts approval only when reachab
   assert.equal(first.input.value, computerNumber(origin));
   assert.deepEqual(approvals, []);
   reachable = true;
-  await first.click("I’m Signed In, Continue");
+  await first.click("Check Again");
   const second = panel({ ...options, address: origin });
   await second.click("Continue");
   assert.equal(second.help.hidden, true);
@@ -105,4 +157,47 @@ test("keeps the computer number on retries and starts approval only when reachab
     [origin, false],
     [origin, false],
   ]);
+});
+
+test("compare the same computer without pairing, and preserve phone approval for an explicit retry", async () => {
+  let reachable = false;
+  const approvals = [], targets = [];
+  const ui = panel({
+    async check(address) {
+      targets.push(address);
+      if (!reachable) throw problem("unreachable");
+      return address;
+    },
+    async connect(...args) { approvals.push(args); },
+  });
+  ui.input.value = computerNumber(origin);
+  await ui.click("Approve On My Phone");
+  assert.match(ui.issue().textContent, /Another VPN may interfere/);
+  await ui.click("Check After Pausing VPN");
+  assert.match(ui.issue().textContent, /unconfirmed/);
+  await ui.click("Check Again");
+  reachable = true;
+  await ui.click("Check After Pausing VPN");
+  assert.equal(ui.issue()["data-vaenyx-issue"], "vpn-possible");
+  assert.match(ui.issue().textContent, /may conflict/);
+  assert.equal(ui.input.value, computerNumber(origin));
+  assert.deepEqual(approvals, []);
+  assert.deepEqual(targets, Array(4).fill(origin));
+  await ui.click("Check Again");
+  assert.deepEqual(approvals, [[origin, true]]);
+});
+
+test("ignore a stale comparison after the user edits the address", async () => {
+  let checkCount = 0;
+  const ui = panel({
+    async check() { checkCount++; throw problem("unreachable"); },
+    async connect() { assert.fail("unexpected approval"); },
+  });
+  ui.input.value = origin;
+  await ui.click("Continue");
+  ui.input.value = "other";
+  ui.input.oninput();
+  await ui.click("Check After Pausing VPN");
+  assert.equal(checkCount, 1);
+  assert.equal(ui.help.hidden, true);
 });

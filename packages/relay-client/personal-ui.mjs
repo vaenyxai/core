@@ -1,7 +1,7 @@
 import { privateAddress } from "./personal.mjs";
 import { problem } from "./protocol.mjs";
 import { renderAssignments } from "./assignment-ui.mjs";
-import { renderPrivateAccess } from "./private-access.mjs";
+import * as access from "./private-access.mjs";
 
 export async function finishPersonalReturn(relay, doc = globalThis.document) {
   const node = doc.getElementById("vaenyx-return");
@@ -80,6 +80,14 @@ export async function mountPersonalRelay(
         "电脑号码有误。请核对数字，或粘贴完整地址。",
         "Check the digits or paste the full address.",
       ),
+      authority_unavailable: t(
+        "暂时连不上这个 App 的账号服务，请稍后再试。",
+        "This app couldn't verify your account. Try again shortly.",
+      ),
+      session_ended: t(
+        "请重新登录这个 App，再打开 AI 设置。",
+        "Sign in to this app again and reopen AI Settings.",
+      ),
       unauthorized: t(
         "这份授权已失效，请断开后重新连接。",
         "Access expired. Disconnect and reconnect.",
@@ -152,7 +160,13 @@ export async function mountPersonalRelay(
       try {
         await action();
       } catch (e) {
-        report(e);
+        // A model action can already have refreshed the panel. Keep any
+        // unknown outcome visible, and never rerun the action as a check.
+        if (e.unknown || !["unreachable", "RELAY_TAILNET_REQUIRED"].includes(e.code)) {
+          report(e);
+        } else if (!box.querySelector("[data-vaenyx-issue]")) {
+          await connectionError(e);
+        }
       } finally {
         busy = false;
         b.textContent = label;
@@ -171,6 +185,44 @@ export async function mountPersonalRelay(
       );
     });
   }
+  async function networkHelp(error) {
+    let probe;
+    const issue = await access.privateAccessIssue?.(error, {
+      probe: relay.accessProbe && (async () => {
+        probe = await relay.accessProbe();
+        await probe();
+      }),
+    });
+    if (!issue || disposed) return false;
+    const status = add("p", "");
+    status.setAttribute("role", "status");
+    access.showIssue(status, issue, t);
+    button(t("重新检查", "Check Again"), render);
+    if (issue === "network" && probe) {
+      const group = add("div", "");
+      group.append(access.vpnComparison({
+        status, button, t, probe, active: () => !disposed && box.contains(group),
+      }));
+    }
+    return true;
+  }
+  async function connectionError(error) {
+    if (disposed) return;
+    box.replaceChildren();
+    add("strong", "Vaenyx · " + t("账号 ", "Account ") + relay.account);
+    try {
+      if (await networkHelp(error)) {
+        forget();
+        return;
+      }
+      report(error);
+    } catch (reason) {
+      report(reason);
+    }
+    if (disposed) return;
+    button(t("重新检查", "Check Again"), render);
+    forget();
+  }
   async function render() {
     if (disposed) return;
     note.textContent = "";
@@ -180,10 +232,7 @@ export async function mountPersonalRelay(
     try {
       s = await relay.status(job);
     } catch (e) {
-      report(e);
-      button(t("重新检查", "Check Again"), render);
-      forget();
-      return;
+      return connectionError(e);
     }
     if (disposed) return;
     if (!s.connected) {
@@ -195,7 +244,7 @@ export async function mountPersonalRelay(
         });
         return;
       }
-      renderPrivateAccess({
+      access.renderPrivateAccess({
         add,
         button,
         t,

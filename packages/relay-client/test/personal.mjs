@@ -54,7 +54,7 @@ function fixture(jobs) {
         if (inject) {
           const fn = inject;
           inject = null;
-          return fn();
+          return fn(init);
         }
         const scope = context().scope;
         if (path.endsWith("/exchange")) {
@@ -150,6 +150,42 @@ function fixture(jobs) {
     },
   };
 }
+test("a saved access probe only checks the paired origin anonymously, and expires on account change", async () => {
+  const f = fixture();
+  const app = await f.pair(one);
+  const probe = await app.accessProbe();
+  const before = f.calls.length;
+  f.next(init => {
+    assert.equal(init.headers, undefined);
+    assert.equal(init.method, "GET");
+    assert.equal(init.referrerPolicy, "no-referrer");
+    assert.equal(init.cache, "no-store");
+    return globalThis.Response.json({ error: "RELAY_PROFILE_REQUIRED" }, { status: 401 });
+  });
+  assert.equal(await probe(), undefined);
+  assert.deepEqual(f.calls.slice(before), [{ pc: one, path: "/v1/relay/profile", payload: null, query: "" }]);
+  assert.equal((await app.status()).connected, true);
+  f.next(() => {
+    f.switchTo("b");
+    return globalThis.Response.json({ error: "RELAY_PROFILE_REQUIRED" }, { status: 401 });
+  });
+  await assert.rejects(probe(), { code: "identity_changed" });
+  const last = f.calls.length;
+  await assert.rejects(probe(), { code: "identity_changed" });
+  assert.equal(f.calls.length, last);
+});
+
+test("disconnect invalidates an in-memory VPN comparison", async () => {
+  const f = fixture();
+  const app = await f.pair(one);
+  const probe = await app.accessProbe();
+  await app.disconnect();
+  const last = f.calls.length;
+  await assert.rejects(probe(), { code: "connection_changed" });
+  await assert.rejects(app.accessProbe(), { code: "unconfigured" });
+  assert.equal(f.calls.length, last);
+});
+
 test("one existing connection refreshes provider choices and keeps the other task on its original model", async () => {
   const f = fixture([
     { id: "classify", label: "Classify", capability: "text_analysis" },

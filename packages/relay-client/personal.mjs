@@ -104,6 +104,22 @@ export async function createPersonalRelay({
     }
     return result;
   }
+  // Pin both checks to the same authorized account, PC and vault revision.
+  // Load the web preflight only for connection troubleshooting.
+  async function accessProbe() {
+    const snapshot = await check();
+    if (!snapshot.data.connection) throw problem("unconfigured");
+    const address = privateAddress(snapshot.data.connection.relay_origin);
+    const { checkPrivateAccess } = await import("./private-access.mjs");
+    return async () => {
+      await check(snapshot);
+      try {
+        await checkPrivateAccess(address, { fetcher, timeoutMs: 4000 });
+      } finally {
+        await check(snapshot);
+      }
+    };
+  }
   async function readRouting(snapshot) {
     const route = await send(snapshot, "/v1/relay/routing");
     if (
@@ -300,6 +316,7 @@ export async function createPersonalRelay({
   }
   return {
     status,
+    accessProbe,
     models,
     test,
     choose,

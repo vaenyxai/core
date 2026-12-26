@@ -921,8 +921,12 @@ Read this inside the app: **Settings → Manual**.
   The number represents this
   address and changes with it. Keep both private. No lookup service is involved.
   On the web, select **Continue**. If the connection succeeds, proceed to approval.
-  Otherwise follow the setup or sign-in instructions for Tailscale, then return
-  and select **I’m Signed In, Continue**. Other apps on the same computer reuse
+  If it fails, follow the advice and select **Check Again**. Your number or
+  existing connection stays in place. If the app suggests a possible VPN conflict,
+  keep Tailscale on. Only if safe, pause the other VPN briefly, select **Check
+  After Pausing VPN**, then resume it. This checks the same computer without
+  sending a task. A successful check suggests a possible conflict, but cannot
+  identify the VPN. Other apps on the same computer reuse
   Tailscale and each ask for their own approval once.
   Check the receiving website and the last
   eight characters of your account reference. Approve on Vaenyx. No key to copy.
@@ -1253,7 +1257,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.47-dev** · last updated 2026-12-26.
+Manual for **v0.4.14.48-dev** · last updated 2026-12-26.
 Keep this file up to date whenever a feature changes.
 
 

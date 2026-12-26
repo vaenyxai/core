@@ -29,7 +29,7 @@ the SDK source, manifests or synchronization process.
 
 ## Personal Connection In A Browser
 
-Sync client 1.8.0 with `scripts/Vaenyx-Sync-Relay-Client.mjs` into a pinned
+Sync client 1.9.0 with `scripts/Vaenyx-Sync-Relay-Client.mjs` into a pinned
 first-party module directory. Each household connects its own computer.
 Use a dedicated HTTPS settings page with `Referrer-Policy: strict-origin`.
 Allow the user's approved HTTPS Tailscale origin for form submission and
@@ -90,7 +90,14 @@ The number field also accepts the address. Both are resolved locally.
 Never submit a number to a remote lookup service or treat it as authorization.
 The shared panel checks private access on Continue, without credentials or a
 new approval request. If the check fails, the input stays in the open panel
-while the user follows the official Windows setup link and returns to retry.
+for Check Again. The panel separates offline hints, a denied local-network
+permission, a private-network refusal, and an unrecognized response. If a
+saved connection fails to load over the network, it can make one anonymous
+four-second check to that same PC. A user can compare after pausing another
+VPN when safe. A change in reachability suggests a possible conflict only.
+Neither the check nor the comparison submits a job, edits network settings,
+or discards a grant. Ship the pinned modules together and refresh your app's
+asset cache when upgrading. No new permission or external service is needed.
 The check recognizes the existing private `/v1/relay/profile` response. Give
 the browser time to ask for local-network permission before starting approval.
 Apps can supply `beforeConnect` to stop navigation when they have unsaved edits.
