@@ -32,5 +32,14 @@ export function codexTurnFailure(
   ) {
     return new OwnerDiagnosticError("CODEX_NOT_LOGGED_IN", detail);
   }
-  return new OwnerDiagnosticError("CODEX_TURN_FAILED", detail);
+  const categories: [RegExp, string][] = [
+    [/usage limit|quota|out of credits|insufficient credits/i, "CODEX_QUOTA"],
+    [/rate limit|too many requests|\b429\b/i, "CODEX_RATE_LIMIT"],
+    [/forbidden|access denied|\b403\b/i, "CODEX_ACCESS_DENIED"],
+    [/connection|network|stream disconnected|timed out|dns/i, "CODEX_NETWORK"],
+    [/invalid request|bad request|\b400\b/i, "CODEX_INVALID_REQUEST"],
+    [/server error|service unavailable|\b50[0-4]\b/i, "CODEX_SERVER_ERROR"],
+  ];
+  const category = categories.find(([pattern]) => pattern.test(detail));
+  return new OwnerDiagnosticError(category?.[1] ?? "CODEX_TURN_FAILED", detail);
 }

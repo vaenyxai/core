@@ -467,6 +467,15 @@ describe("the subscription door", () => {
     ).toBe("RELAY_ENGINE_FAILED:claude-cli");
   });
 
+  it("reports stable Codex failure categories without disclosing the diagnostic", () => {
+    expect(publicRelayError(new Error("CODEX_NOT_LOGGED_IN"), "openai-cli"))
+      .toBe("RELAY_NOT_SIGNED_IN:openai-cli");
+    expect(publicRelayError(new Error("CODEX_TURN_FAILED"), "openai-cli"))
+      .toBe("RELAY_CODEX_TURN_FAILED");
+    expect(publicRelayError(new Error("CODEX_TURN_FAILED:private"), "openai-cli"))
+      .toBe("RELAY_ENGINE_FAILED:openai-cli");
+  });
+
   it("an engine the profile has not connected refuses by name", async () => {
     const database = createTestDatabase();
     writeRelayConfig(database, OPEN_DOOR);

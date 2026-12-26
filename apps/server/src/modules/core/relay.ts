@@ -1799,6 +1799,27 @@ export function publicRelayError(error: unknown, engine: RelayEngine): string {
   )
     return error.message;
   const raw = error instanceof Error ? error.message : "";
+  // Expose only stable categories. Provider errors may contain private paths or keys.
+  if (engine === "openai-cli") {
+    const failures = new Map([
+      ["CODEX_NOT_LOGGED_IN", "RELAY_NOT_SIGNED_IN:openai-cli"],
+      ["CODEX_THREAD_START_FAILED", "RELAY_CODEX_THREAD_START_FAILED"],
+      ["CODEX_TURN_FAILED", "RELAY_CODEX_TURN_FAILED"],
+      ["CODEX_TURN_CANCELLED", "RELAY_CODEX_TURN_CANCELLED"],
+      ["CODEX_RETURNED_NO_ANSWER", "RELAY_CODEX_EMPTY_RESPONSE"],
+      ["CODEX_CHAT_BOUNDARY_VIOLATION", "RELAY_CODEX_TOOL_BLOCKED"],
+      ["CODEX_START_FAILED", "RELAY_CODEX_START_FAILED"],
+      ["CODEX_RATE_LIMIT", "RELAY_CODEX_RATE_LIMIT"],
+      ["CODEX_QUOTA", "RELAY_CODEX_QUOTA"],
+      ["CODEX_NETWORK", "RELAY_CODEX_NETWORK"],
+      ["CODEX_ACCESS_DENIED", "RELAY_CODEX_ACCESS_DENIED"],
+      ["CODEX_SERVER_ERROR", "RELAY_CODEX_SERVER_ERROR"],
+      ["CODEX_INVALID_REQUEST", "RELAY_CODEX_INVALID_REQUEST"],
+    ]);
+    const known = failures.get(raw);
+    if (known) return known;
+    if (/^CODEX_EXITED_(?:[0-9]+|UNKNOWN)$/.test(raw)) return "RELAY_CODEX_EXITED";
+  }
   const exact = new Set([
     "RELAY_OFF",
     "RELAY_RESEARCH_LIMIT_EXCEEDED",
