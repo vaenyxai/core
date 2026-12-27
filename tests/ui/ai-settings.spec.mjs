@@ -231,18 +231,83 @@ test("AI settings separate assignments, provider management and personal app acc
   await button("Assign").click();
   await expect(page.getByText("Manage Models",{exact:true})).toHaveCount(0);
   await expect(page.locator(".assign-library")).toHaveCount(0);
-  await json("models/providers/codex/catalogue", {models:["gpt-6.2-sol","sample-new"]});
-  await row("chat").locator('[data-side="primary"]').getByRole("button",{name:"Change"}).click();
-  const library = row("chat").locator(".assign-library");
-  await library.getByRole("button",{name:"Find New Models"}).click();
-  await expect(library).toContainText("sample-new");
-  await expect(row("chat").getByRole("button",{name:"Test & Save"})).toHaveCount(0);
+  const codexList = "models/providers/codex/catalogue";
+  const longId = "sample-" + "long".repeat(23);
+  await json(codexList, {models:["gpt-6.2-sol","sample-new","sample-new", longId]});
+  const main = row("chat").locator('[data-side="primary"]');
+  await main.getByRole("button",{name:"Change"}).click();
+  const find = button("Find New Models");
+  const model = button("chat primary model");
+  const beforeFind = calls.length;
+  const path = main.locator(".assign-path");
+  await expect(model).toHaveText("gpt-6.2-sol");
+  await find.click();
+  await expect(main).toContainText("2 new in the model list");
+  await expect(button("Back To Selection")).toHaveCount(0);
+  await expect(path.locator(".picker")).toHaveCount(3);
+  await expect(button("chat primary type")).toHaveText("Subscription");
+  await expect(button("chat primary provider")).toHaveText("ChatGPT (Codex)");
+  await expect(model).toHaveText("gpt-6.2-sol");
+  await expect(button("Test & Save")).toBeVisible();
   await alignTabs();
-  await page.screenshot({path:info.outputPath("finder-desktop.png"), scale:"css"});
-  await button("Back To Selection").click();
-  await expect(row("chat").getByRole("button",{name:"Test & Save"})).toBeVisible();
-  await row("chat").getByRole("button",{name:"Cancel",exact:true}).click();
-  await expect(library).toHaveCount(0);
+  await page.mouse.move(0,0);
+  await page.screenshot({path:info.outputPath("finder-desktop.png"),scale:"css"});
+  await model.press("Enter");
+  await expect(page.getByRole("option",{name:"gpt-6.2-sol"})).toHaveCount(1);
+  const fresh = page.getByRole("option",{name:"sample-new · New",exact:true});
+  await expect(fresh).toHaveCount(1);
+
+  await fresh.click();
+  await expect(model).toHaveText("sample-new · New");
+  await expect(button("Test And Add")).toBeVisible();
+  await expect(button("Test & Save")).toHaveCount(0);
+  await page.route("**/v1/" + codexList, r => r.fulfill({ status:503, json:{error:"Sample catalogue unavailable"} }),{times:1});
+  await find.click();
+  await expect(main).toContainText("Sample catalogue unavailable");
+  await expect(model).toHaveText("sample-new · New");
+  await find.click();
+  await expect(main).toContainText("2 new in the model list");
+  await expect(model).toHaveText("sample-new · New");
+  await model.click();
+  await page.getByRole("option",{name:longId + " · New"}).click();
+  for(const width of [320,390]) {
+    await page.setViewportSize({width,height:820});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await model.click();
+    await expect(fresh).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.keyboard.press("Escape");
+  }
+  await page.setViewportSize({width:1440,height:1040});
+  await model.click();
+  await page.getByRole("option",{name:"Enter Model ID…"}).click();
+  await page.getByRole("textbox",{name:"Model ID"}).fill("sample-manual");
+  await button("Add To Test").click();
+  await expect(model).toContainText("sample-manual");
+  await button("chat primary provider").click();
+  await page.getByRole("option",{name:"Claude",exact:true}).click();
+  await model.click();
+  await expect(fresh).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await main.getByRole("button",{name:"Cancel",exact:true}).click();
+  expect(calls).toHaveLength(beforeFind);
+  await expect(main).toContainText("gpt-6.2-sol");
+  await expect(main.locator(".assign-editor")).toHaveCount(0);
+  const secondary = row("chat").locator('[data-side="backup"]');
+  await json("models/providers/claude-sub/catalogue",{models:["claude-opus","claude-sonnet","sample-opus-2","sample-sonnet-2"]});
+  await secondary.getByRole("button",{name:"Change"}).click();
+  const backupModel = button("chat backup model");
+  await find.click();
+  await expect(secondary).toContainText("2 new in the model list");
+  await expect(backupModel).toHaveText("claude-opus");
+  await alignTabs();
+  await page.mouse.move(0,0);
+  await backupModel.click();
+  await expect(page.getByRole("option",{name:"sample-opus-2 · New"})).toBeVisible();
+  await page.screenshot({path:info.outputPath("finder-menu.png"),scale:"css"});
+  await page.keyboard.press("Escape");
+  await secondary.getByRole("button",{name:"Cancel",exact:true}).click();
+  expect(calls).toHaveLength(beforeFind);
   const created = await page.request.post(
     new URL("/v1/app-profiles", page.url()).href,
     { data: { kind: "relay", name: "Sample Mail" } },
@@ -585,6 +650,44 @@ test("AI settings separate assignments, provider management and personal app acc
   }
   expect(audioCalls).toEqual([["primary","gemini"],["backup","workersai"],["primary","groq"],["backup","openai"]]);
 
+  // Only an explicit admission can expand the approved list. Never save a job here.
+  const testUrl = "models/providers/codex/models/test";
+  const originalWrites = calls.length;
+  await main.getByRole("button",{name:"Change"}).click();
+  await find.click();
+  await expect(main).toContainText("new in the model list");
+  await model.click();
+  await fresh.click();
+  const admission = {requestedModel:"sample-new",model:"sample-new",timestamp:new Date().toISOString(),durationMs:150,status:"ok"};
+  await json(testUrl,{...admission,status:"failed",message:"Sample declined"});
+  await button("Test And Add").click();
+  await expect(main).toContainText("Sample declined");
+  await expect(button("Test & Save")).toHaveCount(0);
+  const approved = {adopted:{codex:[{id:"gpt-6.2-sol"},{id:"sample-new"}],"claude-sub":[{id:"claude-sonnet"}]},tests:{codex:{"sample-new":admission}}};
+  await json("models/adopted",approved);
+  await page.route("**/v1/"+testUrl,route=>{
+    expect(route.request().postDataJSON()).toEqual({model:"sample-new",join:true});
+    return route.fulfill({json:admission});
+  });
+  await button("Test And Add").click();
+  await expect(model).toHaveText("sample-new");
+  await expect(button("Test & Save")).toBeVisible();
+  await expect(button("Archive")).toBeVisible();
+  const archiveUrl = "models/providers/codex/models/unadopt";
+  const archived = {...approved,adopted:{...approved.adopted,codex:[{id:"gpt-6.2-sol"}]},archived:{codex:["sample-new"]}};
+  await json("models/adopted",archived);
+  await json(archiveUrl,archived);
+  await button("Archive").click();
+  await expect(model).toHaveText("gpt-6.2-sol");
+  await model.click();
+  await page.getByRole("option",{name:"sample-new · Archived"}).click();
+  await expect(button("Test And Restore")).toBeVisible();
+  await json("models/adopted",approved);
+  await button("Test And Restore").click();
+  await expect(model).toHaveText("sample-new");
+  await main.getByRole("button",{name:"Cancel",exact:true}).click();
+  await expect(main).toContainText("gpt-6.2-sol");
+  expect(calls.slice(originalWrites)).toEqual([testUrl,testUrl,archiveUrl,testUrl].map(url=>"/v1/"+url));
   // Start with no connections. All provider writes stay in this fixture.
   const beforeSetup = calls.length;
   let fixture = providers.map((p) => ({ ...p, connected: false, healthy: false }));
@@ -671,6 +774,14 @@ test("AI settings separate assignments, provider management and personal app acc
   await page
     .locator(".ai-settings")
     .screenshot({ path: info.outputPath("zh.png") });
+  await secondary.getByRole("button",{name:"更改"}).click();
+  await button("找新型号").click();
+  await expect(secondary).toContainText("型号列表新增 2 个候选");
+  await expect(backupModel).toHaveText("claude-opus");
+  await backupModel.click();
+  await page.getByRole("option",{name:"sample-opus-2 · 候选"}).click();
+  await expect(button("测试并加入")).toBeVisible();
+  await secondary.getByRole("button",{name:"取消",exact:true}).click();
   const id = "r".repeat(43);
   const origin = "https://example.test";
   const target = origin + "/auth/vaenyx/personal-return";

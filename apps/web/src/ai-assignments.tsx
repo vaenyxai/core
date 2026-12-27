@@ -10,6 +10,7 @@ import {
   fetchAdoptedModels,
   fetchEnginePair,
   type EnginePairValue,
+  type AdoptedModelsValue,
 } from "./api";
 
 export const MODEL_DEFAULT_CHANGED = "vaenyx:model-default-changed";
@@ -26,7 +27,9 @@ const slots = [
 type Pairs = Record<string, EnginePairValue | null | undefined>;
 const Assignments = createContext<{
   pairs: Pairs;
-  models: Record<string, string[]>;
+  reloadCatalogue: () => Promise<AdoptedModelsValue>;
+  revision: number;
+  catalogue: AdoptedModelsValue | null;
   saved: (value: EnginePairValue) => void;
   refresh: () => void;
 } | null>(null);
@@ -46,9 +49,16 @@ export function AiAssignments({
   children: ReactNode;
 }) {
   const [pairs, setPairs] = useState<Pairs>({});
-  const [models, setModels] = useState<Record<string, string[]>>({});
+  const [catalogueData, setCatalogueData] = useState<AdoptedModelsValue | null>(null);
   const [retry, setRetry] = useState(0);
   const pending = useRef<Record<string, symbol>>({});
+  const sequence = useRef(0);
+  async function reloadCatalogue() {
+    const request = ++sequence.current;
+    const result = await fetchAdoptedModels();
+    if (request === sequence.current) setCatalogueData(result);
+    return result;
+  }
   useEffect(() => {
     let active = true;
     function load() {
@@ -62,31 +72,13 @@ export function AiAssignments({
           });
       }
     }
-    let catalogue = 0;
-    function adopted() {
-      const request = ++catalogue;
-      void fetchAdoptedModels()
-        .then((result) => {
-          if (!active || request !== catalogue) return;
-          setModels(
-            Object.fromEntries(
-              Object.entries(result.adopted).map(([id, entries]) => [
-                id,
-                entries.map((entry) => entry.id),
-              ]),
-            ),
-          );
-        })
-        .catch(() => undefined);
-    }
     load();
-    adopted();
+    void reloadCatalogue().catch(() => undefined);
     window.addEventListener(MODEL_DEFAULT_CHANGED, load);
-    window.addEventListener(ADOPTED_MODELS_CHANGED, adopted);
     return () => {
       active = false;
+      sequence.current++;
       window.removeEventListener(MODEL_DEFAULT_CHANGED, load);
-      window.removeEventListener(ADOPTED_MODELS_CHANGED, adopted);
     };
   }, [revision, retry]);
   function saved(pair: EnginePairValue) {
@@ -95,7 +87,7 @@ export function AiAssignments({
   }
   return (
     <Assignments.Provider
-      value={{ pairs, models, saved, refresh: () => setRetry((n) => n + 1) }}
+      value={{ pairs, revision, reloadCatalogue, catalogue: catalogueData, saved, refresh: () => setRetry((n) => n + 1) }}
     >
       {children}
     </Assignments.Provider>

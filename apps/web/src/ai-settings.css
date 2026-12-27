@@ -302,15 +302,15 @@
 .cap-group .ai-row {
   display: grid;
   grid-template-columns: 140px minmax(0,1fr);
-  gap: 12px;
+  gap: 10px;
   align-items: start;
-  padding: 6px 0;
+  padding: 5px 0;
 }
 .cap-group .ai-row:last-child { border-bottom: 0; }
 .assign-title { display: grid; align-content: start; padding-top: 8px; gap: 4px; }
 .ai-settings .assign-title :is(.ai-switch,.ai-always) { justify-content: flex-start; }
 .ai-settings .assign-title .ai-switch { flex-direction: row-reverse; justify-content: flex-end; }
-.assign-shared,.assign-actions,.assign-line,.assign-path,.assign-library .model-card-actions {
+.assign-shared,.assign-actions,.assign-line,.assign-path,.assign-manual {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -323,19 +323,16 @@
 .cap-group .engine-pair-result { min-width: 0; }
 .engine-pair:not(:has(.assign-editor)) + .assignment-extras { display: none; }
 .assign-editor { background: var(--bg-raised); padding: 8px; border-radius: 10px; }
-.assign-library { grid-column: 1/-1; min-width: 0; }
 @media (max-width: 720px) {
   .cap-group .ai-row { grid-template-columns: minmax(0,1fr); gap: 0; }
   .assign-title { display: flex; align-items: center; justify-content: space-between; padding: 0; }
 }
-.assign-library .model-card-actions {margin:4px 0}
-.assign-library .picker {min-width:0; flex:1 1 200px}
 .ai-settings .engine-pair .engine-pair-side {gap:2px;grid-template-columns:minmax(0,1fr)}
 .ai-settings .assign-line {gap:8px; min-height:44px}
 .assign-line strong {min-width:5.75em; font-size:.9rem;color:var(--text-muted);font-weight:500}
 .assign-line>span {flex:1 1 100px; min-width:0; overflow-wrap:anywhere}
 .assign-actions {margin-left:auto; gap:4px}
-.ai-settings .assign-actions button,.ai-settings .assign-library .model-card-actions > button {
+.ai-settings .assign-actions button {
   min-height:44px; padding:5px 11px; font-size:.9rem; border-radius:12px; background:transparent; border:1px solid var(--border); color:var(--text); cursor:pointer;
 }
 .ai-settings .assign-actions button.assign-save {background:var(--accent);color:var(--on-accent,#201916)}
@@ -343,8 +340,7 @@
 .assign-path,.assign-editor label,.assign-editor small[role] {grid-column:1/-1}
 .assign-editor .assign-actions {grid-column:2}
 .assign-editor .picker-button {font-size:var(--fs-sm)}
-.assign-editor:has(input) small {grid-column:1/-1}
-.assign-library small {display:block;margin:4px 0}
+.assign-editor:has(input[type=checkbox]) small {grid-column:1/-1}
 .assign-editor label {font-size:var(--fs-sm)}
 .assign-editor label input {margin-right:8px;accent-color:var(--accent)}
 @media(max-width:600px){
@@ -352,9 +348,9 @@
   .assign-editor .assign-actions {grid-column:1}
 }
 .assign-editor small:empty {display:none}
-.assign-editor small,.assign-line small,.assign-library small {opacity:.8;overflow-wrap:anywhere}
+.assign-editor small,.assign-line small {opacity:.8;overflow-wrap:anywhere}
 .assign-path .picker {flex:1 1 135px;min-width:0}
-.assign-path .picker:last-child {flex-grow:1.5}
+.assign-path .picker:last-of-type {flex-grow:1.5}
 @media(max-width:600px){
   .assign-line .assign-actions {justify-content:flex-end}
   .ai-settings .assign-line {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 4px;padding:4px 0}
@@ -369,7 +365,7 @@
   box-shadow: inset 0 0 0 2px var(--accent);
   filter: brightness(1.16);
 }
-#engines :is(.assign-shared, .assign-actions, .assign-library, .assign-folders) button:not(.picker-button,.picker-option,.assign-save) {
+#engines :is(.assign-shared, .assign-actions, .assign-path, .assign-manual, .assign-folders) button:not(.picker-button,.picker-option,.assign-save) {
   min-height: 44px;
   padding: 5px 12px;
   border: 1px solid color-mix(in srgb, var(--text) 23%, transparent);
@@ -382,7 +378,7 @@
   width: auto;
   height: auto;
 }
-#engines :is(.assign-shared, .assign-actions, .assign-library, .assign-folders) button:not(.assign-save):hover:enabled {
+#engines :is(.assign-shared, .assign-actions, .assign-path, .assign-manual, .assign-folders) button:not(.assign-save):hover:enabled {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
@@ -390,7 +386,6 @@
 #engines .assign-line .assign-actions button { min-width: 74px; }
 #engines .assign-line .assign-actions button:last-child { min-width: 88px; }
 #engines .assign-actions { gap: 6px; }
-#engines .assign-line { padding-block: 2px; }
 #engines .assign-shared { justify-content: flex-end; }
 .assign-shared > span { margin-right: auto; }
 #engines .assign-shared .door-copy { margin-right: auto; }
@@ -404,20 +399,33 @@
 .assign-folders .door-list form { width: 100%; flex-wrap: wrap; }
 .assign-folders .door-list input { min-width: 0; height: 44px; flex: 1 1 130px; }
 .assign-folders .door-chip { max-width: 100%; }
-.finder-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.finder-bar strong { margin-right: auto; font-size: var(--fs-sm); }
-.assign-editor:has(.assign-library[data-open=true]) > :not(.assign-library),
-.engine-pair:has(.assign-library[data-open=true]) + .assignment-extras { display: none; }
-.assign-library .model-card-actions { justify-content: flex-end; }
-.assign-library [role=status] p { margin: 4px 0; font-size: var(--fs-sm); }
+/* Discovery extends the existing model picker without replacing the editor. */
+#engines .cap-group { font-size: var(--fs-base); line-height: 1.4; }
+#engines .assign-title > strong { font-size: var(--fs-base); font-weight: 600; }
+#engines .assign-line strong, #engines .assign-line small,
+#engines .assign-editor :is(small,.picker-option,.assign-save) { font-size: var(--fs-sm); }
+#engines .assign-editor .assign-actions button.assign-clear:not(.assign-save) { color: var(--err); border-color: currentColor; }
+#engines .assign-line { padding-block: 0; }
+#engines .engine-pair-side { gap: 0; }
+#engines .assign-editor { margin-block: 3px; gap: 5px 8px; }
+#engines .assign-editor .picker-menu { width: 100%; }
+#engines .assign-editor .picker-option { padding: 5px 8px; }
+.assign-manual { grid-column: 1/-1; }
+.assign-manual input { flex: 1 1 110px; min-width: 0; min-height: 44px; }
+.assign-path .assign-library { margin-left: auto; }
+#engines .assign-editor .assign-actions { justify-content: flex-end; }
+#engines .assign-editor .assign-actions button:last-child { min-width: 88px; }
+#engines .discovery-status { color: var(--text); }
+@media(max-width: 1000px) {
+  #engines .assign-editor .assign-actions { grid-column: 1/-1; }
+  #engines .assign-editor > small { grid-column: 1/-1; }
+}
 @media(min-width: 900px) {
-  .assign-editor:has(.assign-library[data-open=false]) .assign-path { grid-column: 1; }
-  .assign-library[data-open=false] { grid-column: 2; }
   .assign-path .picker { flex-basis: 100px; }
 }
 @media(max-width: 600px) {
   #engines .assign-line .assign-actions button { min-width: 48px; padding-inline: 7px; }
   #engines .assign-line .assign-actions button:last-child { min-width: 68px; }
-  .assign-library .picker { flex-basis: 100%; }
+  .assign-path .assign-library { margin-left: 0; flex: 1; }
   .assign-folders .door-list { max-width: 100%; }
 }

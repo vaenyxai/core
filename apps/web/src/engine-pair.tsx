@@ -12,6 +12,7 @@ import {
 } from "./api";
 import { useI18n } from "./i18n";
 import { Picker, type PickerOption } from "./picker";
+import { useModelDiscovery } from "./model-discovery";
 import { showErrorToast } from "./toast";
 
 const NONE = "__none__";
@@ -45,7 +46,7 @@ function matches(a?: Choice | null, b?: Choice | null) {
 export function EnginePairPicker({
   slot,
   providerOptions,
-  catalogue,
+  connected,
   accountModels,
   onChanged,
   renderUnder,
@@ -56,7 +57,7 @@ export function EnginePairPicker({
 }: {
   slot: string;
   providerOptions: PickerOption[];
-  catalogue: (providerId: string) => React.ReactNode;
+  connected: string[];
   accountModels: Record<string, string | undefined>;
   onChanged?: (pair: EnginePairValue) => void;
   renderUnder?: (side: Side, providerId: string | null) => React.ReactNode;
@@ -66,7 +67,8 @@ export function EnginePairPicker({
   locked: boolean;
 }) {
   const zh = useI18n().lang === "zh";
-  const { pairs, saved, models, refresh } = useAssignments();
+  const { pairs, saved, catalogue, refresh } = useAssignments();
+  const discovery = useModelDiscovery();
   const pair = pairs[slot];
   const [edit, setEdit] = useState<Side | null>(null);
   const [source, setSource] = useState("");
@@ -151,7 +153,7 @@ export function EnginePairPicker({
         ]
       : ["chat", "text", "vision"].includes(slot) &&
           !localOnly.includes(provider)
-        ? (models[provider] ?? [])
+        ? (catalogue?.adopted[provider]?.map(entry => entry.id) ?? [])
         : [];
   const old =
     edit && pair[edit]?.provider === provider ? pair[edit]?.model : undefined;
@@ -172,6 +174,10 @@ export function EnginePairPicker({
       (other.model || account) === (id === DEFAULT_MODEL ? account : id)
     );
   }
+  const finder = edit && selected && !selected.disabled && connected.includes(provider) &&
+    !localOnly.includes(provider) && ["chat", "text", "vision"].includes(slot)
+    ? discovery(provider, model, ids, id => pick(provider, id || old || account || DEFAULT_MODEL), busy || locked)
+    : null;
   const choices = [...(pinnedMain ? [] : [DEFAULT_MODEL]), ...ids].map(
     (id) => ({
       value: id,
@@ -184,6 +190,9 @@ export function EnginePairPicker({
       disabled: repeats(id),
     }),
   );
+  for (const option of finder?.options ?? []) {
+    choices.push({ ...option, disabled: repeats(option.value) });
+  }
   const following = source === FOLLOW_MAIN;
   const off = source === NONE;
   const draft = off
@@ -205,7 +214,7 @@ export function EnginePairPicker({
       ((localOnly.includes(provider) ||
         (slot === "voiceOutput" && ["local", "browser"].includes(provider))) &&
         provider !== primary));
-  const disabled = busy || locked;
+  const disabled = busy || locked || !!finder?.busy;
   function pick(id: string, pinned?: string) {
     setProvider(id);
     setModel(
@@ -228,6 +237,7 @@ export function EnginePairPicker({
     pick(choice?.provider ?? "", choice?.model);
   }
   async function apply(which: Side, value: Choice | null) {
+    if (finder?.busy || (value && finder?.candidate)) return;
     setBusy(true);
     setNotice("");
     try {
@@ -352,13 +362,13 @@ export function EnginePairPicker({
                       ariaLabel={prefix + "model"}
                       value={model}
                       disabled={disabled}
-                      options={choices}
-                      onChange={(id) => pick(provider, id)}
+                      options={[...choices, ...(finder?.manualOption ?? [])]}
+                      onChange={finder?.choose ?? ((id) => pick(provider, id))}
                     />
                   )}
+                  {finder?.find}
                 </div>
-                {selected && !following && !selected.disabled && !localOnly.includes(provider) &&
-                  ["chat", "text", "vision"].includes(slot) && catalogue(provider)}
+                {finder?.manual}
                 {following && (
                   <small>
                     {main
@@ -375,6 +385,7 @@ export function EnginePairPicker({
                       ?.label.split(" · ")
                       .slice(1)
                       .join(" · ")}
+                    {finder?.status}
                   </small>
                 )}
                 {duplicate && (
@@ -412,20 +423,22 @@ export function EnginePairPicker({
                   </small>
                 )}
                 <div className="assign-actions">
+                  {finder?.archive}
                   {side === "backup" && (choice || pair.follows?.backup) && (
                     <button
                       type="button"
                       disabled={disabled}
+                      className="assign-clear"
                       onClick={() => void apply(side, null)}
                     >
                       {zh ? "清除" : "Clear"}
                     </button>
                   )}
-                  <button
+                  {finder?.candidate ? finder.admit(disabled || !draft || duplicate || (needsConsent && !consent)) : <button
                     className="assign-save"
                     type="button"
                     disabled={
-                      busy ||
+                      busy || !!finder?.busy ||
                       (!off &&
                         (locked ||
                           !draft ||
@@ -450,10 +463,10 @@ export function EnginePairPicker({
                         : zh
                           ? "测试并保存"
                           : "Test & Save"}
-                  </button>
+                  </button>}
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || !!finder?.busy}
                     onClick={() => {
                       setEdit(null);
                       setNotice("");

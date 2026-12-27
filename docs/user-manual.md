@@ -600,7 +600,7 @@ Read this inside the app: **Settings → Manual**.
 - **Connection** opens first in **Settings → AI Settings**. It has three groups. Open **1 · Subscription → Account** for ChatGPT or Claude. Under **2 · API**, choose **Add API Provider** or **Manage Key**. Under **3 · Local Model**, connect a local server or download a voice. Adding or removing connections does not assign models.
 - **Assign** groups tasks under **General**, **Media** and **Files**. Each task shows its assignments. Press **Change** or **Choose** beside **Primary** or **Secondary**. Pick Subscription, API or Local Models, then the provider and model. **Test & Save** runs that choice alone. Cancellation and failed tests leave your saved selection in place. To remove a secondary, select **Change → Clear**.
 - **Follows Main** tracks your main selection. Web Search and Read Documents share the Text pair and have separate tool checks. Under **Local Files**, use **Choose Folder** to browse or **Add Path** to enter a folder path.
-- In **Assign**, choose **Change** on a model, then pick a supported provider. **Find New Models** opens its catalogue, testing and archive controls in place. **Back To Selection** returns to the same assignment without changing it.
+- In **Assign**, choose **Change** on a model, then pick a supported provider. **Find New Models** adds candidates marked **New** to the same model menu. Your provider, current selection and saved assignment stay in place. If the lookup fails, the previous list stays available.
 - **App Relay** — Press **Generate And Copy Code**. Paste it into your app and choose **Connect Vaenyx**.
 - **Test** uses just the selected side, including for voice input and output.
   A failed test does not call the other side. Windows OCR, Qwen3-VL and local
@@ -615,7 +615,7 @@ Read this inside the app: **Settings → Manual**.
   quiet swap you meet later as "why does this answer look different".
 - **Text model consistency** — Dinner, other Methods and quick text processing use the model selected on the Text row (or the main model it follows). A per-call test uses the model named on that test. An unavailable model fails; it is never silently replaced.
 - **A refused model is named** — the error identifies the requested model and the model Codex refused, with directions to AI Settings. Retrying does not silently select a different model.
-- **Add a new model** — open **AI Settings → Assign → Main Model → Change**, select the provider, click **Find New Models**, select a candidate, then click **Test And Add**. Only a successful test adds it to the model pickers. If the catalogue is behind, use **Enter Model ID** with the provider’s exact ID. No work is reassigned when you add a model.
+- **Add a new model** — open **AI Settings → Assign → Main Model → Change**, select the provider, click **Find New Models**, select a candidate, then click **Test And Add**. Only a successful test adds it to the available models. Use **Test & Save** separately to assign it to the task. If the catalogue is behind, use **Enter Model ID** with the provider’s exact ID. No work is reassigned when you add a model.
 - **Archive a model** — select an added model and click **Archive**. Its record stays under **Archived**, where **Test And Restore** makes it selectable again if it still works. Change any Vaenyx assignment that still uses the model before archiving. A personal app's existing assignment is left in place.
 - **Update Codex** — updates Vaenyx’s own Codex component to Codex 0.173.0 for this build, then refreshes the model picker. It keeps the login and selected model. Use this when an old component lists retired models or cannot use a new model. An update does not grant model access; Test still verifies your account.
 - **Update Claude** — installs the checked Claude subscription component alongside the original and refreshes the model list. Choose a versioned ID such as `claude-sonnet-5-6` to test it before adding. Existing Claude aliases keep using their original component. The Anthropic API Key connection is separate.
@@ -802,7 +802,7 @@ Read this inside the app: **Settings → Manual**.
   The one worth knowing cold: the two easiest free options (Gemini's free
   tier, Mistral's free tier) **both train on what you send them by default**.
 
-- **Find New Models → Test And Add** — the account supplies the model list. Testing sends one short sample to the model you select and shows the response, time and model evidence. Added models appear in the Assign rows and the chat model picker. Archive an unused model to hide it from new choices; test it again to restore it. Claude reports its model on
+- **Find New Models → Test And Add** — the account supplies the model list. Testing sends one short sample to the model you select and shows the response, time and model evidence. Added models appear in the Assign rows and the chat model picker. Archive an unused model to hide it from new choices; select its **Archived** entry in the same menu and use **Test And Restore** to bring it back. Claude reports its model on
   every answer; Codex echoes the model the thread was set to and refuses one
   your plan does not allow; a key backend reports nothing, so its test shows
   the model as requested. The **Main model quick test** under **Advanced Tools → Connection Diagnostics**
@@ -1161,7 +1161,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.59-dev** · last updated 2026-12-27.
+Manual for **v0.4.14.60-dev** · last updated 2026-12-27.
 Keep this file up to date whenever a feature changes.
 
 
