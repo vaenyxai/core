@@ -373,7 +373,7 @@ export function removeLocalTts(dataDirectory: string): void {
 export async function synthesizeLocalSpeech(
   dataDirectory: string,
   text: string,
-  preferences?: { zhVoice?: string; enVoice?: string },
+  preferences?: { zhVoice?: string; enVoice?: string; fresh?: boolean },
 ): Promise<string> {
   if (!isLocalTtsInstalled(dataDirectory)) {
     throw new Error("LOCAL_TTS_NOT_INSTALLED");
@@ -398,7 +398,7 @@ export async function synthesizeLocalSpeech(
   const audioId = `tts-${hash}.wav`;
   const directory = resolve(dataDirectory, "voice");
   const outputPath = resolve(directory, audioId);
-  if (await usableWave(outputPath)) return audioId;
+  if (!preferences?.fresh && await usableWave(outputPath)) return audioId;
   mkdirSync(directory, { recursive: true });
 
   // A failed Piper process can leave a zero-byte WAV. Never publish that

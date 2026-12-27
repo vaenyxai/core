@@ -359,6 +359,21 @@ function wavFromPcm(pcm: Buffer, sampleRate = 24_000): Buffer {
   return Buffer.concat([header, pcm]);
 }
 
+export type VoiceProbe = { side: "primary" | "backup"; provider: string; model?: string };
+
+// A test can narrow a saved pair, never nominate a different backend.
+// Resolve after recording so a stale browser cannot test a changed selection.
+function voicePair(directory: string, slot: "voice" | "voiceOutput", probe?: VoiceProbe) {
+  const pair = readEnginePair(directory, slot);
+  if (!probe) return pair;
+  const selected = pair[probe.side];
+  if (!selected || selected.provider !== probe.provider ||
+      (selected.model ?? "") !== (probe.model ?? "")) {
+    throw new Error("VOICE_SELECTION_CHANGED");
+  }
+  return { primary: selected, backup: null };
+}
+
 // Text → saved WAV via the picked engine (Gemini TTS or the local Piper).
 // Cached by (engine, voice, text) hash so replaying a bubble never pays for a
 // second generation.
@@ -371,6 +386,7 @@ export async function synthesizeSpeech(
      *  Speaking row's engine offers. The engine itself never changes. */
     voice?: { gemini?: string; en?: string; zh?: string } | null;
     previewLocal?: true;
+    probe?: VoiceProbe;
   } = {},
 ): Promise<{ audioId: string; note: EngineRunNote }> {
   if (options.previewLocal) {
@@ -379,7 +395,7 @@ export async function synthesizeSpeech(
       note: { provider: "local", model: null },
     };
   }
-  const pair = readEnginePair(secretsDirectory, "voiceOutput");
+  const pair = voicePair(secretsDirectory, "voiceOutput", options.probe);
   if (!pair.primary) throw new Error("VOICE_OUTPUT_NOT_CONNECTED");
   // Speaking is where a stand-in pays for itself fastest: Gemini's free tier
   // allows THREE speech requests a minute (measured 2026-08-07), so a family
@@ -390,7 +406,7 @@ export async function synthesizeSpeech(
   const spoken = await runWithBackup(
     pair,
     (choice) =>
-      speakWith(secretsDirectory, dataDirectory, text, choice, options.voice),
+      speakWith(secretsDirectory, dataDirectory, text, choice, options.voice, !!options.probe),
     "en",
   );
   return { audioId: spoken.value, note: spoken.note };
@@ -402,6 +418,7 @@ async function speakWith(
   text: string,
   choice: EngineChoice,
   modeVoice?: { gemini?: string; en?: string; zh?: string } | null,
+  fresh = false,
 ): Promise<string> {
   const resolved = resolveVoiceOutputFor(
     secretsDirectory,
@@ -431,6 +448,7 @@ async function speakWith(
     return synthesizeLocalSpeech(dataDirectory, text, {
       zhVoice: modeVoice?.zh ?? output?.zhVoice,
       enVoice: modeVoice?.en ?? output?.enVoice,
+      fresh,
     });
   }
   if (resolved.engine === "workersai" && resolved.apiKey) {
@@ -439,6 +457,7 @@ async function speakWith(
       dataDirectory,
       text,
       resolved.apiKey,
+      fresh,
     );
   }
   if (resolved.engine !== "gemini" || !resolved.apiKey) {
@@ -452,7 +471,7 @@ async function speakWith(
   const audioId = `tts-${hash}.wav`;
   const directory = resolve(dataDirectory, "voice");
   const path = resolve(directory, audioId);
-  if (existsSync(path)) return audioId;
+  if (!fresh && existsSync(path)) return audioId;
 
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TTS_MODEL}:generateContent?key=${resolved.apiKey}`,
@@ -514,6 +533,7 @@ async function synthesizeWorkersSpeech(
   dataDirectory: string,
   text: string,
   apiKey: string,
+  fresh: boolean,
 ): Promise<string> {
   if (/[一-鿿]/.test(text)) {
     throw new Error("VOICE_TTS_ENGLISH_ONLY");
@@ -529,7 +549,7 @@ async function synthesizeWorkersSpeech(
   const audioId = `tts-${hash}.mp3`;
   const directory = resolve(dataDirectory, "voice");
   const path = resolve(directory, audioId);
-  if (existsSync(path)) return audioId;
+  if (!fresh && existsSync(path)) return audioId;
 
   const response = await fetch(
     `https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${WORKERS_TTS_MODEL}`,
@@ -603,8 +623,9 @@ export async function transcribeVoice(
   secretsDirectory: string,
   audio: Buffer,
   mimeType: string,
+  probe?: VoiceProbe,
 ): Promise<string> {
-  const pair = readEnginePair(secretsDirectory, "voice");
+  const pair = voicePair(secretsDirectory, "voice", probe);
   if (
     !isLocalMedia(pair.primary) &&
     !resolveVoiceChoice(secretsDirectory, pair.primary)

@@ -337,6 +337,7 @@ import {
   unadoptProviderModel,
   type AdoptedModelsValue,
   type EngineChoiceValue,
+  type VoiceProbe,
   testForgeConnection,
   fetchPublishState,
   disconnectPublishService,
@@ -14171,10 +14172,12 @@ function claudeSignInError(message: string, zh: boolean): string {
   );
 }
 
-function SubscriptionDoorPanel({advanced=false}:{advanced?:boolean}) {
+function SubscriptionDoorPanel() {
   const { lang } = useI18n();
   const [panel, setPanel] = useState<RelayPanelData | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [usageFailed, setUsageFailed] = useState(false);
   const [appsFailed, setAppsFailed] = useState(false);
   const [savingRelay, setSavingRelay] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -14184,12 +14187,24 @@ function SubscriptionDoorPanel({advanced=false}:{advanced?:boolean}) {
   const [apps, setApps] = useState<AppProfile[]>([]);
   const [limitDrafts, setLimitDrafts] = useState<Record<string, string>>({});
   useEffect(() => {
-    if(!advanced) return;
-    void fetchRelayUsage().then(setUsage).catch(()=>undefined);
-    void fetchAppProfiles().then(all=>setApps(all.filter(p=>p.kind==="relay"&&p.personalEngine))).catch(()=>setAppsFailed(true));
-  }, [attempt,advanced]);
+    if (!expanded) return;
+    let active = true;
+    setUsageFailed(false);
+    setAppsFailed(false);
+    setApps([]);
+    setUsage(null);
+    void fetchRelayUsage().then(value => { if (active) setUsage(value); })
+      .catch(() => { if (active) setUsageFailed(true); });
+    void fetchAppProfiles().then(all => {
+      if (active) setApps(all.filter(p => p.kind === "relay" && p.personalEngine));
+    }).catch(() => { if (active) setAppsFailed(true); });
+    return () => { active = false; };
+  }, [attempt, expanded]);
   useEffect(() => {
-    void fetchRelay().then(setPanel).catch(() => setLoadFailed(true));
+    let active = true;
+    void fetchRelay().then(value => { if (active) setPanel(value); })
+      .catch(() => { if (active) setLoadFailed(true); });
+    return () => { active = false; };
   }, [attempt]);
 
   const zh = lang === "zh";
@@ -14210,7 +14225,7 @@ function SubscriptionDoorPanel({advanced=false}:{advanced?:boolean}) {
     (zh ? "正在读取…" : "Loading…")}</p>;
   const { settings, calls } = panel;
 
-  if(!advanced) return (
+  return (<>
     <section className="settings-card ai-apps">
       <div className="ai-relay-head">
         <h2>{zh ? "连接 App" : "App Relay"}</h2>
@@ -14223,9 +14238,7 @@ function SubscriptionDoorPanel({advanced=false}:{advanced?:boolean}) {
       </div>
       <AppRelayPair enabled={settings.enabled} zh={zh} qr={code=><PhoneQrCode url={code} label={zh?"连接码":"Connection Code"} />} />
     </section>
-  );
-  return (
-    <details className="settings-card ai-more">
+    <details className="settings-card ai-more" onToggle={e => setExpanded(e.currentTarget.open)}>
       <summary>{zh?"App 权限与用量":"App Permissions And Usage"}</summary>
       {appsFailed&&<p>{zh?"无法读取 App。":"Could not load apps."} {retryButton}</p>}
       {apps.map(profile=><details className="door-app" key={profile.id}>
@@ -14352,7 +14365,8 @@ function SubscriptionDoorPanel({advanced=false}:{advanced?:boolean}) {
       <details className="ai-more">
         <summary>{zh ? "本月用量与最近调用" : "Usage And Recent Calls"}</summary>
       <h3 className="door-subhead">This month</h3>
-      {!usage || usage.rows.length === 0 ? (
+      {usageFailed ? <p role="alert">{zh ? "无法读取用量。" : "Usage unavailable."} {retryButton}</p> :
+        !usage ? <p role="status">{zh ? "读取中…" : "Loading…"}</p> : usage.rows.length === 0 ? (
         <p className="door-legend">
           {lang === "zh" ? "这个月还没有调用。" : "No calls yet this month."}
         </p>
@@ -14418,7 +14432,7 @@ function SubscriptionDoorPanel({advanced=false}:{advanced?:boolean}) {
       </p>
       </details>
     </details>
-  );
+  </>);
 }
 
 // One editable list of short strings — addresses, origins, hosts. Adding or
@@ -14594,6 +14608,10 @@ function FreeModelsModal({
 const PAIR_SLOTS: Record<string, string | undefined> = {
   hearing: "voice", speaking: "voiceOutput", vision: "vision", drawing: "imageOutput", ocr: "ocr",
 };
+const CAPABILITY_TITLES: Record<string, string> = {
+  hearing: "Voice Input", speaking: "Voice Output", vision: "Vision", drawing: "Drawing",
+  reading: "Read Documents", fetching: "Local Files", web: "Web Search",
+};
 const CAPABILITY_NAMES: Record<string, string> = {
   hearing: "语音转文字", speaking: "朗读", vision: "看图", drawing: "画图",
   reading: "读文档", ocr: "图片识字", fetching: "取本机文件", web: "联网搜索",
@@ -14695,10 +14713,7 @@ function CapabilitiesPanel({
     {},
   );
   const [busy, setBusy] = useState<string | null>(null);
-  const [showFree, setShowFree] = useState(false);
   const [providers, setProviders] = useState<ModelProviderInfo[]>([]);
-  const [hearingEngine, setHearingEngine] = useState("none");
-  const [speakingEngine, setSpeakingEngine] = useState("none");
   const [media, setMedia] = useState<Awaited<ReturnType<typeof localMediaStatus>> | null>(null);
   const [drawing, setDrawing] = useState("");
   const [preview, setPreview] = useState<Record<string,string>>({});
@@ -14738,10 +14753,6 @@ function CapabilitiesPanel({
   // Separate from `busy`, which names the row whose switch is being written: a
   // drawer's own buttons must not grey out because another row is mid-save.
   const [setupBusy, setSetupBusy] = useState(false);
-  const [freePicks, setFreePicks] = useState<FreePicksState | null>(null);
-  // The free-options survey is a real request to the main model and can take
-  // half a minute, so its button has to say it is working.
-  const [freeBusy, setFreeBusy] = useState(false);
   // Which row is being tested right now, and what each row's last test said.
   // Kept per row rather than one result: a test you ran a minute ago is still
   // the answer for that row, and clearing it when you open another one would
@@ -14762,16 +14773,11 @@ function CapabilitiesPanel({
       if (!choice) return null;
       const key = engineTestKey(id, which, choice);
       const running = testing === key;
-      // Speaking and Hearing are tested from this device through the row as
-      // it stands; their backup cannot be singled out yet, and says so.
-      const separable = !(
-        which === "backup" && (id === "speaking" || id === "hearing")
-      );
       const cost = TEST_COST[id === "chat" ? "text" : id];
       return (
         <button
           className="capability-row-test"
-          disabled={testing !== null || !separable}
+          disabled={testing !== null || global?.[id] === false}
           onClick={() => void runSideTest(id, which, choice)}
           title={cost ? (lang === "zh" ? cost.zh : cost.en) : undefined}
           type="button"
@@ -14791,23 +14797,12 @@ function CapabilitiesPanel({
     return (which: "primary" | "backup", choice: EngineChoiceValue | null) => {
       if (!choice) return null;
       const result = testResults[engineTestKey(id, which, choice)];
-      const separable = !(
-        which === "backup" && (id === "speaking" || id === "hearing")
-      );
-      if (!result) {
-        return separable ? null : (
-          <span className="engine-side-result not-implemented">
-            {lang === "zh"
-              ? "— 备用暂不能单独测"
-              : "— the backup cannot be tested on its own yet"}
-          </span>
-        );
-      }
+      if (!result) return null;
       const mark =
         result.status === "ok" ? "✓" : result.status === "failed" ? "✗" : "—";
       return (
-        <span className={"engine-side-result " + result.status}>
-          {mark} {result.engine ? result.engine + ": " : ""}
+        <span role="status" className={"engine-side-result " + result.status}>
+          {mark} {result.at && new Date(result.at).toLocaleTimeString()} {result.engine ? result.engine + ": " : ""}
           {result.detail}
         </span>
       );
@@ -14837,17 +14832,18 @@ function CapabilitiesPanel({
           detail: answer.message,
         };
       } else if (id === "speaking") {
-        result = await testSpeakingHere();
+        result = await testSpeakingHere({ ...choice, side: which });
       } else if (id === "hearing") {
-        result = await testHearingHere();
+        result = await testHearingHere({ ...choice, side: which });
       } else {
         result = await runCapabilityTest(id, lang === "zh" ? "zh" : "en", which);
       }
-      setTestResults((current) => ({ ...current, [key]: result }));
+      setTestResults((current) => ({ ...current, [key]: { ...result, at: Date.now() } }));
     } catch (error) {
       setTestResults((current) => ({
         ...current,
         [key]: {
+          at: Date.now(),
           status: "failed",
           engine: "",
           detail:
@@ -14863,8 +14859,9 @@ function CapabilitiesPanel({
     }
   }
   const [testResults, setTestResults] = useState<
-    Record<string, CapabilityTestResult>
+    Record<string, CapabilityTestResult & { at?: number }>
   >({});
+  useEffect(() => { setTestResults({}); }, [refreshKey]);
   // The two capabilities that get an explainer before they are used (copy pack
   // N1/N2), and what the Owner has already been shown. `null` means the
   // acknowledgement list has not been read yet — told apart from "read, and
@@ -14908,13 +14905,9 @@ function CapabilitiesPanel({
         noteSpeakingOn(result.session);
       })
       .catch(() => setCeilingUnread(true));
-    void fetchVoiceStatus()
-      .then((status) => setHearingEngine(status.provider ?? "none"))
-      .catch(() => undefined);
     void fetchVoiceOutput()
       .then((status) => {
         setOutput(status);
-        setSpeakingEngine(status.engine ?? "none");
         if (status.voice && status.engine === "gemini") {
           setOutputVoice(status.voice);
         }
@@ -14926,9 +14919,6 @@ function CapabilitiesPanel({
     void localMediaStatus().then(setMedia).catch(() => setMedia(null));
     void fetchModelProviders()
       .then((result) => setProviders(result.providers))
-      .catch(() => undefined);
-    void fetchFreePicks()
-      .then(setFreePicks)
       .catch(() => undefined);
     void fetchCapabilityFolders()
       .then((result) => setFolders(result.folders))
@@ -14990,58 +14980,12 @@ function CapabilitiesPanel({
     }
   }, []);
 
-  // The 150 MB download's progress poll used to live here, beside the button
-  // that started it. Both moved to the Models card (Oskar, 2026-08-01):
-  // installing a voice onto this machine is connecting a model, and the poll
-  // has to stay in the same component as the button or one can be moved
-  // without the other. It is still card-level and never inside a drawer — a
-  // closed drawer is unmounted, and an unmounted interval means a finished
-  // download that switches nothing on.
-
-  // Ask the main model what is free right now. This is the "Update Free
-  // Options" button the old Model keys card had, restored to one press from
-  // the page when that card was folded into this one.
-  //
-  // The window opens on the answer that just arrived: everything this press
-  // changes lives inside that window, and a button whose entire effect is
-  // hidden behind another button is a button that did nothing.
-  async function updateFreeOptions() {
-    setFreeBusy(true);
-    try {
-      setFreePicks(await refreshFreePicks());
-      setShowFree(true);
-    } catch (error) {
-      showErrorToast(
-        error instanceof Error
-          ? error.message
-          : lang === "zh"
-            ? "问不到。"
-            : "Could not ask.",
-      );
-    } finally {
-      setFreeBusy(false);
-    }
-  }
-
   // Really do this one job, once, and say what happened. The three outcomes
   // come back from the server already worded — it is the only side that knows
   // which engine answered and what it said.
   async function runTest(id: string) {
     setTesting(id);
     try {
-      // Two of the eight cannot be tested by the server, for opposite reasons:
-      // nothing on that side can listen, and nothing on that side can speak.
-      // Both are testable HERE, because the browser has ears and a mouth — so
-      // every row gets the same button rather than two rows quietly getting an
-      // apology instead of a control.
-      if (id === "speaking" || id === "hearing") {
-        const result =
-          id === "speaking"
-            ? await testSpeakingHere()
-            : await testHearingHere();
-        setTestResults((current) => ({ ...current, [id]: result }));
-        return;
-      }
       const result = await runCapabilityTest(id, lang === "zh" ? "zh" : "en");
       setTestResults((current) => ({ ...current, [id]: result }));
     } catch (error) {
@@ -15070,8 +15014,8 @@ function CapabilitiesPanel({
   // voice came out, so it does not pretend to: it reports that the sound was
   // produced and played, and the owner's own ears do the last step. That is
   // still a real test — a broken engine throws before anything plays.
-  async function testSpeakingHere(): Promise<CapabilityTestResult> {
-    const engine = speakingEngine === "none" ? "" : speakingEngine;
+  async function testSpeakingHere(probe: VoiceProbe): Promise<CapabilityTestResult> {
+    const engine = providerLabelOf(probe.provider);
     if (global?.speaking === false) {
       return {
         status: "failed",
@@ -15087,14 +15031,26 @@ function CapabilitiesPanel({
         lang === "zh"
           ? "你好,我是 Vaenyx。这是当前音色的试听。"
           : "Hello, this is Vaenyx. This is the voice you have set.";
-      // The blip must be created and played inside the click, before the await:
-      // a phone will not let an element sound seconds later unless it already
-      // sounded once during the gesture.
-      const audio = new Audio(SILENT_WAV);
-      void audio.play().catch(() => undefined);
-      const { audioId } = await synthesizeSpeech(sample);
-      audio.src = `/v1/voice/audio/${audioId}`;
-      await audio.play();
+      if (probe.provider === "browser") {
+        if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === "undefined")
+          throw new Error(zh ? "此设备不支持朗读。" : "Device speech is unavailable.");
+        await new Promise<void>((resolve, reject) => {
+          const utterance = new SpeechSynthesisUtterance(sample);
+          utterance.lang = zh ? "zh-CN" : "en-US";
+          const timeout = window.setTimeout(() => reject(new Error(zh ? "朗读超时。" : "Speech timed out.")), 20000);
+          utterance.onend = () => { window.clearTimeout(timeout); resolve(); };
+          utterance.onerror = (event) => { window.clearTimeout(timeout); reject(new Error(event.error)); };
+          window.speechSynthesis.speak(utterance);
+        });
+      } else {
+        const audio = new Audio(SILENT_WAV);
+        void audio.play().catch(() => undefined);
+        const { audioId, note } = await synthesizeSpeech(sample, { probe });
+        if (!audioId || note?.provider !== probe.provider || note.fellBackFrom)
+          throw new Error(zh ? "无法核实所选的朗读服务。" : "Could not verify the selected voice.");
+        audio.src = "/v1/voice/audio/" + audioId;
+        await audio.play();
+      }
       return {
         status: "ok",
         engine,
@@ -15144,7 +15100,6 @@ function CapabilitiesPanel({
     try {
       const result = await connectVoiceOutput({ engine: "local", offlineOnly: true });
       setOutput(result);
-      setSpeakingEngine("local");
       refreshAssignments();
       setOfflineVoicePreviewed(false);
     } catch (error) {
@@ -15158,8 +15113,8 @@ function CapabilitiesPanel({
   // only honest input, and the only real voice available is the owner's — so
   // the test records three seconds and shows what came back. You know what you
   // said, which is what makes this a test rather than a demonstration.
-  async function testHearingHere(): Promise<CapabilityTestResult> {
-    const engine = hearingEngine === "none" ? "" : hearingEngine;
+  async function testHearingHere(probe: VoiceProbe): Promise<CapabilityTestResult> {
+    const engine = providerLabelOf(probe.provider);
     if (global?.hearing === false) {
       return {
         status: "failed",
@@ -15198,6 +15153,7 @@ function CapabilitiesPanel({
       const heard = await transcribeAudio(
         new Blob(parts, { type: recorder.mimeType || "audio/webm" }),
         lang === "zh" ? "zh" : "en",
+        probe,
       );
       const words = heard.text.trim();
       if (!words) {
@@ -15362,7 +15318,6 @@ function CapabilitiesPanel({
       setOutputVoice(voice);
       const status = await connectVoiceOutput({ engine: "gemini", voice });
       setOutput(status);
-      setSpeakingEngine(status.engine ?? "none");
       if (status.voice) setOutputVoice(status.voice);
       refreshAssignments();
     } catch (nextError) {
@@ -15384,9 +15339,6 @@ function CapabilitiesPanel({
     return drawer({
       who: (
         <EnginePairPicker
-          onChanged={(next) =>
-            setHearingEngine(next.primary?.provider ?? "none")
-          }
           providerOptions={slotOptions("voice-in")}
           renderTest={sideTest("hearing")}
           renderTestResult={sideResult("hearing")}
@@ -15486,8 +15438,7 @@ function CapabilitiesPanel({
       ),
       who: (
         <EnginePairPicker
-          onChanged={(next) => {
-            setSpeakingEngine(next.primary?.provider ?? "none");
+          onChanged={() => {
             void fetchVoiceOutput()
               .then(setOutput)
               .catch(() => undefined);
@@ -15504,7 +15455,7 @@ function CapabilitiesPanel({
           ])}
           renderTest={sideTest("speaking")}
           renderTestResult={sideResult("speaking")}
-          renderUnder={(_which, providerId) => voiceFor(providerId)}
+          renderUnder={(which, providerId) => which === "primary" ? voiceFor(providerId) : null}
           slot="voiceOutput"
         />
       ),
@@ -15846,7 +15797,6 @@ function CapabilitiesPanel({
     // "engines" because that is the value already parked in localStorage by
     // installed copies; renaming it would strand every pending jump.
     <section className="settings-card" id="engines">
-      <h2>{zh ? "1 · 分配 AI" : "1 · Assign AI"}</h2>
       <p className="ai-hint">{zh ? "点一行查看、选择或测试型号。更改会自动保存。" : "Select a row to choose or test a model. Changes save automatically."}</p>
       {/* N5 — the answer to "what does one call cost", which the app could not
           give anywhere except in the title of a Test button. Above the switches
@@ -15911,13 +15861,6 @@ function CapabilitiesPanel({
           </div>
         </Modal>
       ) : null}
-      {visible && showFree ? (
-        <FreeModelsModal
-          lang={lang}
-          onClose={() => setShowFree(false)}
-          picks={freePicks}
-        />
-      ) : null}
       {/* A failed read greys the switches and says so, rather than removing the
           card: this is the only place a capability can be switched off at all,
           and a card that silently disappears looks like a finished page instead
@@ -15929,8 +15872,18 @@ function CapabilitiesPanel({
             : "The switches could not be read, so they cannot be changed right now. The setup on each row still works."}
         </p>
       ) : null}
-      <div className="ai-rows">
-        {(["chat", "text"] as const).map(slot => (
+      {[
+        { title: zh ? "1 · 日常" : "1 · General", ids: ["web"] },
+        { title: zh ? "2 · 多媒体" : "2 · Media", ids: ["hearing", "speaking", "vision", "drawing", "ocr"] },
+        { title: zh ? "3 · 文件" : "3 · Files", ids: ["reading", "fetching"] },
+      ].map((group, index) => (
+        <section key={group.title.slice(0, 1)} className="cap-group">
+          <div className="cap-heading">
+            <h3>{group.title}</h3>
+            {index !== 2 && <><span>{zh ? "主用" : "Primary"}</span><span>{zh ? "备用" : "Secondary"}</span></>}
+          </div>
+          <div className="ai-rows">
+        {index === 0 && (["chat", "text"] as const).map(slot => (
           <CapabilityRow key={slot} id={slot} title={slot === "chat" ?
             (zh ? "主模型" : "Main Model") : (zh ? "文字对话" : "Text")}
             icon={slot === "chat" ? "✦" : "✎"}
@@ -15942,22 +15895,21 @@ function CapabilitiesPanel({
               renderTest={sideTest(slot)} renderTestResult={sideResult(slot)} />
           </CapabilityRow>
         ))}
-        {CAPABILITY_META.map(meta => {
+        {CAPABILITY_META.filter(meta => group.ids.includes(meta.id)).map(meta => {
           const built = implemented[meta.id] !== false;
           const enabled = global?.[meta.id];
           const slot = PAIR_SLOTS[meta.id];
           const count = usedByMethods[meta.id] ?? 0;
-          const title = zh ? (CAPABILITY_NAMES[meta.id] ?? meta.name.zh) : meta.name.en;
+          const title = zh ? (CAPABILITY_NAMES[meta.id] ?? meta.name.zh) : (CAPABILITY_TITLES[meta.id] ?? meta.name.en);
           const summary = slot ? <AssignmentSummary slot={slot} label={providerLabelOf} zh={zh} /> :
             meta.id === "fetching" ?
               (folders.length ? (zh ? "授权文件夹 · " + folders.length : "Allowed Folders · " + folders.length)
                 : (zh ? "未指定文件夹" : "No Folders Selected")) :
-              <><AssignmentSummary slot="chat" label={providerLabelOf} zh={zh} />
-                <small>{zh ? "跟随主模型" : "Follows Main"}</small></>;
+              <AssignmentSummary slot="chat" label={providerLabelOf} zh={zh} inherited />;
           return (
             <CapabilityRow key={meta.id} id={meta.id} title={title} icon={meta.icon}
               summary={<>{summary}
-                {meta.id === "web" && <small>{zh ? "关闭仅限制方法和 App，普通聊天仍可能搜索。" : "Off blocks methods and apps. Chat can still search."}</small>}
+                {meta.id === "web" && <small className="ai-web-note">{zh ? "关闭仅限制方法和 App，普通聊天仍可能搜索。" : "Off limits methods and apps. Chat can still search."}</small>}
               </>}
               state={built ? <label className="ai-switch">
                 <span>{ceilingUnread ? (zh ? "未知" : "Unknown") : enabled === undefined || busy === meta.id ? "…" :
@@ -15975,10 +15927,56 @@ function CapabilitiesPanel({
             </CapabilityRow>
           );
         })}
-      </div>
+          </div>
+        </section>
+      ))}
       <p className="ai-hint">{zh ? "关闭某项能力也会限制方法、模式和 App。添加或管理账号请打开「模型」。" :
         "Switches also limit methods, modes and apps. Open Models to manage accounts."}</p>
-      <details className="ai-more">
+    </section>
+  );
+}
+
+function FreeOptions({ visible }: { visible: boolean }) {
+  const { lang } = useI18n();
+  const zh = lang === "zh";
+  const [showFree, setShowFree] = useState(false);
+  const [freePicks, setFreePicks] = useState<FreePicksState | null>(null);
+  // The free-options survey is a real request to the main model and can take
+  // half a minute, so its button has to say it is working.
+  const [freeBusy, setFreeBusy] = useState(false);
+  useEffect(() => {
+    void fetchFreePicks()
+      .then(setFreePicks)
+      .catch(() => undefined);
+  }, []);
+  async function updateFreeOptions() {
+    setFreeBusy(true);
+    try {
+      setFreePicks(await refreshFreePicks());
+      setShowFree(true);
+    } catch (error) {
+      showErrorToast(
+        error instanceof Error
+          ? error.message
+          : lang === "zh"
+            ? "问不到。"
+            : "Could not ask.",
+      );
+    } finally {
+      setFreeBusy(false);
+    }
+  }
+
+  return (
+    <>
+      {visible && showFree ? (
+        <FreeModelsModal
+          lang={lang}
+          onClose={() => setShowFree(false)}
+          picks={freePicks}
+        />
+      ) : null}
+      <details className="settings-card ai-more">
         <summary>{zh ? "查询免费额度" : "Explore Free Options"}</summary>
         <p className="settings-card-copy">{zh ? "再问一次会调用主模型，消耗额度。请到官网确认费用。" : "Ask again uses your main model's allowance. Check pricing with the provider."}</p>
         <div className="card-head-actions">
@@ -16005,7 +16003,7 @@ function CapabilitiesPanel({
           </button>
         </div>
       </details>
-    </section>
+    </>
   );
 }
 
@@ -18293,32 +18291,6 @@ function SettingsPanel({
   // switching to another Settings tab keeps it running. Leaving Settings stops
   // it, and the next visit re-reads the status and picks a download back up.
   const [localTts, setLocalTts] = useState<LocalTtsStatus | null>(null);
-  const [testingForge, setTestingForge] = useState(false);
-  const [forgeTestResult, setForgeTestResult] =
-    useState<ForgeConnectionTestResult | null>(null);
-  const [forgeTestError, setForgeTestError] = useState<string | null>(null);
-  const [chatPrompt, setChatPrompt] = useState(
-    "用一句中文回复：Vaenyx 已经可以通过我的 ChatGPT / Codex 账号对话。",
-  );
-  const [testingChat, setTestingChat] = useState(false);
-  const [chatTestResult, setChatTestResult] =
-    useState<ChatConnectionTestResult | null>(null);
-  const [chatTestError, setChatTestError] = useState<string | null>(null);
-  const [chatStartedAt, setChatStartedAt] = useState<number | null>(null);
-  const [chatElapsedSeconds, setChatElapsedSeconds] = useState(0);
-  // The last test on record shows before anything is pressed: a card that
-  // only knows about tests made in this browser tab forgets on refresh.
-  useEffect(() => {
-    let active = true;
-    fetchLastChatTest()
-      .then((result) => {
-        if (active && result.last) setChatTestResult(result.last);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, []);
   // Regrouped 2026-07-22 (Oskar): User Settings = Appearance + Account;
   // AI Settings = Identity + Connection + Models; Notifications its own tab;
   // Manual second-to-last.
@@ -18443,67 +18415,6 @@ function SettingsPanel({
     }, 2000);
     return () => window.clearInterval(timer);
   }, [localTts?.status]);
-
-  useEffect(() => {
-    if (!testingChat || chatStartedAt === null) return undefined;
-
-    setChatElapsedSeconds(0);
-    const timer = window.setInterval(() => {
-      setChatElapsedSeconds(
-        Math.max(1, Math.floor((Date.now() - chatStartedAt) / 1000)),
-      );
-    }, 500);
-
-    return () => window.clearInterval(timer);
-  }, [chatStartedAt, testingChat]);
-
-  async function runForgeTest() {
-    setTestingForge(true);
-    setForgeTestResult(null);
-    setForgeTestError(null);
-
-    try {
-      setForgeTestResult(await testForgeConnection());
-    } catch (nextError) {
-      setForgeTestError(
-        nextError instanceof Error
-          ? nextError.message
-          : "Vaenyx could not run the Forge connection test.",
-      );
-    } finally {
-      setTestingForge(false);
-    }
-  }
-
-  async function runChatTest() {
-    setTestingChat(true);
-    setChatTestResult(null);
-    setChatTestError(null);
-    setChatStartedAt(Date.now());
-
-    try {
-      // The main model AS IT STANDS ON SCREEN: the picker saves each choice
-      // the moment it is made, so the saved chat pair IS the screen — read
-      // fresh here rather than trusting anything remembered earlier.
-      const pair = await fetchEnginePair("chat");
-      const primary = pair.primary;
-      setChatTestResult(
-        await testChatConnection({
-          prompt: chatPrompt,
-          ...(primary ? { provider: primary.provider } : {}),
-          ...(primary?.model ? { model: primary.model } : {}),
-        }),
-      );
-    } catch (nextError) {
-      setChatTestError(
-        nextError instanceof Error
-          ? nextError.message
-          : "Vaenyx could not run the chat test.",
-      );
-    } finally {
-      setTestingChat(false);
-    }
-  }
 
   async function stopVaenyx() {
     const confirmed = window.confirm(
@@ -18990,171 +18901,13 @@ function SettingsPanel({
             onConnectionsChanged={() => setModelsChanged((count) => count + 1)}
             onLocalTtsChanged={setLocalTts}
           />
-          <SubscriptionDoorPanel advanced />
+          <FreeOptions visible={aiPage === "models"} />
         </div>}
         {visited.has("apps") && <div className="ai-pane" hidden={aiPage !== "apps"}>
           <SubscriptionDoorPanel />
         </div>}
         <small className="ai-version">v{settings.version}</small>
       </>}
-      {/* The "OpenAI / Codex connection" card is gone (Oskar, 2026-08-11):
-          connecting lives in Models above, where OpenAI and Anthropic lead.
-          What the card still earned its keep with — the connection tests and
-          the facts list — is this Diagnostics card, last on the tab. */}
-      {activeTab === "ai" && aiPage === "models" ? (
-        <details className="settings-card ai-more" id="ai-diagnostics">
-          <summary>{lang === "zh" ? "连接诊断" : "Connection Diagnostics"}</summary>
-            <div className="diagnostics-stack">
-              <div className="connection-test-panel">
-                <div>
-                  <strong>Forge connection test</strong>
-                  <p>
-                    Runs one approved read-only repository check through the
-                    Codex harness. No files are changed.
-                  </p>
-                </div>
-                <button
-                  className="secondary-button"
-                  disabled={testingForge}
-                  onClick={() => void runForgeTest()}
-                  type="button"
-                >
-                  {testingForge ? "Testing Forge..." : "Run connection test"}
-                </button>
-                {forgeTestResult ? (
-                  <p
-                    className={`connection-test-result ${forgeTestResult.status}`}
-                  >
-                    <strong>
-                      {forgeTestResult.status === "passed"
-                        ? "Passed"
-                        : "Failed"}
-                    </strong>
-                    {forgeTestResult.message}
-                  </p>
-                ) : null}
-                {forgeTestError ? (
-                  <p className="form-error">{forgeTestError}</p>
-                ) : null}
-              </div>
-              <div className="connection-test-panel">
-                <div>
-                  <strong>
-                    {lang === "zh" ? "主模型快速测试" : "Main model quick test"}
-                  </strong>
-                  <p>
-                    {lang === "zh"
-                      ? "用上面选定的主模型(账号 + 型号)发一句话,回来时显示引擎自己报的实际模型。不读文件、不改文件、不在浏览器里暴露 token。"
-                      : "Sends one short message through the main model as chosen above (account + model) and shows the model the engine itself reports back. It does not read files, change files, or expose tokens in the browser."}
-                  </p>
-                </div>
-                <label>
-                  Test message
-                  <textarea
-                    maxLength={1000}
-                    onChange={(event) => setChatPrompt(event.target.value)}
-                    rows={3}
-                    value={chatPrompt}
-                  />
-                </label>
-                <button
-                  className="secondary-button"
-                  disabled={testingChat || !chatPrompt.trim()}
-                  onClick={() => void runChatTest()}
-                  type="button"
-                >
-                  {testingChat
-                    ? `Sending... ${chatElapsedSeconds}s`
-                    : "Send chat test"}
-                </button>
-                {chatTestResult ? (
-                  <div
-                    className={`connection-test-result ${chatTestResult.status}`}
-                  >
-                    <strong>
-                      {chatTestResult.status === "passed"
-                        ? "Passed"
-                        : chatTestResult.status === "blocked"
-                          ? "Blocked"
-                          : "Failed"}
-                    </strong>
-                    <p>{chatTestResult.message}</p>
-                    <p>
-                      Response time: {formatDuration(chatTestResult.durationMs)}
-                    </p>
-                    {chatTestResult.provider ? (
-                      <p>
-                        {lang === "zh" ? "账号:" : "Account: "}
-                        {chatTestResult.provider}
-                        {" · "}
-                        {lang === "zh" ? "要求的型号:" : "requested model: "}
-                        {chatTestResult.requestedModel ??
-                          (lang === "zh" ? "默认" : "default")}
-                        {" · "}
-                        {lang === "zh" ? "引擎回报的实际型号:" : "engine reported: "}
-                        {chatTestResult.model ??
-                          (lang === "zh" ? "未回报" : "not reported")}
-                        {" · "}
-                        {new Date(chatTestResult.timestamp).toLocaleString()}
-                      </p>
-                    ) : null}
-                    {chatTestResult.output ? (
-                      <pre className="connection-test-output">
-                        {chatTestResult.output}
-                      </pre>
-                    ) : null}
-                  </div>
-                ) : null}
-                {chatTestError ? (
-                  <p className="form-error">{chatTestError}</p>
-                ) : null}
-              </div>
-            </div>
-            <h3 className="settings-subhead">Connection details</h3>
-            <dl className="settings-list">
-              <div>
-                <dt>Codex auth</dt>
-                <dd>{getCodexAuthCopy(settings.codex.authMethod)}</dd>
-              </div>
-              <div>
-                <dt>Harness</dt>
-                <dd>{settings.harness}</dd>
-              </div>
-              <div>
-                <dt>Autonomy</dt>
-                <dd>Level 0 only</dd>
-              </div>
-              <div>
-                <dt>Forge access</dt>
-                <dd>Vaenyx repository · Read-only</dd>
-              </div>
-              <div>
-                <dt>Browser secrets</dt>
-                <dd>Never exposed</dd>
-              </div>
-              <div>
-                <dt>Storage</dt>
-                <dd>{settings.dataStorage}</dd>
-              </div>
-              <div>
-                <dt>Version</dt>
-                <dd>{settings.version}</dd>
-              </div>
-              <div>
-                <dt>Mode</dt>
-                <dd>{settings.mode}</dd>
-              </div>
-              <div>
-                <dt>Local bind</dt>
-                <dd>{settings.bindAddress}</dd>
-              </div>
-              <div>
-                <dt>Codex CLI</dt>
-                <dd>{settings.codex.version ?? "Not installed"}</dd>
-              </div>
-            </dl>
-        </details>
-      ) : null}
       {activeTab === "tools" ? <ToolsPanel /> : null}
       {activeTab === "notifications" ? <NotificationsPanel /> : null}
       {activeTab === "backup" ? <BackupPanel /> : null}
@@ -25645,7 +25398,252 @@ function CommunityFinder({
   );
 }
 
+function ConnectionDiagnostics({ settings }: { settings: InstanceSettings }) {
+  const { lang } = useI18n();
+  const [testingForge, setTestingForge] = useState(false);
+  const [forgeTestResult, setForgeTestResult] =
+    useState<ForgeConnectionTestResult | null>(null);
+  const [forgeTestError, setForgeTestError] = useState<string | null>(null);
+  const [chatPrompt, setChatPrompt] = useState(
+    lang === "zh" ? "请用一句话确认你收到了这条测试消息。" : "Confirm in one sentence that you received this test message.",
+  );
+  const [testingChat, setTestingChat] = useState(false);
+  const [chatTestResult, setChatTestResult] =
+    useState<ChatConnectionTestResult | null>(null);
+  const [chatTestError, setChatTestError] = useState<string | null>(null);
+  const [chatStartedAt, setChatStartedAt] = useState<number | null>(null);
+  const [chatElapsedSeconds, setChatElapsedSeconds] = useState(0);
+  // The last test on record shows before anything is pressed: a card that
+  // only knows about tests made in this browser tab forgets on refresh.
+  useEffect(() => {
+    let active = true;
+    fetchLastChatTest()
+      .then((result) => {
+        if (active && result.last) setChatTestResult(result.last);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!testingChat || chatStartedAt === null) return undefined;
+
+    setChatElapsedSeconds(0);
+    const timer = window.setInterval(() => {
+      setChatElapsedSeconds(
+        Math.max(1, Math.floor((Date.now() - chatStartedAt) / 1000)),
+      );
+    }, 500);
+
+    return () => window.clearInterval(timer);
+  }, [chatStartedAt, testingChat]);
+
+  async function runForgeTest() {
+    setTestingForge(true);
+    setForgeTestResult(null);
+    setForgeTestError(null);
+
+    try {
+      setForgeTestResult(await testForgeConnection());
+    } catch (nextError) {
+      setForgeTestError(
+        nextError instanceof Error
+          ? nextError.message
+          : "Vaenyx could not run the Forge connection test.",
+      );
+    } finally {
+      setTestingForge(false);
+    }
+  }
+
+  async function runChatTest() {
+    setTestingChat(true);
+    setChatTestResult(null);
+    setChatTestError(null);
+    setChatStartedAt(Date.now());
+
+    try {
+      // The main model AS IT STANDS ON SCREEN: the picker saves each choice
+      // the moment it is made, so the saved chat pair IS the screen — read
+      // fresh here rather than trusting anything remembered earlier.
+      const pair = await fetchEnginePair("chat");
+      const primary = pair.primary;
+      setChatTestResult(
+        await testChatConnection({
+          prompt: chatPrompt,
+          ...(primary ? { provider: primary.provider } : {}),
+          ...(primary?.model ? { model: primary.model } : {}),
+        }),
+      );
+    } catch (nextError) {
+      setChatTestError(
+        nextError instanceof Error
+          ? nextError.message
+          : "Vaenyx could not run the chat test.",
+      );
+    } finally {
+      setTestingChat(false);
+    }
+  }
+
+  return (
+    <section className="settings-card" id="ai-diagnostics">
+    <div className="diagnostics-stack">
+      <div className="connection-test-panel">
+        <div>
+          <strong>Forge connection test</strong>
+          <p>
+            Runs one approved read-only repository check through the
+            Codex harness. No files are changed.
+          </p>
+        </div>
+        <button
+          className="secondary-button"
+          disabled={testingForge}
+          onClick={() => void runForgeTest()}
+          type="button"
+        >
+          {testingForge ? "Testing Forge..." : "Run connection test"}
+        </button>
+        {forgeTestResult ? (
+          <p
+            className={`connection-test-result ${forgeTestResult.status}`}
+          >
+            <strong>
+              {forgeTestResult.status === "passed"
+                ? "Passed"
+                : "Failed"}
+            </strong>
+            {forgeTestResult.message}
+          </p>
+        ) : null}
+        {forgeTestError ? (
+          <p className="form-error">{forgeTestError}</p>
+        ) : null}
+      </div>
+      <div className="connection-test-panel">
+        <div>
+          <strong>
+            {lang === "zh" ? "主模型快速测试" : "Main model quick test"}
+          </strong>
+          <p>
+            {lang === "zh"
+              ? "向已保存的主模型发送一条测试消息，可能消耗额度。"
+              : "Sends a message to the saved main model. This may use your allowance."}
+          </p>
+        </div>
+        <label>
+          Test message
+          <textarea
+            maxLength={1000}
+            onChange={(event) => setChatPrompt(event.target.value)}
+            rows={3}
+            value={chatPrompt}
+          />
+        </label>
+        <button
+          className="secondary-button"
+          disabled={testingChat || !chatPrompt.trim()}
+          onClick={() => void runChatTest()}
+          type="button"
+        >
+          {testingChat
+            ? `Sending... ${chatElapsedSeconds}s`
+            : "Send chat test"}
+        </button>
+        {chatTestResult ? (
+          <div
+            className={`connection-test-result ${chatTestResult.status}`}
+          >
+            <strong>
+              {chatTestResult.status === "passed"
+                ? "Passed"
+                : chatTestResult.status === "blocked"
+                  ? "Blocked"
+                  : "Failed"}
+            </strong>
+            <p>{chatTestResult.message}</p>
+            <p>
+              Response time: {formatDuration(chatTestResult.durationMs)}
+            </p>
+            {chatTestResult.provider ? (
+              <p>
+                {lang === "zh" ? "账号:" : "Account: "}
+                {chatTestResult.provider}
+                {" · "}
+                {lang === "zh" ? "要求的型号:" : "requested model: "}
+                {chatTestResult.requestedModel ??
+                  (lang === "zh" ? "默认" : "default")}
+                {" · "}
+                {lang === "zh" ? "引擎回报的实际型号:" : "engine reported: "}
+                {chatTestResult.model ??
+                  (lang === "zh" ? "未回报" : "not reported")}
+                {" · "}
+                {new Date(chatTestResult.timestamp).toLocaleString()}
+              </p>
+            ) : null}
+            {chatTestResult.output ? (
+              <pre className="connection-test-output">
+                {chatTestResult.output}
+              </pre>
+            ) : null}
+          </div>
+        ) : null}
+        {chatTestError ? (
+          <p className="form-error">{chatTestError}</p>
+        ) : null}
+      </div>
+    </div>
+    <h3 className="settings-subhead">Connection details</h3>
+    <dl className="settings-list">
+      <div>
+        <dt>Codex auth</dt>
+        <dd>{getCodexAuthCopy(settings.codex.authMethod)}</dd>
+      </div>
+      <div>
+        <dt>Harness</dt>
+        <dd>{settings.harness}</dd>
+      </div>
+      <div>
+        <dt>Autonomy</dt>
+        <dd>Level 0 only</dd>
+      </div>
+      <div>
+        <dt>Forge access</dt>
+        <dd>Vaenyx repository · Read-only</dd>
+      </div>
+      <div>
+        <dt>Browser secrets</dt>
+        <dd>Never exposed</dd>
+      </div>
+      <div>
+        <dt>Storage</dt>
+        <dd>{settings.dataStorage}</dd>
+      </div>
+      <div>
+        <dt>Version</dt>
+        <dd>{settings.version}</dd>
+      </div>
+      <div>
+        <dt>Mode</dt>
+        <dd>{settings.mode}</dd>
+      </div>
+      <div>
+        <dt>Local bind</dt>
+        <dd>{settings.bindAddress}</dd>
+      </div>
+      <div>
+        <dt>Codex CLI</dt>
+        <dd>{settings.codex.version ?? "Not installed"}</dd>
+      </div>
+    </dl>
+    </section>
+  );
+}
+
 function LibraryArea({
+  diagnostics,
   loadState,
   methods,
   onRetryLoad,
@@ -25659,6 +25657,7 @@ function LibraryArea({
   onRoutinesRefresh,
   onUseRoutine,
 }: {
+  diagnostics: ReactNode;
   // Whether the shelf has actually been read yet. Without it an unanswered
   // fetch and an empty shelf are the same screen, and the empty one lies.
   loadState: "loading" | "ready" | "failed";
@@ -25683,7 +25682,7 @@ function LibraryArea({
   // again. The tab ORDER still carries the argument: finished things first,
   // keys for other apps second, the insides last.
   const [tab, setTab] = useState<
-    "community" | "methods" | "routines" | "tokens"
+    "community" | "methods" | "routines" | "tokens" | "diagnostics"
   >(() => {
     // A go-to jump that named a tab wins, once, then the note is burned.
     try {
@@ -25774,9 +25773,13 @@ function LibraryArea({
         >
           Community
         </button>
+        {diagnostics && <button type="button" className={tab === "diagnostics" ? "active" : ""}
+          onClick={() => setTab("diagnostics")}>
+          {zh ? "连接诊断" : "Connection Diagnostics"}
+        </button>}
       </nav>
 
-      {tab === "routines" ? (
+      {tab === "diagnostics" ? diagnostics : tab === "routines" ? (
         <section className="library-section">
           <p className="library-lede">
             {zh
@@ -29323,6 +29326,7 @@ function VaenyxWorkspace({
           />
         ) : screen === "library" ? (
           <LibraryArea
+            diagnostics={settings && !workspace.mode ? <ConnectionDiagnostics settings={settings} /> : null}
             appProfiles={appProfiles}
             loadState={libraryLoad}
             methods={libraryMethods}

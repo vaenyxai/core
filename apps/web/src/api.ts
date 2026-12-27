@@ -1634,13 +1634,19 @@ export interface SpokenClip {
   } | null;
 }
 
+export type VoiceProbe = EngineChoiceValue & { side: "primary" | "backup" };
+function voiceProbeHeader(probe: VoiceProbe) {
+  return { "x-vaenyx-voice-test": encodeURIComponent(JSON.stringify(probe)) };
+}
+
 export function synthesizeSpeech(
   text: string,
-  options?: { previewLocal: true },
+  options?: { previewLocal: true } | { probe: VoiceProbe },
 ): Promise<SpokenClip> {
   return requestJson<SpokenClip>("/v1/voice/speak", {
     method: "POST",
-    body: JSON.stringify({ text, ...options }),
+    ...(options && "probe" in options ? { headers: { "content-type": "application/json", ...voiceProbeHeader(options.probe) } } : {}),
+    body: JSON.stringify({ text, ...(options && "previewLocal" in options ? options : {}) }),
   });
 }
 
@@ -1965,11 +1971,12 @@ export async function describePhoto(blob: Blob, lang: string): Promise<string> {
 export async function transcribeAudio(
   blob: Blob,
   lang: string,
+  probe?: VoiceProbe,
 ): Promise<{ text: string; audioId: string }> {
   const response = await fetch(`/v1/voice/transcribe?lang=${lang}`, {
     method: "POST",
     credentials: "same-origin",
-    headers: { "content-type": blob.type || "application/octet-stream" },
+    headers: { "content-type": blob.type || "application/octet-stream", ...(probe ? voiceProbeHeader(probe) : {}) },
     body: blob,
   });
   const body = (await response.json().catch(() => ({}))) as {

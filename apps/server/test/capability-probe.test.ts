@@ -11,8 +11,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { writeEngineChoice } from "../src/modules/models/engine-slots.js";
 import { buildApp } from "../src/app.js";
 import type { AppConfig } from "../src/config.js";
 import { createDatabase, type DatabaseHandle } from "../src/db/database.js";
@@ -345,6 +346,25 @@ describe("fetching", () => {
 });
 
 describe("vision and drawing without an engine", () => {
+  it("probes the selected secondary even without a connected primary", async () => {
+    const context = probeContext(createTestDatabase(), null);
+    const secondary = { provider: "local-media", model: "secondary-eye" };
+    writeEngineChoice(context.secretsDirectory, "vision", "backup", secondary);
+    const send = vi.fn().mockResolvedValueOnce(Response.json({ model: secondary.model, text: "red" }));
+    vi.stubEnv("VAENYX_LOCAL_MEDIA_PORT", "43210");
+    vi.stubGlobal("fetch", send);
+    try {
+      const result = await runCapabilityProbe("vision", { ...context, side: "backup" });
+      expect(result.status).toBe("ok");
+      expect(result.engine).toContain(secondary.model);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(send.mock.calls[0][1].body).model).toBe(secondary.model);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("asks for a key rather than blaming a model that is not there", async () => {
     const database = createTestDatabase();
     const context = probeContext(database, null);

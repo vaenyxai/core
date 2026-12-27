@@ -143,3 +143,39 @@ it("keeps spoken replies in the normal audio store and rejects invalid data", as
     "VOICE_TTS_INVALID",
   );
 });
+
+it("tests only the chosen voice side, rejecting stale choices without changing either slot", async () => {
+  const second = { ...choice, model: "fixture-second" };
+  const backup = { ...second, side: "backup" } as const;
+  for (const slot of ["voice", "voiceOutput"] as const) {
+    writeEngineChoice(dir, slot, "primary", choice);
+    writeEngineChoice(dir, slot, "backup", second);
+  }
+  const sample = Buffer.from("test");
+  send.mockResolvedValueOnce(Response.json({ model: second.model, text: "SECOND" }));
+  expect(await transcribeVoice(dir, sample, "audio/webm", backup)).toBe("SECOND");
+  send.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await expect(transcribeVoice(dir, sample, "audio/webm", { ...choice, side: "primary" })).rejects.toThrow();
+  expect(send).toHaveBeenCalledTimes(2);
+
+  const wave = Buffer.alloc(60);
+  wave.write("RIFF");
+  wave.write("WAVE", 8);
+  send.mockResolvedValueOnce(Response.json({ model: second.model, wav: wave.toString("base64") }));
+  const speech = await synthesizeSpeech(dir, dir, "sample", { probe: backup });
+  expect(speech.note).toEqual(second);
+  send.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await expect(synthesizeSpeech(dir, dir, "sample", {
+    probe: { ...choice, side: "primary" },
+  })).rejects.toThrow();
+  await expect(transcribeVoice(dir, sample, "audio/webm", {
+    ...backup, model: "stale",
+  })).rejects.toThrow("VOICE_SELECTION_CHANGED");
+  await expect(synthesizeSpeech(dir, dir, "sample", {
+    probe: { ...backup, provider: "other" },
+  })).rejects.toThrow("VOICE_SELECTION_CHANGED");
+  expect(send.mock.calls.map(([, opts]) => JSON.parse(opts.body).model))
+    .toEqual([second.model, choice.model, second.model, choice.model]);
+  for (const slot of ["voice", "voiceOutput"] as const)
+    expect(readEnginePair(dir, slot)).toMatchObject({ primary: choice, backup: second });
+});

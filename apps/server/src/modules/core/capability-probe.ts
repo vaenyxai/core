@@ -342,7 +342,7 @@ async function probeVision(
   const { lang } = context;
   const status = getVisionStatus(context.secretsDirectory);
   const side = sideChoice(context, "vision");
-  if ((!context.candidate && !status.connected) || !side.choice) {
+  if ((!context.candidate && context.side !== "backup" && !status.connected) || !side.choice) {
     return (
       side.missing ?? {
         status: "failed",
@@ -409,7 +409,7 @@ async function probeDrawing(
   const { lang } = context;
   const status = getImageEngineStatus(context.secretsDirectory);
   const side = sideChoice(context, "imageOutput");
-  if ((!context.candidate && !status.connected) || !side.choice) {
+  if ((!context.candidate && context.side !== "backup" && !status.connected) || !side.choice) {
     return (
       side.missing ?? {
         status: "failed",

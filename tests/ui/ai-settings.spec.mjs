@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-test.use({ viewport: { width: 1440, height: 960 }, deviceScaleFactor: 2 });
+test.use({ viewport: { width: 1440, height: 1040 }, deviceScaleFactor: 2 });
 
 // A throwaway owner and synthetic providers. No catalogue, model or mailbox call.
 test("AI settings separate assignments, provider management and personal app access", async ({
@@ -51,15 +51,15 @@ test("AI settings separate assignments, provider management and personal app acc
   await json("models/providers", { providers });
   await json("models/adopted", {
     adopted: {
-      codex: [{ id: "chat-fixture" }],
-      "claude-sub": [{ id: "reply-fixture" }],
+      codex: [{ id: "gpt-6.2-sol" }],
+      "claude-sub": [{ id: "claude-sonnet" }],
     },
     tests: {},
   });
   await json("legal/acknowledgements", {
     acknowledgements: [{ keyName: "legal.notice.capability.web" }],
   });
-  const engine = { provider: "codex", model: "chat-fixture" };
+  const engine = { provider: "codex", model: "gpt-6.2-sol" };
   await page.route("**/v1/engines/*", (r) => {
     const slot = r.request().url().split("/").pop();
     const primary =
@@ -71,7 +71,7 @@ test("AI settings separate assignments, provider management and personal app acc
         imageOutput: { provider: "sd-local" },
         voice: {
           provider: "groq",
-          model: "long-synthetic-model-name-for-mobile-coverage",
+          model: "whisper-large-v3-turbo",
         },
       }[slot] ?? null;
     return r.fulfill({
@@ -80,7 +80,7 @@ test("AI settings separate assignments, provider management and personal app acc
         primary,
         backup:
           slot === "chat"
-            ? { provider: "claude-sub", model: "other-model" }
+            ? { provider: "claude-sub", model: "claude-opus" }
             : null,
         follows: { primary: slot === "text", backup: false },
       },
@@ -144,8 +144,8 @@ test("AI settings separate assignments, provider management and personal app acc
   await button("AI Settings").click();
   await expect(page.locator(".ai-row")).toHaveCount(10);
   const row = (id) => page.locator("#capability-block-" + id);
-  await expect(row("chat")).toContainText("chat-fixture");
-  await expect(row("chat")).toContainText("other-model");
+  await expect(row("chat")).toContainText("gpt-6.2-sol");
+  await expect(row("chat")).toContainText("claude-opus");
   await expect(row("text")).toContainText("Follows Main");
   await expect(row("vision")).toContainText("Qwen3-VL");
   await expect(row("ocr")).toContainText("Windows OCR");
@@ -154,6 +154,14 @@ test("AI settings separate assignments, provider management and personal app acc
   await page
     .locator(".ai-settings")
     .screenshot({ path: info.outputPath("capabilities.png") });
+  await expect(page.locator(".cap-heading h3")).toHaveText(["1 · General","2 · Media","3 · Files"]);
+  expect(await page.locator(".cap-group").evaluateAll(groups => groups.map(group =>
+    Array.from(group.querySelectorAll(".ai-row"), row => row.id.replace("capability-block-", ""))))).toEqual([
+    ["chat","text","web"], ["hearing","speaking","vision","drawing","ocr"], ["reading","fetching"],
+  ]);
+  await page.mouse.move(0,0);
+  await page.screenshot({path:info.outputPath("cap-desktop.png"), scale:"css"});
+  await page.locator("#engines").screenshot({path:info.outputPath("cap-panel.png"), scale:"css"});
   await row("chat").locator(".ai-row-open").click();
   await row("hearing").locator(".ai-row-open").click();
   await expect(page.locator(".ai-edit:visible")).toHaveCount(2);
@@ -165,6 +173,9 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(speaking).toBeChecked();
   await expect(row("speaking")).toContainText("Not Set");
   await button("Models").click();
+  await expect(page.getByText("Explore Free Options", {exact:true})).toBeVisible();
+  await expect(page.getByText("App Permissions And Usage", {exact:true})).not.toBeVisible();
+  await expect(page.locator("#ai-diagnostics")).toHaveCount(0);
   const models = page.locator(".ai-models");
   await expect(models.locator(".ai-group")).toHaveText([
     "1 · Subscription", "2 · API", "3 · Local Model",
@@ -199,7 +210,7 @@ test("AI settings separate assignments, provider management and personal app acc
     .locator("#model-card-codex")
     .getByRole("button", { name: /Manage Models/ })
     .click();
-  await expect(page.locator("#model-card-codex")).toContainText("chat-fixture");
+  await expect(page.locator("#model-card-codex")).toContainText("gpt-6.2-sol");
   await page
     .locator(".ai-settings")
     .screenshot({ path: info.outputPath("models-expanded.png") });
@@ -316,6 +327,13 @@ test("AI settings separate assignments, provider management and personal app acc
   await button("Cancel").click();
   await expect(name.first()).toHaveText("example.test · 12345678");
   await expect(button("Manage Providers")).toHaveCount(0);
+  const permissions = page.getByText("App Permissions And Usage", {exact:true});
+  await permissions.click();
+  await page.locator(".door-app > summary").filter({hasText:"example.test"}).click();
+  await button("Manage Providers").click();
+  await expect(page.locator(".door-app select")).toContainText("Local · Approved");
+  await page.locator(".ai-settings").screenshot({path:info.outputPath("app-permissions.png"),scale:"css"});
+  await permissions.click();
   await expect(page.locator(".door-key-row")).toHaveCount(0);
   await page
     .locator(".ai-settings")
@@ -351,16 +369,19 @@ test("AI settings separate assignments, provider management and personal app acc
   for (const path of calls) expect(path).toMatch(/display-name$/);
 
   // Change only Text and test the exact choice, never a real subscription.
-  let textChoice;
+  let textChoice, secondChoice;
   const probes = [];
   await page.route("**/v1/engines/text", (r) => {
-    if (r.request().method() === "POST")
-      textChoice = r.request().postDataJSON().choice;
+    if (r.request().method() === "POST") {
+      const {which,choice} = r.request().postDataJSON();
+      if (which === "primary") textChoice = choice;
+      else secondChoice = choice;
+    }
     return r.fulfill({
       json: {
         slot: "text",
         primary: textChoice ?? engine,
-        backup: null,
+        backup: secondChoice ?? null,
         follows: { primary: !textChoice, backup: false },
       },
     });
@@ -377,22 +398,64 @@ test("AI settings separate assignments, provider management and personal app acc
   await button("text primary provider").click();
   await page.getByRole("option", { name: /^Claude/ }).click();
   await button("text primary model").click();
-  await page.getByRole("option", { name: "reply-fixture" }).click();
+  await page.getByRole("option", { name: "claude-sonnet" }).click();
   await expect(row("text").locator(".ai-row-summary")).toContainText(
-    "reply-fixture",
+    "claude-sonnet",
   );
   await expect(row("chat").locator(".ai-row-summary")).toContainText(
-    "chat-fixture",
+    "gpt-6.2-sol",
   );
   await row("text")
     .getByRole("button", { name: "Test", exact: true })
     .first()
     .click();
   await expect(row("text")).toContainText("PONG");
-  expect(probes).toEqual([["claude-sub", "reply-fixture"]]);
-  await expect
-    .poll(() => calls.filter((p) => p.startsWith("/v1/engines/")))
-    .toEqual(["/v1/engines/text", "/v1/engines/text"]);
+  expect(probes).toEqual([["claude-sub", "claude-sonnet"]]);
+  await button("text backup provider").click();
+  await page.getByRole("option", {name:/^ChatGPT/}).click();
+  await button("text backup model").click();
+  await page.getByRole("option", {name:"gpt-6.2-sol"}).click();
+  await row("text").locator('[data-side="backup"]').getByRole("button",{name:"Test",exact:true}).click();
+  await expect(row("text").locator(".engine-side-result")).toHaveCount(2);
+  expect(probes).toEqual([["claude-sub","claude-sonnet"],["codex","gpt-6.2-sol"]]);
+  expect(calls.filter(p => p.startsWith("/v1/engines/"))).toEqual(Array(4).fill("/v1/engines/text"));
+  await page.setViewportSize({width:1440,height:960});
+  await page.mouse.move(0,0);
+  await page.locator(".cap-group").first().screenshot({path:info.outputPath("cap-edit.png")});
+
+  // No microphone, speaker or provider is used in the browser fixture.
+  const audioCalls = [];
+  const audioSample = async r => {
+    const probe = JSON.parse(decodeURIComponent(r.request().headers()["x-vaenyx-voice-test"]));
+    audioCalls.push([probe.side,probe.provider]);
+    return r.fulfill({json:{text:"sample",audioId:"sample",note:{provider:probe.provider}}});
+  };
+  await page.route("**/v1/voice/speak", audioSample);
+  await page.route("**/v1/voice/transcribe?*", audioSample);
+  await json("engines/voiceOutput",{slot:"voiceOutput",primary:{provider:"gemini"},backup:{provider:"workersai"}});
+  await json("engines/voice",{slot:"voice",primary:{provider:"groq"},backup:{provider:"openai"}});
+  await json("models/providers",{providers:[...providers.filter(p=>p.id!=="gemini"),
+    ...["openai","gemini","workersai"].map(id=>({id,name:id,kind:"api-key",connected:true,healthy:true,capabilities:["voice-out","voice-in"]}))]});
+  await page.goto("/?view=settings&ai=capabilities");
+  await expect(row("text").locator(".ai-row-summary")).toContainText("claude-sonnet");
+  await expect(row("text").locator(".ai-row-summary")).toContainText("gpt-6.2-sol");
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => ({getTracks:()=>[]});
+    window.MediaRecorder = class {
+      start(){this.state="recording";}
+      stop(){this.state="inactive";this.ondataavailable({data:new Blob(["sample"])});this.onstop();}
+    };
+    window.Audio = class {async play(){}};
+  });
+  for (const id of ["speaking","hearing"]) {
+    await row(id).locator(".ai-row-open").click();
+    for (const which of ["primary","backup"]) {
+      const side = row(id).locator('[data-side="'+which+'"]');
+      await side.getByRole("button",{name:"Test",exact:true}).click();
+      await expect(side.locator(".engine-side-result")).toContainText("✓",{timeout:9000});
+    }
+  }
+  expect(audioCalls).toEqual([["primary","gemini"],["backup","workersai"],["primary","groq"],["backup","openai"]]);
 
   // Start with no connections. All provider writes stay in this fixture.
   const beforeSetup = calls.length;
@@ -445,6 +508,11 @@ test("AI settings separate assignments, provider management and personal app acc
   await page.unroute("**/v1/models/providers");
   await json("models/providers", {providers});
 
+  await button("Advanced Tools").click();
+  await button("Connection Diagnostics").click();
+  await expect(page.locator("#ai-diagnostics")).toContainText("Main model quick test");
+  await page.locator("#ai-diagnostics").screenshot({path:info.outputPath("diagnostics.png"),scale:"css"});
+
   // Walk a Chinese personal approval with a synthetic identity and intercept
   // the exact callback before the browser can contact any other website.
   await page.evaluate(() => localStorage.setItem("vaenyx.lang", "zh"));
@@ -471,7 +539,7 @@ test("AI settings separate assignments, provider management and personal app acc
   await button("隐藏二维码").click();
   await expect(page.locator(".version-badge")).toBeHidden();
   await button("能力").click();
-  await expect(row("text")).toContainText("reply-fixture");
+  await expect(row("text")).toContainText("claude-sonnet");
   await page
     .locator(".ai-settings")
     .screenshot({ path: info.outputPath("zh.png") });
@@ -486,7 +554,7 @@ test("AI settings separate assignments, provider management and personal app acc
     account_scope: "a".repeat(35) + "12345678",
     personal: {
       engine: "openai-cli",
-      model: "chat-fixture",
+      model: "gpt-6.2-sol",
       confirmation: "demo",
     },
   };

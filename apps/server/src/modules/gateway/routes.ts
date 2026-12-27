@@ -362,6 +362,7 @@ import {
   setVoiceInput,
   synthesizeSpeech,
   transcribeVoice,
+  type VoiceProbe,
 } from "../core/voice.js";
 import {
   getLocalTtsStatus,
@@ -876,6 +877,23 @@ const FETCH_RECIPE_EXAMPLE_LIMIT = 10;
 
 function getMethodRunErrorResponse(error: unknown) {
   return ownerSafeErrorResponse(error, "model-response", pushLanguage());
+}
+
+// Only opt-in settings probes use the saved side. Reject malformed markers
+// instead of silently treating them as ordinary calls with fallback.
+function voiceProbe(headers: Record<string, string | string[] | undefined>): VoiceProbe | null | undefined {
+  const raw = headers["x-vaenyx-voice-test"];
+  if (raw === undefined) return undefined;
+  if (typeof raw !== "string") return null;
+  try {
+    const value = JSON.parse(decodeURIComponent(raw));
+    if ((value.side === "primary" || value.side === "backup") &&
+        typeof value.provider === "string" && value.provider &&
+        (value.model === undefined || typeof value.model === "string")) {
+      return { side: value.side, provider: value.provider, model: value.model };
+    }
+  } catch { /* Invalid test request. */ }
+  return null;
 }
 
 function getForgeTestFailure(error: unknown) {
@@ -9779,6 +9797,9 @@ export async function registerGatewayRoutes(
       if (!owner) {
         return reply.code(401).send({ error: "Owner login required." });
       }
+      const probe = voiceProbe(request.headers);
+      if (probe === null) return reply.code(400).send({ error: "Invalid voice test." });
+      if (probe && owner.modeId) return reply.code(403).send({ error: switchesLiveInUserMode(pushLanguage()) });
       // The recording itself carries no language until it has been
       // transcribed — and the refusal happens before that — so the screen the
       // mic button sits on says which language to answer in. Refusing a
@@ -9800,7 +9821,9 @@ export async function registerGatewayRoutes(
           context.config.secretsDirectory,
           audio,
           mimeType,
+          probe,
         );
+        if (probe) return { text, audioId: "" };
         // Keep the original recording so the voice bubble can replay it.
         const audioId = saveVoiceAudio(
           context.config.dataDirectory,
@@ -9810,6 +9833,9 @@ export async function registerGatewayRoutes(
         return { text, audioId };
       } catch (error) {
         const message = error instanceof Error ? error.message : "";
+        if (message === "VOICE_SELECTION_CHANGED") {
+          return reply.code(400).send({ error: "Voice selection changed. Refresh and retry." });
+        }
         if (message === "VOICE_NOT_CONNECTED") {
           return reply.code(400).send({
             error: "Voice is not connected — set it up in AI Settings first.",
@@ -10002,6 +10028,10 @@ export async function registerGatewayRoutes(
       if (!owner) {
         return reply.code(401).send({ error: "Owner login required." });
       }
+      const probe = voiceProbe(request.headers);
+      if (probe === null) return reply.code(400).send({ error: "Invalid voice test." });
+      if (probe && owner.modeId) return reply.code(403).send({ error: switchesLiveInUserMode(pushLanguage()) });
+      if (probe && request.body.previewLocal) return reply.code(400).send({ error: "Choose one voice test." });
       // The sentence about to be spoken is the only language signal this
       // route has, and it is the same one the local engine already uses to
       // pick its voice.
@@ -10028,6 +10058,7 @@ export async function registerGatewayRoutes(
             voice: owner.modeId
               ? getModeVoice(context.database, owner.modeId)
               : null,
+            probe,
             ...(request.body.previewLocal ? { previewLocal: true } : {}),
           },
         );
@@ -10047,6 +10078,12 @@ export async function registerGatewayRoutes(
         };
       } catch (error) {
         const message = error instanceof Error ? error.message : "";
+        if (message === "VOICE_SELECTION_CHANGED") {
+          return reply.code(400).send({ error: "Voice selection changed. Refresh and retry." });
+        }
+        if (probe && message === "VOICE_OUTPUT_NOT_CONNECTED") {
+          return reply.code(400).send({ error: "Selected voice unavailable. Check its connection in Models." });
+        }
         if (message === "VOICE_OUTPUT_NOT_CONNECTED") {
           // Two different situations wore the same sentence, and one of them
           // was actively misleading: "pick Gemini or Local Voice" told an

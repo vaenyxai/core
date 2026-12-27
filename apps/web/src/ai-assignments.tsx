@@ -113,8 +113,10 @@ export function AssignmentSummary({
   slot,
   zh,
   label,
+  inherited = false,
 }: {
   slot: string;
+  inherited?: boolean;
   zh: boolean;
   label: (id: string) => string;
 }) {
@@ -127,6 +129,7 @@ export function AssignmentSummary({
     if (id === "browser") return zh ? "设备语音" : "Device Voice";
     if (devices[id] && (id !== "local" || slot === "voiceOutput"))
       return devices[id] + (zh ? " · 本机" : " · Local");
+    if (id === "local-media") return [choice.model, zh ? "本机" : "Local"].filter(Boolean).join(" · ");
     const provider =
       id === "codex" ? "Codex" : id === "claude-sub" ? "Claude" : label(id);
     const account =
@@ -145,23 +148,20 @@ export function AssignmentSummary({
       account,
     ].join(" · ");
   }
+  const fixed = ["sd-local", "qwen-local", "windows-ocr"].includes(pair.primary?.provider ?? "");
   return (
     <>
-      <span>
-        {pair.primary ? (
-          name(pair.primary)
-        ) : (
-          <span className="ai-alert">{zh ? "未配置" : "Not Set"}</span>
-        )}
+      <span className="ai-primary">
+        {pair.primary ? name(pair.primary) : <span className="ai-alert">{zh ? "未配置" : "Not Set"}</span>}
+        {(inherited || pair.follows?.primary) && <small>{zh ? "跟随主模型" : "Follows Main"}</small>}
       </span>
-      {pair.follows?.primary && (
-        <small>{zh ? "跟随主模型" : "Follows Main"}</small>
-      )}
-      {pair.backup && (
-        <small>
-          {zh ? "备用 · " : "Backup · "}
-          {name(pair.backup)}
-        </small>
+      {!inherited && (
+        <span className="ai-secondary">
+          <small className="ai-mobile-label">{zh ? "备用 · " : "Secondary · "}</small>
+          {fixed ? <span title={zh ? "仅限本机" : "Local Only"}>—</span>
+            : pair.backup ? name(pair.backup) : (zh ? "无" : "None")}
+          {!fixed && pair.follows?.backup && <small>{zh ? "跟随主模型的备用" : "Follows Main Secondary"}</small>}
+        </span>
       )}
     </>
   );

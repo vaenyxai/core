@@ -229,6 +229,29 @@ describe("the capability ceiling on the routes that perform a capability", () =>
     await app.close();
   });
 
+  it("checks identity, the hearing switch and the saved selection before a voice test", async () => {
+    const { app, cookie } = await startWithOwner();
+    try {
+      const probe = encodeURIComponent(JSON.stringify({ side: "backup", provider: "missing" }));
+      const test = (value: string, loggedIn = true) => app.inject({
+        method: "POST",
+        url: "/v1/voice/transcribe",
+        headers: { ...(loggedIn ? { cookie } : {}), "content-type": "audio/webm", "x-vaenyx-voice-test": value },
+        payload: Buffer.from("sample"),
+      });
+      expect((await test(probe, false)).statusCode).toBe(401);
+      await switchCapability(app, cookie, "hearing", false);
+      expect((await test(probe)).statusCode).toBe(403);
+      await switchCapability(app, cookie, "hearing", true);
+      expect((await test("bad")).statusCode).toBe(400);
+      const stale = await test(probe);
+      expect(stale.statusCode).toBe(400);
+      expect(stale.json().error).toContain("selection changed");
+    } finally {
+      await app.close();
+    }
+  });
+
   it("refuses to transcribe a recording when Hearing is off", async () => {
     const { app, cookie } = await startWithOwner();
 

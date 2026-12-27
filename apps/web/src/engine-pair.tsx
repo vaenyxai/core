@@ -139,7 +139,8 @@ export function EnginePairPicker({
     provider: string | undefined,
     chosen: string | undefined,
   ): PickerOption[] | null {
-    if (slot === "voiceOutput" && (provider === "local" || provider === "browser")) return null;
+    // Dedicated speech adapters use fixed voices, not the account’s chat catalogue.
+    if (slot === "voiceOutput" && provider !== "local-media") return null;
     const listed = provider === "workersai" && slot === "imageOutput"
       ? ["@cf/black-forest-labs/flux-1-schnell","@cf/black-forest-labs/flux-2-klein-4b"]
       : provider ? (models[provider] ?? []) : [];
@@ -175,7 +176,7 @@ export function EnginePairPicker({
   // one sentence lives behind a "?" instead of under every row forever.
   const rows: { which: "primary" | "backup"; label: string }[] = [
     { which: "primary", label: zh ? "主用" : "Primary" },
-    { which: "backup", label: zh ? "备用" : "Backup" },
+    { which: "backup", label: zh ? "备用" : "Secondary" },
   ];
 
   return (
@@ -200,7 +201,7 @@ export function EnginePairPicker({
             ? modelOptions(choice.provider, choice.model)
             : null;
         return (
-          <div className="engine-pair-side" key={row.which}>
+          <div className="engine-pair-side" key={row.which} data-side={row.which}>
             <div className="engine-pair-row">
               <span className="engine-pair-label">{row.label}</span>
               <Picker
@@ -219,7 +220,7 @@ export function EnginePairPicker({
                             row.which === "backup"
                               ? zh
                                 ? "不设备用"
-                                : "No backup"
+                                : "None"
                               : zh
                                 ? "关闭"
                                 : "Off",

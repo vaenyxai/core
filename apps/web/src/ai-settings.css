@@ -378,3 +378,56 @@
     white-space: normal;
   }
 }
+/* Keep both sides aligned with the header without reducing tap targets. */
+@media (min-width: 721px) {
+  .ai-settings > .library-subtabs { margin-bottom: 0; }
+  .ai-settings #engines { padding-block: 10px; }
+  .ai-settings #engines > .ai-hint { margin: 2px 0; }
+  .ai-settings #engines .settings-dots { gap: 2px; }
+}
+#engines .capability-cost { margin: 8px 0; padding: 9px 12px; }
+.cap-group { margin-top: 10px; min-width: 0; }
+.cap-heading {
+  display: grid;
+  grid-template-columns: 175px 1fr 1fr;
+  gap: 10px;
+  align-items: baseline;
+  color: var(--text-muted);
+  font-size: var(--fs-label);
+  padding: 0 120px 0 10px;
+  margin-bottom: 5px;
+}
+.cap-heading h3 { margin: 0; font-size: var(--fs-md); color: var(--text); }
+.cap-group .ai-rows {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: 0 10px;
+}
+.cap-group .ai-row:last-child { border-bottom: 0; }
+.cap-group .ai-row-open { padding: 5px 0; }
+.cap-group .ai-row-summary { line-height: 1.32; }
+.cap-group .ai-row-summary small { display: block; }
+.cap-group .ai-row-summary .ai-mobile-label { display: none; }
+.cap-group .ai-secondary { color: var(--text-muted); }
+.cap-group .ai-row-summary .ai-web-note { grid-column: 1 / -1; }
+.cap-group .ai-row-summary:not(:has(.ai-secondary)) > .ai-primary { grid-column: 1 / -1; }
+.cap-group .ai-edit { margin-bottom: 6px; padding: 8px 10px; }
+.cap-group .engine-pair { margin: 6px 0; gap: 6px; }
+.cap-group .engine-pair-row { gap: 6px; }
+.cap-group .engine-pair-label { font-size: var(--fs-sm); }
+.cap-group .engine-side-result { line-height: 1.45; overflow-wrap: anywhere; }
+.cap-group .engine-pair-result { min-width: 0; }
+@media (min-width: 721px) {
+  .cap-group .ai-row-open { grid-template-columns: 20px 145px minmax(0, 1fr) 10px; }
+  .cap-group .ai-row-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .cap-heading { display: block; padding: 0; }
+  .cap-heading span { display: none; }
+  .cap-group .ai-row-open { padding: 8px 0; }
+  .cap-group .ai-row-summary .ai-mobile-label { display: inline; }
+  .cap-group .engine-pair-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .cap-group .engine-pair-row > :is(.picker, .engine-pair-follow-inline) { grid-column: 1 / -1; }
+  .cap-group .engine-pair-test { grid-area: 1 / 2; }
+}
