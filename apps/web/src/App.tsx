@@ -5,7 +5,7 @@ import { RelayConnectPanel } from "./RelayConnectPanel.js";
 import { ReportReplyMenu } from "./ReportReplyMenu.js";
 import { AiReportInbox } from "./AiReportInbox.js";
 import "./ai-report.css";
-import { AiAssignments, AssignmentSummary, CapabilityRow, useAssignments } from "./ai-assignments";
+import { AiAssignments, CapabilityRow, useAssignments } from "./ai-assignments";
 import { LocalFilesPanel } from "./LocalFilesPanel.js";
 import { HouseholdBoard } from "./household-board";
 import { HouseholdJournalContent } from "./household-result";
@@ -14186,7 +14186,6 @@ function SubscriptionDoorPanel() {
   const { lang } = useI18n();
   const [panel, setPanel] = useState<RelayPanelData | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
   const [savingRelay, setSavingRelay] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const retry = () => { setLoadFailed(false); setAttempt(n => n+1); };
@@ -14229,36 +14228,22 @@ function SubscriptionDoorPanel() {
         </label>
       </div>
       <AppRelayPair enabled={settings.enabled} zh={zh} qr={code=><PhoneQrCode url={code} label={zh?"连接码":"Connection Code"} />} />
-      <details className="relay-advanced">
-        <summary>{zh ? "高级" : "Advanced"}</summary>
-      <details className="ai-more">
-        <summary>{zh ? "文件来源与调用限制" : "File Sources And Limits"}</summary>
-      <p>{zh ? "以下设置对所有 App 生效。" : "These settings apply to all apps."}</p>
-      <h3 className="door-subhead">
-        {lang === "zh" ? "文件可以来自" : "Files may come from"}
-      </h3>
-      {/* The one list that stays (Oskar, 2026-08-06: the rest of "who and
-          where" retired with the shared key). This one is a real wall: it is
-          the only thing stopping a stolen key from making this machine
-          download from anywhere on the internet. */}
-      <div className="door-field">
-        <span className="door-field-label">
-          <em>
-            {lang === "zh"
-              ? "app 发的是链接,不是文件本身;用完即删。"
-              : "apps send a link, never the file; it is used and deleted"}
-          </em>
-        </span>
+      <div className="relay-overview">
+        <RelayUsage zh={zh} />
+        <h3>{zh ? "文件来源" : "File Sources"}</h3>
+        <p>{settings.fileHosts.length
+          ? (zh ? "允许所有 App 提供这些域名及其子域名的文件链接。" : "All apps can link to files on these domains and their subdomains.")
+          : (zh ? "未允许任何下载域名。仅在 App 需要传文件链接时添加。" : "No download domains allowed. Add one only for apps that share file links.")}</p>
         <DoorList
+          showLabel
+          addLabel={zh ? "添加域名" : "Add Domain"}
           items={settings.fileHosts}
           onChange={(fileHosts) => void save({ fileHosts })}
-          placeholder="yourcompany.sharepoint.com"
+          placeholder="files.example.com"
           draft={hostDraft}
           setDraft={setHostDraft}
         />
-      </div>
-
-      <h3 className="door-subhead">{zh ? "调用限制" : "Limits"}</h3>
+        <h3>{zh ? "调用限制" : "Limits"} <small>{zh ? "所有 App" : "All Apps"}</small></h3>
       {/* Typed freely, saved when the box loses focus (or on Enter) — never
           per keystroke, or the server's clamp rewrites the box mid-number. */}
       <div className="door-limits">
@@ -14274,7 +14259,7 @@ function SubscriptionDoorPanel() {
             },
             {
               key: "maxFileBytes",
-              label: zh ? "单个文件 (MB)" : "Largest file (MB)",
+              label: zh ? "单个文件 (MB)" : "Per file (MB)",
               min: 0,
               max: undefined,
               current: Math.round(settings.maxFileBytes / 1024 / 1024),
@@ -14282,7 +14267,7 @@ function SubscriptionDoorPanel() {
             },
             {
               key: "maxTotalBytes",
-              label: zh ? "文件总量 (MB)" : "All files together (MB)",
+              label: zh ? "文件总量 (MB)" : "Total (MB)",
               min: 0,
               max: undefined,
               current: Math.round(settings.maxTotalBytes / 1024 / 1024),
@@ -14290,7 +14275,7 @@ function SubscriptionDoorPanel() {
             },
             {
               key: "timeoutSeconds",
-              label: zh ? "超时（秒）" : "Timeout (seconds)",
+              label: zh ? "超时（秒）" : "Timeout (s)",
               min: 10,
               max: 600,
               current: settings.timeoutSeconds,
@@ -14298,7 +14283,7 @@ function SubscriptionDoorPanel() {
             },
             {
               key: "maxCallsPerMinute",
-              label: zh ? "每分钟调用次数" : "Calls per minute",
+              label: zh ? "每分钟次数" : "Calls / min",
               min: 1,
               max: 600,
               current: settings.maxCallsPerMinute,
@@ -14325,7 +14310,7 @@ function SubscriptionDoorPanel() {
                   delete next[field.key];
                   return next;
                 });
-                if (raw === undefined) return;
+                if (!raw?.trim()) return;
                 const parsed = Number(raw);
                 if (!Number.isFinite(parsed)) return;
                 void save(field.apply(parsed));
@@ -14343,12 +14328,7 @@ function SubscriptionDoorPanel() {
         ))}
       </div>
 
-      </details>
-      <details className="ai-more" onToggle={e => setHistoryOpen(e.currentTarget.open)}>
-        <summary>{zh ? "本月总览与历史连接" : "Monthly Usage Including Removed Apps"}</summary>
-        {historyOpen && <RelayUsage zh={zh} />}
-      </details>
-      </details>
+      </div>
     </section>
   );
 }
@@ -14356,6 +14336,7 @@ function SubscriptionDoorPanel() {
 // One editable list of short strings — addresses, origins, hosts. Adding or
 // removing saves straight away, like the rest of Settings.
 function DoorList({
+  showLabel,
   addLabel,
   draft,
   items,
@@ -14366,6 +14347,7 @@ function DoorList({
   /** The Subscription Door's own card is English throughout; the Fetching
    *  drawer beside it is not, so the one word on the button travels with the
    *  caller rather than a second list being written to hold a translation. */
+  showLabel?: boolean;
   addLabel?: string;
   draft: string;
   items: string[];
@@ -14423,10 +14405,10 @@ function DoorList({
           aria-label={`${addLabel ?? "Add"} ${placeholder}`}
           className="door-add"
           onClick={() => setAdding(true)}
-          title="Add"
+          title={addLabel ?? "Add"}
           type="button"
         >
-          +
+          {showLabel ? addLabel : "+"}
         </button>
       )}
     </div>
@@ -14626,7 +14608,7 @@ function CapabilitiesPanel({
   // Told apart from "not loaded yet", because the two need different sentences.
   const [ceilingUnread, setCeilingUnread] = useState(false);
   const [implemented, setImplemented] = useState<Record<string, boolean>>({});
-  // How many Methods declared each capability, for the note on the row.
+  // Keep the linked method count available on the switch.
   const [usedByMethods, setUsedByMethods] = useState<Record<string, number>>(
     {},
   );
@@ -14688,6 +14670,10 @@ function CapabilitiesPanel({
   // are keyed by row and side and painted green or red right under the line.
   function assignmentProps(id:string) {
     return { locked: testing !== null || global?.[id] === false,
+      catalogue: (providerId: string) => {
+        const provider = providers.find(p => p.connected && p.id === providerId);
+        return provider ? <AssignCatalogue key={providerId} provider={provider}/> : null;
+      },
       accountModels: Object.fromEntries(providers.map(p=>[p.id,p.model])),
       probe: (which:"primary"|"backup",choice:EngineChoiceValue)=>runSideTest(id,which,choice,true) };
   }
@@ -15149,7 +15135,6 @@ function CapabilitiesPanel({
   // the thing you wanted to know. Which one happens to BE the main model is a
   // note in brackets after the name — that is the fact worth marking, and it
   // moves by itself when you change the main model below.
-  const mainNote = lang === "zh" ? "(主模型)" : "(main model)";
   function slotOptions(slot: string, extra: PickerOption[] = []) {
     const connected = providers.filter((provider) => provider.connected);
     // Connected but not able to do THIS job stays in the list, greyed
@@ -15170,9 +15155,7 @@ function CapabilitiesPanel({
         slot === "vision" ? visionMarkNote(provider.id, lang) : null,
         dataFactsBadge(provider.id, lang),
       ].filter(Boolean);
-      const name = provider.isDefault
-        ? `${provider.name} ${mainNote}`
-        : provider.name;
+      const name = provider.name;
       return {
         disabled: !provider.capabilities.includes(slot),
         label: [name, ...badges, !provider.capabilities.includes(slot) ? (zh ? "不支持此项" : "Unsupported") : null].filter(Boolean).join(" · "),
@@ -15268,7 +15251,7 @@ function CapabilitiesPanel({
   // beside it. Only one drawer is open at a time, so it appears at most once.
 
   function hearingSetup() {
-    return drawer({
+    return taskControls({
       who: (
         <EnginePairPicker
           providerOptions={slotOptions("voice-in")}
@@ -15340,7 +15323,7 @@ function CapabilitiesPanel({
           />
         </div>
       ) : null;
-    return drawer({
+    return taskControls({
       settings: (
         <>
           {localTts?.installed ? (
@@ -15417,7 +15400,7 @@ function CapabilitiesPanel({
   }
 
   function visionSetup() {
-    return drawer({
+    return taskControls({
       settings: media?.status === "ready" ? testCandidate("vision", "qwen-local", lang === "zh" ? "试用本机 Qwen3-VL" : "Test local Qwen3-VL")
         : media && media.status !== "unavailable" ? (
           <button type="button" className="secondary-button"
@@ -15446,7 +15429,7 @@ function CapabilitiesPanel({
 
   function drawingSetup() {
     const cloud = providers.find(p => p.id === "workersai" && p.connected);
-    return drawer({
+    return taskControls({
       settings: <>
         {drawing === "ready" ? testCandidate("drawing", "sd-local", lang === "zh" ? "试画一张本机图片" : "Test local drawing")
           : drawing && drawing !== "unavailable" ? (
@@ -15528,7 +15511,7 @@ function CapabilitiesPanel({
   }
 
   function fetchingSetup() {
-    return drawer({
+    return taskControls({
       settings: (
         <>
           {/* One click per folder this machine really has. Typing an absolute
@@ -15604,7 +15587,7 @@ function CapabilitiesPanel({
     const mistralConnected = providers.some(
       (provider) => provider.id === "mistral" && provider.connected,
     );
-    return drawer({
+    return taskControls({
       settings: media?.windowsOcr ? testCandidate("ocr", "windows-ocr", lang === "zh" ? "试用本机 Windows OCR" : "Test local Windows OCR") : mistralConnected ? null : (
         <button
           className="secondary-button"
@@ -15682,13 +15665,7 @@ function CapabilitiesPanel({
     );
   }
 
-  // Every drawer is the same three parts, in the same order (Oskar: 抽屉内容做到
-  //完全统一). A drawer that is laid out differently on each row makes you read
-  // each row from scratch; laid out the same, you learn it once and then you
-  // are only reading the words that changed. The parts answer the three
-  // questions in the order they get asked: what IS this, what do I set, and
-  // what actually does it.
-  function drawer(parts: {
+  function taskControls(parts: {
     /** Its own settings, if it has any of its own. */
     settings?: ReactNode;
     /** Who really performs it: the pair, each side with its Test. */
@@ -15697,7 +15674,7 @@ function CapabilitiesPanel({
     return (
       <>
         {parts.who}
-        {parts.settings ?? null}
+        {parts.settings && <div className="assignment-extras">{parts.settings}</div>}
       </>
     );
   }
@@ -15729,8 +15706,6 @@ function CapabilitiesPanel({
     // "engines" because that is the value already parked in localStorage by
     // installed copies; renaming it would strand every pending jump.
     <section className="settings-card" id="engines">
-      <div className="assign-top"><p className="ai-hint">{zh ? "点一项选择主用和备用，测试通过后保存。" : "Choose Primary and Secondary by task. Test before saving."}</p>
-      <AssignCatalogue providers={providers}/></div>
       {/* N5 — the answer to "what does one call cost", which the app could not
           give anywhere except in the title of a Test button. Above the switches
           because that is where somebody is deciding whether to switch one on,
@@ -15813,17 +15788,13 @@ function CapabilitiesPanel({
         <section key={group.title.slice(0, 1)} className="cap-group">
           <div className="cap-heading">
             <h3>{group.title}</h3>
-            <span>{zh ? "主用" : "Primary"}</span><span>{zh ? "备用" : "Secondary"}</span>
           </div>
           <div className="ai-rows">
         {index === 0 && (["chat", "text"] as const).map(slot => (
           <CapabilityRow key={slot} id={slot} title={slot === "chat" ?
             (zh ? "主模型" : "Main Model") : (zh ? "文字对话" : "Text")}
-            icon={slot === "chat" ? "✦" : "✎"}
             state={<span className="ai-always">{slot === "chat" ? (zh ? "默认" : "Default") : (zh ? "常开" : "Always On")}</span>}
-            summary={<AssignmentSummary slot={slot} label={providerLabelOf} zh={zh}/>}
-            description={slot === "chat" ? (zh ? "修改后，跟随主模型的工作会一起更新。" : "Changing Main updates tasks that follow it.") :
-              (zh ? "聊天、例程、方法和日记" : "Chat, routines, methods and journal")}>
+          >
             <EnginePairPicker slot={slot} providerOptions={slotOptions("chat")}
               {...assignmentProps(slot)} renderTest={sideTest(slot)} renderTestResult={sideResult(slot)} />
           </CapabilityRow>
@@ -15832,35 +15803,29 @@ function CapabilitiesPanel({
           const built = implemented[meta.id] !== false;
           const enabled = global?.[meta.id];
           const slot = PAIR_SLOTS[meta.id];
-          const count = usedByMethods[meta.id] ?? 0;
           const title = zh ? (CAPABILITY_NAMES[meta.id] ?? meta.name.zh) : (CAPABILITY_TITLES[meta.id] ?? meta.name.en);
-          const summary = slot ? <AssignmentSummary slot={slot} label={providerLabelOf} zh={zh} /> :
-            meta.id === "fetching" ?
-              (folders.length ? (zh ? "授权文件夹 · " + folders.length : "Allowed Folders · " + folders.length)
-                : (zh ? "未指定文件夹" : "No Folders Selected")) :
-              <AssignmentSummary slot="text" label={providerLabelOf} zh={zh} inherited />;
+          const shared = meta.id === "web" || meta.id === "reading";
           return (
-            <CapabilityRow key={meta.id} id={meta.id} title={title} icon={meta.icon}
-              summary={<>{summary}
-                {meta.id === "web" && <small className="ai-web-note">{zh ? "关闭仅限制方法和 App，普通聊天仍可能搜索。" : "Off limits methods and apps. Chat can still search."}</small>}
-              </>}
+            <CapabilityRow key={meta.id} id={meta.id} title={title}
+              note={meta.id === "web" && (zh ? "关闭仅限制方法和 App，普通聊天仍可能搜索。" : "Off limits methods and apps. Chat can still search.")}
               state={built ? <label className="ai-switch">
                 <span>{ceilingUnread ? (zh ? "未知" : "Unknown") : enabled === undefined || busy === meta.id ? "…" :
                   enabled ? (zh ? "开" : "On") : (zh ? "关" : "Off")}</span>
-                <input aria-label={title} checked={enabled === true} className="door-toggle"
+                <input aria-label={title} title={zh ? "关联方法数：" + (usedByMethods[meta.id] ?? 0) : "Linked methods: " + (usedByMethods[meta.id] ?? 0)} checked={enabled === true} className="door-toggle"
                   disabled={busy !== null || !global || ceilingUnread} onChange={event => void flip(meta.id, event.target.checked)}
                   role="switch" type="checkbox" />
               </label> : <span className="ai-always">{zh ? "暂不支持" : "Unavailable"}</span>}
-              description={<>{zh ? meta.gloss.zh : meta.gloss.en}
-                {count > 0 && (zh ? " · " + count + " 个方法在用" : " · Used by " + count + " method(s)")}
-                {TEST_COST[meta.id] && " · " + (zh ? TEST_COST[meta.id]!.zh : TEST_COST[meta.id]!.en)}
-              </>}>
-              {!slot && <>{rowTest(meta.id)}{testAnswer(meta.id)}</>}
-              {["web","reading"].includes(meta.id) && <button className="door-copy" type="button" onClick={()=>{
-                const target=document.querySelector<HTMLButtonElement>("#capability-block-text .ai-row-open");
-                if(target?.getAttribute("aria-expanded")==="false") target.click();
-                target?.focus();
-              }}>{zh?"更改文字主备模型":"Change Text Models"}</button>}
+            >
+              {!slot && <div className="assign-shared">
+                {shared ? <button className="door-copy" type="button" onClick={()=>{
+                  const target = document.getElementById("capability-block-text");
+                  target?.focus({preventScroll:true});
+                  target?.scrollIntoView({block:"center"});
+                }}>{zh ? "跟随文字 →" : "Follows Text →"}</button> :
+                  <span>{zh ? "授权文件夹" : "Allowed Folders"} · {folders.length}</span>}
+                {rowTest(meta.id)}
+              </div>}
+              {!slot && testAnswer(meta.id)}
               {setupFor(meta.id)}
             </CapabilityRow>
           );
@@ -15868,18 +15833,13 @@ function CapabilitiesPanel({
           </div>
         </section>
       ))}
-      <p className="ai-hint">{zh ? "关闭某项能力也会限制方法、模式和 App。添加或管理账号请打开「连接」。" :
-        "Switches also limit methods, modes and apps. Open Connection to manage accounts."}</p>
     </section>
   );
 }
 
-function AssignCatalogue({providers}:{providers:ModelProviderInfo[]}) {
+function AssignCatalogue({provider}:{provider:ModelProviderInfo}) {
   const {lang}=useI18n();
   const zh=lang==="zh";
-  const [selectedId, select] = useState("");
-  const accounts = providers.filter(p=>p.connected);
-  const provider=accounts.find(p=>p.id===selectedId) ?? accounts[0];
   // FIND → TEST → USE (Oskar, 2026-09-05). Per backend: the live list it
   // answered with, which model is being tested, plus the adopted lists with
   // their evidence. The pickers at the top of Settings offer adopted models
@@ -15898,7 +15858,7 @@ function AssignCatalogue({providers}:{providers:ModelProviderInfo[]}) {
     selected: string | null;
   }
   const FINDER_CLOSED: FinderState = {
-    open: true,
+    open: false,
     loading: false,
     models: null,
     error: null,
@@ -16166,23 +16126,18 @@ function AssignCatalogue({providers}:{providers:ModelProviderInfo[]}) {
       </p>
     );
   }
-  const state = provider && finderState(provider.id);
-  return <details className="assign-library">
-    <summary>{zh ? "管理型号" : "Manage Models"}</summary>
-    {provider && state ? <>
-      <div className="model-card-actions">
-        <Picker ariaLabel={zh ? "管理供应商" : "Manage Provider"} value={provider.id}
-          options={accounts.map(p=>({value:p.id,label:p.name}))} onChange={select} />
-        <button type="button" disabled={state.loading || !!state.testing || !!state.archiving}
-          onClick={()=>void findModels(provider)}>
-          {state.loading ? (zh ? "查找中…" : "Checking…") : (zh ? "找新型号" : "Find New Models")}
-        </button>
-      </div>
+  const state = finderState(provider.id);
+  return <div className="assign-library">
+    <button type="button" className="door-copy" disabled={state.loading || !!state.testing || !!state.archiving}
+      onClick={()=>void findModels(provider)}>
+      {state.loading ? (zh ? "查找中…" : "Checking…") : (zh ? "找新型号" : "Find New Models")}
+    </button>
+    {state.open && <>
       <small>{[costBadge(provider.id,lang),dataFactsBadge(provider.id,lang)].filter(Boolean).join(" · ")}</small>
       <div className="model-card-actions">{finderControls(provider)}</div>
       {finderStatus(provider)}
-    </> : <p>{zh ? "请先在「连接」添加账号。" : "Add an account in Connection first."}</p>}
-  </details>;
+    </>}
+  </div>;
 }
 
 function FreeOptions({ visible }: { visible: boolean }) {
@@ -18829,7 +18784,6 @@ function SettingsPanel({
               visible={aiPage === "capabilities"}
             />
           </AiAssignments>
-          <FreeOptions visible={aiPage === "capabilities"} />
         </div>}
         {visited.has("models") && <div className="ai-pane" hidden={aiPage !== "models"}>
           <ModelsPanel
@@ -29261,7 +29215,7 @@ function VaenyxWorkspace({
           />
         ) : screen === "library" ? (
           <LibraryArea
-            diagnostics={settings && !workspace.mode ? <ConnectionDiagnostics settings={settings} /> : null}
+            diagnostics={settings && !workspace.mode ? <><ConnectionDiagnostics settings={settings} /><FreeOptions visible /></> : null}
             appProfiles={appProfiles}
             loadState={libraryLoad}
             methods={libraryMethods}

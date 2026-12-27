@@ -93,6 +93,8 @@ test("AI settings separate assignments, provider management and personal app acc
       maxFiles: 5,
       maxFileBytes: 1048576,
       maxTotalBytes: 1048576,
+      timeoutSeconds: 180,
+      maxCallsPerMinute: 30,
     },
     calls: [],
   });
@@ -153,7 +155,7 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(row("vision")).toContainText("Qwen3-VL");
   await expect(row("ocr")).toContainText("Windows OCR");
   await expect(row("speaking")).toContainText("Not Set");
-  await expect(page.locator(".ai-edit:visible")).toHaveCount(0);
+  await expect(page.locator(".assign-editor:visible")).toHaveCount(0);
   await page
     .locator(".ai-settings")
     .screenshot({ path: info.outputPath("capabilities.png") });
@@ -163,11 +165,15 @@ test("AI settings separate assignments, provider management and personal app acc
     ["chat","text","web"], ["hearing","speaking","vision","drawing","ocr"], ["reading","fetching"],
   ]);
   await page.mouse.move(0,0);
+  const tabs = page.locator(".ai-tabs");
+  const tabTop = () => tabs.evaluate(el => Math.round(el.getBoundingClientRect().top));
+  const alignTabs = async () => {
+    await tabs.evaluate(el => el.scrollIntoView({block:"start", behavior:"instant"}));
+  };
+  await alignTabs();
   await page.screenshot({path:info.outputPath("cap-desktop.png"), scale:"css"});
   await page.locator("#engines").screenshot({path:info.outputPath("cap-panel.png"), scale:"css"});
-  await row("chat").locator(".ai-row-open").click();
-  await row("hearing").locator(".ai-row-open").click();
-  await expect(page.locator(".ai-edit:visible")).toHaveCount(2);
+  await expect(page.locator(".assign-line:visible")).toHaveCount(14);
   await expect(row("chat").getByRole("button",{name:"Change"})).toHaveCount(2);
   const speaking = row("speaking").getByRole("switch");
   await speaking.click();
@@ -212,19 +218,29 @@ test("AI settings separate assignments, provider management and personal app acc
   await codex.getByRole("button", {name:"Close"}).click();
   await expect(models.getByText("Manage Models")).toHaveCount(0);
   await button("Assign").click();
-  await expect(page.getByText("Explore Free Options", {exact:true})).toBeVisible();
-  const library = page.locator(".assign-library");
-  await library.locator("summary").click();
-  await expect(library).toContainText("gpt-6.2-sol");
-  await expect(library.getByRole("button",{name:"Find New Models"})).toBeVisible();
-  await library.locator("summary").click();
+  await expect(page.getByText("Manage Models",{exact:true})).toHaveCount(0);
+  await expect(page.locator(".assign-library")).toHaveCount(0);
+  await json("models/providers/codex/catalogue", {models:["gpt-6.2-sol","sample-new"]});
+  await row("chat").locator('[data-side="primary"]').getByRole("button",{name:"Change"}).click();
+  const library = row("chat").locator(".assign-library");
+  await library.getByRole("button",{name:"Find New Models"}).click();
+  await expect(library).toContainText("sample-new");
+  await row("chat").getByRole("button",{name:"Cancel",exact:true}).click();
+  await expect(library).toHaveCount(0);
   const created = await page.request.post(
     new URL("/v1/app-profiles", page.url()).href,
     { data: { kind: "relay", name: "Sample Mail" } },
   );
   expect(created.ok()).toBe(true);
+  const usageRow = { appId:"fictional", appName:"Sample Mail", engine:"openai-cli", calls:12, inputTokens:null, outputTokens:null };
+  const sampleCall = {task:"Classification",engine:"openai-cli",capability:"text_analysis",ms:2100,ok:true,failure:null,createdAt:"2026-12-26 03:32:00"};
+  await json("relay/usage", {month:"2026-12",rows:[{...usageRow,appId:"core",calls:60},{...usageRow,appId:"old",appName:"Removed app",calls:10}]});
+  await alignTabs();
+  const before = await tabTop();
   await button("App Relay").click();
   await expect(button("Generate And Copy Code")).toBeVisible();
+  await expect(page.locator(".relay-overview")).toContainText("60 calls");
+  expect(Math.abs(before - await tabTop())).toBeLessThanOrEqual(2);
   await expect(button("Copy Computer Number")).toHaveCount(0);
   await expect(page.getByRole("combobox",{name:"Choose App"})).toHaveCount(0);
   await expect(button("Generate And Copy Code")).toBeEnabled();
@@ -233,6 +249,7 @@ test("AI settings separate assignments, provider management and personal app acc
   const panel = page.locator(".pair-rows");
   const url = page.url();
   await expect(name).toHaveText("Sample Mail");
+  await page.screenshot({path:info.outputPath("relay-desktop.png"),scale:"css"});
   await expect(panel.locator("summary")).toHaveCount(0);
   await expect(panel.getByRole("button")).toHaveCount(3);
   const tools = page.locator(".pair-tools");
@@ -332,9 +349,6 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(page.getByText("App Permissions And Usage",{exact:true})).toHaveCount(0);
   const usage = button("Usage");
   const report = panel.locator(".relay-report");
-  const usageRow = { appId:"fictional", appName:"Sample Mail", engine:"openai-cli", calls:12, inputTokens:null, outputTokens:null };
-  const sampleCall = {task:"Classification",engine:"openai-cli",capability:"text_analysis",ms:2100,ok:true,failure:null,createdAt:"2026-12-26 03:32:00"};
-  await json("relay/usage", {month:"2026-12",rows:[{...usageRow,appId:"core",calls:60},{...usageRow,appId:"old",appName:"Removed app",calls:10}]});
   await json("relay/usage?appId=fictional", {month:"2026-12",rows:[usageRow,{...usageRow,engine:"api-local",calls:4},{...usageRow,engine:"api-openai",calls:1}],calls:[
     sampleCall, {...sampleCall, task:"Draft Reply",ms:3400,createdAt:"2026-12-26 03:30:00"},
     {...sampleCall, ms:7800,ok:false,failure:"RELAY_TIMEOUT",createdAt:"2026-12-26 03:15:00"}]});
@@ -349,7 +363,6 @@ test("AI settings separate assignments, provider management and personal app acc
   await page.mouse.move(0,0);
   await page.locator(".ai-settings").screenshot({path:info.outputPath("relay-usage.png")});
   await page.screenshot({path:info.outputPath("usage-desktop.png"),scale:"css"});
-  await report.getByText("Failed",{exact:true}).click();
   await expect(report.getByText("RELAY_TIMEOUT")).toBeVisible();
   await button("Manage Providers").click();
   await expect(report.locator("select")).toContainText("Local · Approved");
@@ -362,25 +375,31 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(report).toContainText("Usage unavailable.");
   await expect(report).not.toContainText("Classification");
   await usage.nth(2).click();
-  const advanced = page.locator(".relay-advanced > summary");
-  await advanced.click();
-  await page.getByText("Monthly Usage Including Removed Apps",{exact:true}).click();
-  await expect(page.locator(".relay-advanced")).toContainText("60 calls");
-  await expect(page.locator(".relay-advanced")).toContainText("Removed App");
-  await page.getByText("File Sources And Limits",{exact:true}).click();
-  await expect(page.getByText("These settings apply to all apps.")).toBeVisible();
-  await advanced.click();
+  const overview = page.locator(".relay-overview");
+  await expect(overview.locator("details")).toHaveCount(0);
+  await expect(overview).toContainText("60 calls");
+  await expect(overview).toContainText("Removed App");
+  await expect(overview.getByText("File Sources",{exact:true})).toBeVisible();
+  await expect(overview.getByRole("spinbutton")).toHaveCount(5);
   await expect(page.locator(".door-key-row")).toHaveCount(0);
   await page
     .locator(".ai-settings")
     .screenshot({ path: info.outputPath("apps.png") });
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 800 });
+    await button("Assign").click();
+    await alignTabs();
+    const top = await tabTop();
     await button("App Relay").click();
+    expect(Math.abs(top - await tabTop())).toBeLessThanOrEqual(2);
+    await overview.getByRole("button",{name:/Add Domain/}).click();
+    const domain = overview.getByPlaceholder("files.example.com");
+    await expect(domain).toBeVisible();
+    expect(await overview.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+    await domain.blur();
     await usage.first().click();
     await expect(report).toContainText("12 calls");
     expect(await panel.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
-    await report.getByText("Failed",{exact:true}).click();
     await expect(report.getByText("RELAY_TIMEOUT")).toBeVisible();
     const lastCall = page.locator(".relay-recent li:last-child");
     await expect(lastCall).toContainText("Classification");
@@ -397,8 +416,6 @@ test("AI settings separate assignments, provider management and personal app acc
     await button("Cancel").click();
     for (const tab of ["App Relay", "Connection", "Assign"]) {
       await button(tab).click();
-      if (tab === "Assign")
-        await row("hearing").locator(".ai-row-open").click();
       await expect
         .poll(() =>
           page
@@ -442,8 +459,7 @@ test("AI settings separate assignments, provider management and personal app acc
     });
   });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await row("text").locator(".ai-row-open").click();
-  const change = side=>row("text").locator('[data-side="'+side+'"]').getByRole("button",{name:"Change"}).click();
+  const change = side=>row("text").locator('[data-side="'+side+'"]').getByRole("button",{name:/^(Change|Choose)$/}).click();
   const subscription = async side=>{
     await change(side);
     await button("text "+side+" type").click();
@@ -473,10 +489,10 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(row("text")).toContainText("Could not verify the selected model");
   expect(textChoice).toBeUndefined();
   await save.click();
-  await expect(row("text").locator(".ai-row-summary")).toContainText(
+  await expect(row("text")).toContainText(
     "claude-sonnet",
   );
-  await expect(row("chat").locator(".ai-row-summary")).toContainText(
+  await expect(row("chat")).toContainText(
     "gpt-6.2-sol",
   );
   await expect(row("text")).toContainText("PONG");
@@ -497,9 +513,8 @@ test("AI settings separate assignments, provider management and personal app acc
   await page.mouse.move(0,0);
   await page.locator(".cap-group").first().screenshot({path:info.outputPath("cap-edit.png")});
 
-  await row("vision").locator(".ai-row-open").click();
   const vision = row("vision").locator('[data-side="backup"]');
-  await vision.getByRole("button",{name:"Change"}).click();
+  await vision.getByRole("button",{name:"Choose"}).click();
   await button("vision backup type").click();
   await page.getByRole("option",{name:"Subscription",exact:true}).click();
   const confirmRemote = vision.getByRole("checkbox");
@@ -535,8 +550,8 @@ test("AI settings separate assignments, provider management and personal app acc
   await json("models/providers",{providers:[...providers.filter(p=>p.id!=="gemini"),
     ...["openai","gemini","workersai"].map(id=>({id,name:id,kind:"api-key",connected:true,healthy:true,capabilities:["voice-out","voice-in"]}))]});
   await page.goto("/?view=settings&ai=capabilities");
-  await expect(row("text").locator(".ai-row-summary")).toContainText("claude-sonnet");
-  await expect(row("text").locator(".ai-row-summary")).toContainText("gpt-6.2-sol");
+  await expect(row("text")).toContainText("claude-sonnet");
+  await expect(row("text")).toContainText("gpt-6.2-sol");
   await page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = async () => ({getTracks:()=>[]});
     window.MediaRecorder = class {
@@ -546,7 +561,6 @@ test("AI settings separate assignments, provider management and personal app acc
     window.Audio = class {async play(){}};
   });
   for (const id of ["speaking","hearing"]) {
-    await row(id).locator(".ai-row-open").click();
     for (const which of ["primary","backup"]) {
       const side = row(id).locator('[data-side="'+which+'"]');
       await side.getByRole("button",{name:"Test",exact:true}).click();

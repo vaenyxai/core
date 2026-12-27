@@ -45,6 +45,7 @@ function matches(a?: Choice | null, b?: Choice | null) {
 export function EnginePairPicker({
   slot,
   providerOptions,
+  catalogue,
   accountModels,
   onChanged,
   renderUnder,
@@ -55,6 +56,7 @@ export function EnginePairPicker({
 }: {
   slot: string;
   providerOptions: PickerOption[];
+  catalogue: (providerId: string) => React.ReactNode;
   accountModels: Record<string, string | undefined>;
   onChanged?: (pair: EnginePairValue) => void;
   renderUnder?: (side: Side, providerId: string | null) => React.ReactNode;
@@ -91,10 +93,11 @@ export function EnginePairPicker({
       </button>
     );
   const name = (id: string) =>
-    providerOptions.find((p) => p.value === id)?.label.split(" · ")[0] ?? id;
+    providerOptions.find((p) => p.value === id)?.label.split(" · ")[0] ??
+    ({ "qwen-local": "Qwen3-VL", "windows-ocr": "Windows OCR", "sd-local": "Stable Diffusion" } as Record<string, string>)[id] ?? id;
   const describe = (choice: Choice) =>
     choice.model
-      ? choice.model + " · " + name(choice.provider)
+      ? <>{choice.model} <small>· {name(choice.provider)}</small></>
       : name(choice.provider);
   const offAllowed = !["text", "chat"].includes(slot);
   const primary = pair.primary?.provider ?? "";
@@ -283,29 +286,20 @@ export function EnginePairPicker({
                     : "Secondary"}
               </strong>
               <span>
-                {choice ? describe(choice) : zh ? "未设置" : "None"}
+                {choice ? describe(choice) : zh ? "未设置" : side === "primary" ? "Not Set" : "None"}
                 {pair.follows?.[side] && (
                   <small>{zh ? " · 跟随主模型" : " · Follows Main"}</small>
                 )}
               </span>
               {!editing && (
                 <div className="assign-actions">
-                  {side === "backup" && (choice || pair.follows?.backup) && (
-                    <button
-                      type="button"
-                      disabled={busy || !!edit || locked}
-                      onClick={() => void apply(side, null)}
-                    >
-                      {zh ? "清除" : "Clear"}
-                    </button>
-                  )}
                   {renderTest?.(side, choice)}
                   <button
                     type="button"
                     disabled={busy || !!edit || (side === "backup" && !primary)}
                     onClick={() => start(side)}
                   >
-                    {zh ? "更改" : "Change"}
+                    {choice ? (zh ? "更改" : "Change") : (zh ? "选择" : "Choose")}
                   </button>
                 </div>
               )}
@@ -363,6 +357,8 @@ export function EnginePairPicker({
                     />
                   )}
                 </div>
+                {selected && !following && !selected.disabled && !localOnly.includes(provider) &&
+                  ["chat", "text", "vision"].includes(slot) && catalogue(provider)}
                 {following && (
                   <small>
                     {main
@@ -416,6 +412,15 @@ export function EnginePairPicker({
                   </small>
                 )}
                 <div className="assign-actions">
+                  {side === "backup" && (choice || pair.follows?.backup) && (
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => void apply(side, null)}
+                    >
+                      {zh ? "清除" : "Clear"}
+                    </button>
+                  )}
                   <button
                     className="assign-save"
                     type="button"

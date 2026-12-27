@@ -598,14 +598,14 @@ Read this inside the app: **Settings → Manual**.
   no per-use charge.
 
 - **Connection** opens first in **Settings → AI Settings**. It has three groups. Open **1 · Subscription → Account** for ChatGPT or Claude. Under **2 · API**, choose **Add API Provider** or **Manage Key**. Under **3 · Local Model**, connect a local server or download a voice. Adding or removing connections does not assign models.
-- **Assign** groups tasks under **General**, **Media** and **Files**. Open a task and press **Change** beside **Primary** or **Secondary**. Pick Subscription, API or Local Models, then the provider and model. **Test & Save** runs that choice alone. Cancellation and failed tests leave your saved selection in place. **Clear** removes a secondary.
+- **Assign** groups tasks under **General**, **Media** and **Files**. Each task shows its assignments. Press **Change** or **Choose** beside **Primary** or **Secondary**. Pick Subscription, API or Local Models, then the provider and model. **Test & Save** runs that choice alone. Cancellation and failed tests leave your saved selection in place. To remove a secondary, select **Change → Clear**.
 - **Follows Main** tracks your main selection. Web Search and Read Documents share the Text pair and have separate tool checks. Local Files manages folder access.
-- In **Assign → Manage Models**, pick a connected account to see its catalogue or find and test new models.
+- In **Assign**, choose **Change** on a model, then pick a supported provider. **Find New Models** opens its catalogue, testing and archive controls in place.
 - **App Relay** — Press **Generate And Copy Code**. Paste it into your app and choose **Connect Vaenyx**.
 - **Test** uses just the selected side, including for voice input and output.
   A failed test does not call the other side. Windows OCR, Qwen3-VL and local
   Stable Diffusion clear old backups when first selected. To let a remote secondary receive content on failure, explicitly approve it when adding it.
-- **Assign → Explore Free Options** lists possible providers. For the main model
+- **Advanced Tools → Connection Diagnostics → Explore Free Options** lists possible providers. For the main model
   quick test and the Forge check, open **Advanced Tools → Connection Diagnostics**.
 - **The backup only stands in when the main model could not answer at all** —
   out of free quota, key rejected, model retired, provider down, unreachable.
@@ -615,7 +615,7 @@ Read this inside the app: **Settings → Manual**.
   quiet swap you meet later as "why does this answer look different".
 - **Text model consistency** — Dinner, other Methods and quick text processing use the model selected on the Text row (or the main model it follows). A per-call test uses the model named on that test. An unavailable model fails; it is never silently replaced.
 - **A refused model is named** — the error identifies the requested model and the model Codex refused, with directions to AI Settings. Retrying does not silently select a different model.
-- **Add a new model** — open **AI Settings → Assign → Manage Models → Find New Models**, select a candidate, then click **Test And Add**. Only a successful test adds it to the model pickers. If the catalogue is behind, use **Enter Model ID** with the provider’s exact ID. No work is reassigned when you add a model.
+- **Add a new model** — open **AI Settings → Assign → Main Model → Change**, select the provider, click **Find New Models**, select a candidate, then click **Test And Add**. Only a successful test adds it to the model pickers. If the catalogue is behind, use **Enter Model ID** with the provider’s exact ID. No work is reassigned when you add a model.
 - **Archive a model** — select an added model and click **Archive**. Its record stays under **Archived**, where **Test And Restore** makes it selectable again if it still works. Change any Vaenyx assignment that still uses the model before archiving. A personal app's existing assignment is left in place.
 - **Update Codex** — updates Vaenyx’s own Codex component to Codex 0.173.0 for this build, then refreshes the model picker. It keeps the login and selected model. Use this when an old component lists retired models or cannot use a new model. An update does not grant model access; Test still verifies your account.
 - **Update Claude** — installs the checked Claude subscription component alongside the original and refreshes the model list. Choose a versioned ID such as `claude-sonnet-5-6` to test it before adding. Existing Claude aliases keep using their original component. The Anthropic API Key connection is separate.
@@ -872,7 +872,7 @@ Read this inside the app: **Settings → Manual**.
 - **What is written down** — time, kind of job, which subscription, how long,
   worked or not. **Never** the prompt, the file, or the answer.
 - Choose **Usage** next to an app to see its monthly calls by engine and its latest results. Select **Failed** for the reported reason. The month uses UTC. Times are local. Up to 20 entries for this connection are shown from the last 50 calls across all apps. Reconnecting creates a separate connection.
-- **Advanced** holds **File Sources And Limits** shared by all apps, and the monthly overview including Vaenyx and removed connections. Disconnecting an app revokes access and leaves usage totals intact.
+- Below **Connected Apps**, **This Month** includes Vaenyx and removed connections. **File Sources** lists the domains allowed for file downloads. **Limits** sets file count, file sizes, timeout and call rate for all apps. Disconnecting an app revokes access and leaves usage totals intact.
 - **Connect another app** — Sign in to your personal subscription, select it for chat and enable App Relay. Both computers need access to the same Tailscale network under your identity. The phone companion QR code is separate.
 - Click **Generate And Copy Code**. No app selection is needed. Only paste into a trusted app. The first successful redemption grants the signed-in account access to your main subscription and binds the website. A new code replaces the previous unused code.
 - Paste the code into the app and press **Connect Vaenyx**. There is no approval redirect. The code works once within five minutes. A different browser or account needs its own code. If the connection fails, check Tailscale and browser local-network permission before retrying.
@@ -1161,7 +1161,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.57-dev** · last updated 2026-12-27.
+Manual for **v0.4.14.58-dev** · last updated 2026-12-27.
 Keep this file up to date whenever a feature changes.
 
 

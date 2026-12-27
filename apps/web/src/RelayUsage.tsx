@@ -81,7 +81,7 @@ export function RelayUsage({
   return (
     <div className="relay-report">
       <div className="relay-report-head" role="status">
-        <strong>{t("本月用量", "This Month")}</strong>
+        <strong>{profile ? t("本月用量", "This Month") : t("本月用量 · 含已移除的 App", "This Month · Including Removed Apps")}</strong>
         {report && <small>{report.month} UTC</small>}
         <button
           type="button"
@@ -148,12 +148,12 @@ export function RelayUsage({
                 {call.ok ? (
                   <span className="relay-ok">✓ {t("成功", "OK")}</span>
                 ) : (
-                  <details>
-                    <summary>{t("失败", "Failed")}</summary>
+                  <span>
+                    {t("失败", "Failed")} ·{" "}
                     <span>
                       {call.failure || t("未提供原因", "No reason reported")}
                     </span>
-                  </details>
+                  </span>
                 )}
               </li>
             ))}
