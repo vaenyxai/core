@@ -68,7 +68,7 @@ export async function mountPersonalRelay(
   function report(e) {
     const messages = {
       invalid_pair_code: t("请粘贴完整的 Vaenyx 连接码。", "Paste the full Vaenyx connection code."),
-      wrong_pair_app: t("这个码属于其他 App。请在 Vaenyx 选择当前网站。", "This code is for another app. Choose this site in Vaenyx."),
+      wrong_pair_app: t("这个码属于其他 App。请在 Vaenyx 生成新码。", "This code is for another app. Generate a new code in Vaenyx."),
       invalid_pair_response: t("无法确认连接，请重新生成连接码。", "Could not confirm the connection. Generate a new code."),
       RELAY_PAIR_EXPIRED: t("码已用过或已失效，请在 Vaenyx 生成新码。", "Code used or expired. Generate a new code in Vaenyx."),
       RELAY_PAIR_DENIED: t("请核对 App、当前账号和 Tailscale 身份。", "Check the website, account and Tailscale identity."),

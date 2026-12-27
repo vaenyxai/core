@@ -248,13 +248,23 @@ describe("relay connection HTTP boundary", () => {
     expect((await pair({origin,...tailnet},first.json().code.split(".")[3])).statusCode).toBe(410);
     expect((await pair({origin:"https://wrong.example",...tailnet})).statusCode).toBe(410);
     expect((await pair({origin,"tailscale-user-login":"different"})).statusCode).toBe(403);
-    const ok=await pair({origin,...tailnet});
+    const direct=await app.inject({method:"POST",url:"/v1/app-profiles/pair",headers:owner,payload:{}});
+    expect(direct.statusCode).toBe(200);
+    const [, , marker, secret]=direct.json().code.split(".");
+    expect(marker).toBe("0".repeat(16));
+    expect((await pair({origin:"http://unsafe.example",...tailnet},secret)).statusCode).toBe(403);
+    expect((await pair({origin,"tailscale-user-login":"different"},secret)).statusCode).toBe(403);
+    const [ok,replay]=await Promise.all([pair({origin,...tailnet},secret),pair({origin:"https://other.example",...tailnet},secret)]);
+    expect(replay.statusCode).toBe(410);
+    expect((await pair({origin,...tailnet},secret)).statusCode).toBe(410);
+    expect((await app.inject({url:"/v1/relay/profile",headers:{origin:"https://other.example",...tailnet,
+      "x-vaenyx-account":scope,authorization:"Bearer "+ok.json().token}})).statusCode).not.toBe(200);
     expect(ok.statusCode).toBe(200);
     expect(ok.headers["access-control-allow-origin"]).toBe(origin);
     expect(ok.headers["cache-control"]).toBe("no-store");
     const grant=ok.json();
     expect(grant.account_scope).toBe(scope);
-    expect((await pair({origin,...tailnet})).statusCode).toBe(410);
+    expect((await pair({origin,...tailnet},secret)).statusCode).toBe(410);
     const profile=(account:string)=>app.inject({url:"/v1/relay/profile",headers:{origin,...tailnet,
       "x-vaenyx-account":account,authorization:"Bearer "+grant.token}});
     expect((await profile(scope)).statusCode).toBe(200);

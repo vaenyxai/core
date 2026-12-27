@@ -32,7 +32,7 @@ const hash = (value: string) =>
 const path = "/v1/app-profiles/pair";
 const exchange = "/v1/relay/pair";
 const target = Type.Object(
-  { origin: Type.String({ maxLength: 256 }) },
+  { origin: Type.Optional(Type.String({ maxLength: 256 })) },
   { additionalProperties: false },
 );
 const payload = Type.Object(
@@ -58,8 +58,7 @@ export function pairOnly(db: DatabaseHandle) {
   );
 }
 function inventory(db: DatabaseHandle) {
-  const origins = new Set<string>(),
-    legacy: string[] = [],
+  const legacy: string[] = [],
     tested: string[] = [];
   const success = db.sqlite.prepare(
     "SELECT 1 FROM relay_calls WHERE app_id=? AND ok=1 LIMIT 1",
@@ -67,12 +66,11 @@ function inventory(db: DatabaseHandle) {
   for (const profile of listAppProfiles(db)) {
     if (profile.kind !== "relay") continue;
     const binding = relayBinding(db, profile.id);
-    if (binding) origins.add(binding.origin);
     if (binding?.pairVersion !== 2) legacy.push(profile.id);
     else if (profile.enabled && success.get(profile.id))
       tested.push(profile.id);
   }
-  return { origins: [...origins], legacy: legacy.sort(), tested };
+  return { legacy: legacy.sort(), tested };
 }
 
 export function registerPairCodes(
@@ -112,15 +110,16 @@ export function registerPairCodes(
     if (!ownerGate(request, reply)) return;
     return inventory(db);
   });
-  app.post<{ Body: { origin: string } }>(
+  app.post<{ Body: { origin?: string } }>(
     path,
     { config, bodyLimit: 1024, schema: { body: target } },
     async (request, reply) => {
       const owner = ownerGate(request, reply);
       if (!owner) return;
       if (!writeAllowed(request)) return reject(reply, "OWNER_REQUIRED");
-      const { origin } = request.body;
-      if (!validConnectTarget(origin, origin + "/"))
+      // Version 2.0 panels may still explicitly request a site-restricted code.
+      const { origin = "" } = request.body;
+      if (origin && !validConnectTarget(origin, origin + "/"))
         return reject(reply, "INVALID_APP", 400);
       const [status, user] = await Promise.all([
         privateRelayStatus(),
@@ -138,7 +137,7 @@ export function registerPairCodes(
       const entry: RelayConnectRequestView = {
         version: 1,
         request_id: randomBytes(32).toString("base64url"),
-        client_name: new URL(origin).host.slice(0, 80),
+        client_name: origin ? new URL(origin).host.slice(0, 80) : "",
         client_origin: origin,
         return_uri: origin + "/",
         expires_at: new Date(expires).toISOString(),
@@ -171,7 +170,7 @@ export function registerPairCodes(
         code: [
           "VX2",
           Buffer.from(status.address).toString("base64url"),
-          hash(origin).slice(0, 16),
+          origin ? hash(origin).slice(0, 16) : "0".repeat(16),
           code,
         ].join("."),
         expires,
@@ -208,21 +207,26 @@ export function registerPairCodes(
       )
         return reject(reply, "RELAY_TAILNET_REQUIRED");
       const origin = request.headers.origin!;
-      const grant = grants.get(origin);
-      if (
-        !grant ||
-        grant.expires <= Date.now() ||
-        grant.digest !== hash(request.body.code)
-      )
+      if (origin.length > 256) return reject(reply, "INVALID_APP", 400);
+      // A general grant is consumed synchronously by its first valid private
+      // redemption. Bind permanently to the browser Origin and verified app
+      // account, never a destination supplied in the request body.
+      const digest = hash(request.body.code);
+      const key = grants.get(origin)?.digest === digest ? origin : "";
+      const grant = grants.get(key);
+      if (!grant || grant.expires <= Date.now() || grant.digest !== digest)
         return reject(reply, "RELAY_PAIR_EXPIRED", 410);
       if (networkUser(request.headers["tailscale-user-login"]) !== grant.user)
         return reject(reply, "RELAY_TAILNET_REQUIRED");
-      grants.delete(origin);
+      grants.delete(key);
       const offer = personalOffer(context, grant.entry);
       if (offer.blocked || offer.confirmation !== grant.confirmation)
         return reject(reply, "RELAY_CONNECT_SETTINGS_CHANGED", 409);
       const entry = {
         ...grant.entry,
+        client_origin: origin,
+        client_name: new URL(origin).host.slice(0, 80),
+        return_uri: origin + "/",
         account_scope: request.body.account_scope,
       };
       try {

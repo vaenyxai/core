@@ -31,7 +31,7 @@ if (!target)
     "Usage: node scripts/Vaenyx-Sync-Relay-Client.mjs <vendor-directory> [--check]",
   );
 const folder = path.resolve(target);
-const manifest = { name: "vaenyx-relay-client", version: "2.0.0", files: {} };
+const manifest = { name: "vaenyx-relay-client", version: "2.1.0", files: {} };
 for (const name of names) {
   const bytes = fs.readFileSync(path.join(source, name));
   manifest.files[name] = createHash("sha256").update(bytes).digest("hex");

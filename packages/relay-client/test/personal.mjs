@@ -526,12 +526,12 @@ test("a single-use code binds the right site and account without navigation", as
   const f = fixture(), c = await f.client();
   const { digest } = await import("../protocol.mjs");
   const pairCode = ["VX2",globalThis.btoa(one).replace(/=+$/, "").replaceAll("+","-").replaceAll("/","_"),(await digest(origin)).slice(0,16),code].join(".");
-  await assert.rejects(c.pair(pairCode.replace(pairCode.split(".")[2],"0".repeat(16))),{code:"wrong_pair_app"});
+  await assert.rejects(c.pair(pairCode.replace(pairCode.split(".")[2],"f".repeat(16))),{code:"wrong_pair_app"});
   await assert.rejects(c.pair("invalid"),{code:"invalid_pair_code"});
   assert.equal(f.calls.length,0);
   const reply = () => globalThis.Response.json({version:1, profile_id:"new",profile_name:"Example",key_version:1,account_scope:"a".repeat(64),token:"vaenyx_app_"+"x".repeat(43)});
   f.next(reply);
-  await c.pair(pairCode);
+  await c.pair(pairCode.replace(pairCode.split(".")[2],"0".repeat(16)));
   assert.deepEqual(f.calls,[{pc:one,path:"/v1/relay/pair",query:"",payload:{version:2,code,account_scope:"a".repeat(64)}}]);
   f.next(()=>{f.switchTo("b");return reply();});
   await assert.rejects(c.pair(pairCode),{code:"identity_changed"});

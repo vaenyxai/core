@@ -34,7 +34,8 @@ export function privateAddress(value) {
 export async function parsePairCode(raw, origin = globalThis.location?.origin) {
   const match = /^VX2\.([a-zA-Z0-9_-]{1,260})\.([0-9a-f]{16})\.([a-zA-Z0-9_-]{43})$/.exec(String(raw).trim());
   if (!match) throw problem("invalid_pair_code");
-  if (match[2] !== (await digest(exactOrigin(origin))).slice(0, 16))
+  const site = (await digest(exactOrigin(origin))).slice(0, 16);
+  if (match[2] !== "0".repeat(16) && match[2] !== site)
     throw problem("wrong_pair_app");
   try {
     const address = globalThis.atob(match[1].replaceAll("-", "+").replaceAll("_", "/"));
@@ -125,7 +126,7 @@ export async function createPersonalRelay({
       data.connection = {
         token: reply.token, profile_id: reply.profile_id, profile_name: reply.profile_name,
         key_version: reply.key_version, account_scope: scope, relay_origin: address,
-        saved_at: new Date().toISOString(), catalogue: null, tests: {}, attempts: {},
+        saved_at: new Date().toISOString(), catalogue: null, tests: {}, attempts: data.attempts,
         selection: null, used: [], paired: true,
       };
     }, before.epoch, before.revision);

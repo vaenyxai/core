@@ -5,7 +5,7 @@ import { fetchAppProfiles, deleteAppProfile } from "./api";
 import { RelayLabel } from "./RelayLabel";
 import "./app-relay-pair.css";
 
-type List = { origins: string[]; legacy: string[]; tested: string[] };
+type List = { legacy: string[]; tested: string[] };
 type Code = { code: string; expires: number };
 async function owner<T>(body?: unknown, suffix = ""): Promise<T> {
   const r = await fetch("/v1/app-profiles/pair" + suffix, {
@@ -27,15 +27,6 @@ async function owner<T>(body?: unknown, suffix = ""): Promise<T> {
   if (!r.ok) throw new Error(data.error);
   return data;
 }
-function site(input: string) {
-  try {
-    const u = new URL(input.trim());
-    if (u.protocol === "https:" && u.href === u.origin + "/") return u.origin;
-  } catch {
-    /* The user may still be typing. */
-  }
-  return "";
-}
 export function AppRelayPair({
   zh,
   enabled,
@@ -48,8 +39,6 @@ export function AppRelayPair({
   const t = (cn: string, en: string) => (zh ? cn : en);
   const [data, setData] = useState<List>();
   const [apps, setApps] = useState<AppProfile[]>([]);
-  const [selected, select] = useState<string>();
-  const [custom, setCustom] = useState("");
   const [pending, setPending] = useState<Code>();
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -57,8 +46,6 @@ export function AppRelayPair({
   const [confirm, setConfirm] = useState("");
   const [revision, refresh] = useState(0);
   const [showQr, setShowQr] = useState(false);
-  const value = selected ?? data?.origins[0] ?? "";
-  const origin = value || site(custom);
   useEffect(() => {
     let active = true;
     let timer: number | undefined;
@@ -76,8 +63,8 @@ export function AppRelayPair({
           pending &&
           connected.some(
             (p) =>
-              !apps.some((old) => old.id === p.id) &&
-              p.name.startsWith(new URL(origin).host.slice(0, 62) + " · "),
+              !info.legacy.includes(p.id) &&
+              !apps.some((old) => old.id === p.id),
           )
         ) {
           setPending(undefined);
@@ -110,7 +97,7 @@ export function AppRelayPair({
       window.clearTimeout(timer);
       window.clearTimeout(expiry);
     };
-  }, [revision, pending, zh, origin]);
+  }, [revision, pending, zh]);
   useEffect(() => {
     if (!enabled) setPending(undefined);
   }, [enabled]);
@@ -129,7 +116,7 @@ export function AppRelayPair({
     setPending(undefined);
     setCopied(false);
     try {
-      const item = await owner<Code>({ origin });
+      const item = await owner<Code>({});
       setPending(item);
       await copy(item);
     } catch (e) {
@@ -169,7 +156,7 @@ export function AppRelayPair({
         );
       else await deleteAppProfile(id);
       setPending(undefined);
-      select(undefined);
+
       refresh((n) => n + 1);
     } catch {
       setError(
@@ -211,53 +198,18 @@ export function AppRelayPair({
       {enabled && data && (
         <>
           <RelayAddress zh={zh} />
-          <label>
-            {t("选择 App", "Choose App")}
-            <select
-              disabled={busy}
-              value={value}
-              onChange={(e) => {
-                select(e.target.value);
-                setPending(undefined);
-                setError("");
-              }}
-            >
-              {data.origins.map((o) => (
-                <option key={o} value={o}>
-                  {new URL(o).host}
-                </option>
-              ))}
-              <option value="">
-                {t("其他 App · 输入网址", "Other App · Enter Website")}
-              </option>
-            </select>
-          </label>
-          {!value && (
-            <input
-              type="url"
-              autoComplete="off"
-              aria-label={t("App 网址", "App Website")}
-              placeholder="https://app.example"
-              disabled={busy}
-              value={custom}
-              onChange={(e) => {
-                setCustom(e.target.value);
-                setPending(undefined);
-              }}
-            />
-          )}
           <button
             type="button"
             className="pair-generate"
-            disabled={busy || !origin}
+            disabled={busy}
             onClick={() => void generate()}
           >
             {t("生成并复制连接码", "Generate And Copy Code")}
           </button>
           <p>
             {t(
-              "生成即授权该网站使用你的主订阅。连接码 5 分钟内有效，只能用一次。",
-              "This approves your main subscription for this site. Single use within 5 minutes.",
+              "只粘贴到你信任的 App。5 分钟内可用一次，连接后可使用主订阅。",
+              "Paste only in a trusted app to grant access to your main subscription. Single use within 5 minutes.",
             )}
           </p>
           {pending && (
@@ -310,34 +262,38 @@ export function AppRelayPair({
       {data && !apps.length && (
         <p>{t("还没有连接 App。", "No connected apps yet.")}</p>
       )}
-      {apps.map((p) => (
-        <details key={p.id} className="door-app">
-          <summary className="door-app-head">
-            <span
-              className={enabled && p.enabled ? "pair-dot" : "pair-dot off"}
+      <div className="pair-rows">
+        {apps.map((p) => (
+          <details key={p.id} className="door-app">
+            <summary className="door-app-head">
+              <span
+                className={enabled && p.enabled ? "pair-dot" : "pair-dot off"}
+              />
+              <span>
+                {p.displayName || p.name}
+                {p.displayName && <small>{p.name}</small>}
+              </span>
+              {data?.legacy.includes(p.id) && (
+                <small>{t("旧连接", "Previous")}</small>
+              )}
+            </summary>
+            <RelayLabel
+              zh={zh}
+              profile={p}
+              onChange={(name) =>
+                setApps((rows) =>
+                  rows.map((r) =>
+                    r.id === p.id
+                      ? { ...r, displayName: name ?? undefined }
+                      : r,
+                  ),
+                )
+              }
             />
-            <span>
-              {p.displayName || p.name}
-              {p.displayName && <small>{p.name}</small>}
-            </span>
-            {data?.legacy.includes(p.id) && (
-              <small>{t("旧连接", "Previous")}</small>
-            )}
-          </summary>
-          <RelayLabel
-            zh={zh}
-            profile={p}
-            onChange={(name) =>
-              setApps((rows) =>
-                rows.map((r) =>
-                  r.id === p.id ? { ...r, displayName: name ?? undefined } : r,
-                ),
-              )
-            }
-          />
-          {disconnect(p.id, t("断开连接", "Disconnect"))}
-        </details>
-      ))}
+            {disconnect(p.id, t("断开连接", "Disconnect"))}
+          </details>
+        ))}
+      </div>
       {data &&
         data.legacy.length > 0 &&
         data.tested.length > 0 &&

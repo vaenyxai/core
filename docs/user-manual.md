@@ -605,7 +605,7 @@ Read this inside the app: **Settings → Manual**.
 - **Models** groups subscriptions, APIs and local connections. Use **Manage Models**
   to see existing choices without a new search. **Find New Models** checks the
   catalogue. Adding a model leaves assignments unchanged.
-- **App Relay** — Choose the app website, then **Generate And Copy Code**. Paste it into your app and choose **Connect Vaenyx**.
+- **App Relay** — Press **Generate And Copy Code**. Paste it into your app and choose **Connect Vaenyx**.
 - **Testing** uses the selected account. Voice backups cannot be tested
   separately. Local OCR, vision and drawing have no backup.
 - **The backup only stands in when the main model could not answer at all** —
@@ -874,7 +874,7 @@ Read this inside the app: **Settings → Manual**.
   worked or not. **Never** the prompt, the file, or the answer.
 - **Usage And Recent Calls** is under Models → App Permissions And Usage, along with file sources and limits.
 - **Connect another app** — Sign in to your personal subscription, select it for chat and enable App Relay. Both computers need access to the same Tailscale network under your identity. The phone companion QR code is separate.
-- Choose a known website or enter the exact HTTPS origin shown by your app. Check the site and signed-in app account. **Generate And Copy Code** approves that site for your main subscription. Keep the code private. A replacement cancels the previous code for that site.
+- Click **Generate And Copy Code**. No app selection is needed. Only paste into a trusted app. The first successful redemption grants the signed-in account access to your main subscription and binds the website. A new code replaces the previous unused code.
 - Paste the code into the app and press **Connect Vaenyx**. There is no approval redirect. The code works once within five minutes. A different browser or account needs its own code. If the connection fails, check Tailscale and browser local-network permission before retrying.
 - **Connected Apps** lists paired profiles and marks old connections. Rename changes the label only. Disconnect revokes the corresponding grant. After a new connection has successfully run a task, the local Owner can retire all previous connections together. Other devices must pair again.
 - The app follows the approved chat subscription by default. Open the app’s model picker to see newly available models. Test a model for a job before assigning it. Extra API and local provider access needs separate approval.
@@ -1161,7 +1161,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.50-dev** · last updated 2026-12-27.
+Manual for **v0.4.14.51-dev** · last updated 2026-12-27.
 Keep this file up to date whenever a feature changes.
 
 

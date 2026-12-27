@@ -29,7 +29,7 @@ the SDK source, manifests or synchronization process.
 
 ## Personal Connection In A Browser
 
-Sync client 2.0.0 with `scripts/Vaenyx-Sync-Relay-Client.mjs` into a pinned
+Sync client 2.1.0 with `scripts/Vaenyx-Sync-Relay-Client.mjs` into a pinned
 first-party module directory. Each household connects its own computer.
 Use a dedicated HTTPS settings page with `Referrer-Policy: strict-origin`.
 Allow the user's approved HTTPS Tailscale origin for form submission and
@@ -83,9 +83,10 @@ export function callback(request, origin) {
 }
 ```
 
-The Owner selects the exact HTTPS app site and generates a code in App Relay.
+The Owner generates a code in App Relay. No app selection is required.
 Paste it into the shared panel and press Connect Vaenyx. The code includes a
-private address and a one-use grant for that site, valid for five minutes.
+private address and a one-use grant, valid for five minutes. The first valid
+redemption binds the HTTPS site and current account. Never paste it into an untrusted site.
 Never put it in logs, storage or URLs. A scan callback returns the same code.
 The panel checks private reachability before redeeming it from this browser.
 No callback or additional approval is needed. The panel separates offline hints, a denied local-network

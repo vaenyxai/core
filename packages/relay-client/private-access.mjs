@@ -143,8 +143,8 @@ export function renderPrivateAccess({
   parse = parsePairCode,
 }) {
   const windows = /^Win/i.test(globalThis.navigator?.platform ?? "");
-  add("p", t("在 Vaenyx 的「连接 App」选择这个网站，点「生成并复制连接码」。",
-    "In Vaenyx → App Relay, select this site and choose Generate And Copy Code."));
+  add("p", t("在 Vaenyx 的「连接 App」点「生成并复制连接码」。",
+    "In Vaenyx → App Relay, choose Generate And Copy Code."));
   const input = add("input", "");
   input.type = "password";
   input.maxLength = 340;

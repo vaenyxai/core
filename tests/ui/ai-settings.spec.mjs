@@ -181,7 +181,7 @@ test("AI settings separate assignments, provider management and personal app acc
   await button("App Relay").click();
   await expect(button("Generate And Copy Code")).toBeVisible();
   await expect(button("Copy Computer Number")).toHaveCount(0);
-  await page.getByPlaceholder("https://app.example").fill("https://app.example");
+  await expect(page.getByRole("combobox",{name:"Choose App"})).toHaveCount(0);
   await expect(button("Generate And Copy Code")).toBeEnabled();
   await page.locator(".door-app-head").first().click();
   await button("Rename").click();
@@ -287,10 +287,10 @@ test("AI settings separate assignments, provider management and personal app acc
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/?view=settings&ai=apps");
   await expect(button("生成并复制连接码")).toBeVisible();
-  await page.getByPlaceholder("https://app.example").fill("https://example.test");
+  await expect(page.getByPlaceholder("https://app.example")).toHaveCount(0);
   await page.route("**/v1/app-profiles/pair", async route => {
     if (route.request().method() !== "POST") return route.continue();
-    expect(route.request().postDataJSON()).toEqual({origin:"https://example.test"});
+    expect(route.request().postDataJSON()).toEqual({});
     expect(route.request().headers()["x-vaenyx-action"]).toBe("1");
     return route.fulfill({json:{code:"VX2.synthetic",expires:Date.now()+300000}});
   });
