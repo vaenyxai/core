@@ -10,6 +10,7 @@ import type { ModelProviderInfo } from "@vaenyx/contracts";
 import {
   readProviderConnections,
 } from "./connections.js";
+import { writeEngineChoice } from "./engine-slots.js";
 import { getModelRegistry, initModelRegistry } from "./registry.js";
 
 interface KnownProvider {
@@ -346,5 +347,10 @@ export function setDefaultModelProvider(
     resolve(config.secretsDirectory, "model-default.json"),
     `${JSON.stringify({ id }, null, 2)}\n`,
   );
+  const connections = readProviderConnections(config.secretsDirectory);
+  if (connections.assignmentVersion?.provider === "1") {
+    const choice = { provider: id, model: connections[id]?.model, effort: connections[id]?.effort };
+    writeEngineChoice(config.secretsDirectory, "text", "primary", choice);
+  }
   initModelRegistry(config);
 }

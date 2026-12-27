@@ -598,38 +598,32 @@ Read this inside the app: **Settings → Manual**.
   no per-use charge.
 
 - **Connection** opens first in **Settings → AI Settings**. It has three groups. Open **1 · Subscription → Account** for ChatGPT or Claude. Under **2 · API**, choose **Add API Provider** or **Manage Key**. Under **3 · Local Model**, connect a local server or download a voice. Adding or removing connections does not assign models.
-- **Assign** shows each task in its own card, starting with **Text**. **Main Model** is at the end of the list. Each task shows its assignments. Press **Change** or **Choose** beside **Primary** or **Secondary**. Pick Subscription, API or Local Models, then the provider and model. **Test & Save** runs that choice alone. Cancellation and failed tests leave your saved selection in place. To remove a secondary, select **Change → Clear**.
-- **Follows Main** tracks your main selection. Web Search and Read Documents share the Text pair and have separate tool checks. Under **Local Files**, use **Choose Folder** to browse or **Add Path** to enter a folder path.
-- For supported subscription models, choose the model and reasoning level together in the same menu, for example **Model A · Low**. Auto uses the task’s usual level. Regular chat uses Medium unless the conversation sets a level. Quick tasks can use Low. Primary and Secondary have independent levels and must use different models. **Find New Models** refreshes the levels. Text inherits Main when linked. A level set in a conversation takes priority for that conversation.
+- **Assign** shows each task in its own card, starting with **Text**. Each task shows its assignments. Press **Change** or **Choose** beside **Primary** or **Secondary**. Pick Subscription, API or Local Models, then the provider and model. **Test & Save** runs that choice alone. Cancellation and failed tests leave your saved selection in place. To remove a secondary, select **Change → Clear**.
+- **Web Search** and **Read Documents** have their own choices. A search needs a supported subscription. A document goes to its selected model as a PDF or extracted text. **New Schedules** supplies the initial choices for new schedules. Each existing research schedule has a separate card identified by its title, time and ID. A manual run uses **Research Tasks**. Under **Local Files**, use **Choose Folder** to browse or **Add Path** to enter a folder path.
+- For supported subscription models, choose the model and reasoning level together in the same menu, for example **Model A · Low**. Auto uses the task’s usual level. Regular chat uses Medium unless the conversation sets a level. Quick tasks can use Low. Primary and Secondary have independent levels and can use different levels on the same model. **Find New Models** refreshes the levels. A level set in a conversation takes priority for that conversation.
 - In **Assign**, choose **Change** on a model, then pick a supported provider. Subscription candidates appear automatically in the same menu, marked **New**. Numbered versions appear newest first with each model’s levels together. Aliases stay available. **Find New Models** refreshes the list. Your provider, current selection and saved assignment stay in place. If the lookup fails, the previous list stays available.
 - **App Relay** — Press **Generate And Copy Code**. Paste it into your app and choose **Connect Vaenyx**.
 - **Test** uses just the selected side, including for voice input and output.
   A failed test does not call the other side. Windows OCR, Qwen3-VL and local
   Stable Diffusion clear old backups when first selected. To let a remote secondary receive content on failure, explicitly approve it when adding it.
-- **Advanced Tools → Connection Diagnostics → Explore Free Options** lists possible providers. For the main model
+- **Advanced Tools → Connection Diagnostics → Explore Free Options** lists possible providers. For the Text model
   quick test and the Forge check, open **Advanced Tools → Connection Diagnostics**.
 - **The backup only stands in when the main model could not answer at all** —
-  out of free quota, key rejected, model retired, provider down, unreachable.
+  For text jobs, automatic backup requires a verified choice on the same subscription or local connection and an explicit rejection such as a rate limit.
   A poor answer is not that, and standing in there would only hide it. When
   the backup does answer, the reply ends with one plain sentence saying which
   model stood in, why the main one could not, and the error code — never a
   quiet swap you meet later as "why does this answer look different".
-- **Text model consistency** — Dinner, other Methods and quick text processing use the model selected on the Text row (or the main model it follows). A per-call test uses the model named on that test. An unavailable model fails; it is never silently replaced.
+- Each task keeps its own settings. An unavailable model fails by name. A per-call test uses only the named choice.
 - **A refused model is named** — the error identifies the requested model and the model Codex refused, with directions to AI Settings. Retrying does not silently select a different model.
-- **Add a new model** — open **AI Settings → Assign → Main Model → Change**, select the provider, click **Find New Models**, select a candidate, then click **Test And Add**. Only a successful test adds it to the available models. Use **Test & Save** separately to assign it to the task. If the catalogue is behind, use **Enter Model ID** with the provider’s exact ID. No work is reassigned when you add a model.
+- **Add a new model** — open **AI Settings → Assign → Text → Change**, select the provider, click **Find New Models**, select a candidate, then click **Test And Add**. Only a successful test adds it to the available models. Use **Test & Save** separately to assign it to the task. If the catalogue is behind, use **Enter Model ID** with the provider’s exact ID. No work is reassigned when you add a model.
 - **Archive a model** — select an added model and click **Archive**. Its record stays under **Archived**, where **Test And Restore** makes it selectable again if it still works. Change any Vaenyx assignment that still uses the model before archiving. A personal app's existing assignment is left in place.
 - **Update Codex** — updates Vaenyx’s own Codex component to Codex 0.173.0 for this build, then refreshes the model picker. It keeps the login and selected model. Use this when an old component lists retired models or cannot use a new model. An update does not grant model access; Test still verifies your account.
 - **Update Claude** — installs the checked Claude subscription component alongside the original and refreshes the model list. Choose a versioned ID such as `claude-sonnet-5-6` to test it before adding. Existing Claude aliases keep using their original component. The Anthropic API Key connection is separate.
 - **App provider access** — open **Settings → AI Settings → App Relay**, select **Usage** beside a personal app and choose **Manage Providers**. Approve a configured API connection or a loopback local model for this App. API usage may be billed to that Key. The App still uses its existing connection and shows the updated catalogue when its model picker opens. Each job needs its own model test before assignment. Revoking a provider blocks it for this App. An API Key or local address change requires a fresh approval.
 - **Reconnect ChatGPT** — available even when Codex says Connected. Use it on the computer running Vaenyx; the button waits for this sign-in to finish, then new calls use the refreshed connection. It keeps your selected model.
 - **Test results belong to a selection** — changing the provider or model hides results for the old selection. Test is disabled while its choice is being saved.
-- **The main model is a preselection** — the last row of Assign. Every
-  other row may **follow the main model** instead of naming a backend: it then
-  uses the main model's account and model, and the main model's backup too, so
-  changing the main model changes every follower at once. **Text** — chat,
-  Routines, Methods, the Journal — is an ordinary row right under it and
-  follows the main model unless you point it elsewhere. The switcher under the chat
-  box changes that one conversation only; it never changes these rows.
+- **Independent choices** — the upgrade keeps the previous effective choices. Changing Text does not change any other card. The conversation switcher applies to that conversation. Select the subscription for connected apps under **App Relay**.
 - **Free or paid, marked per job** — every provider carries a badge, and the
   engine lists mark the job that costs money even when the provider is
   otherwise free. Gemini is the one to know: its free tier covers text,
@@ -647,7 +641,7 @@ Read this inside the app: **Settings → Manual**.
     Vaenyx says how long to wait rather than pretending the day's allowance is
     gone. The voice on this machine has no limit at all.
 - **Free models** — the **Free models** button beside the heading shows what was
-  found last time; **Ask again** beside it asks your main model again and then
+  found last time; **Ask again** beside it uses the Model Research selection again and then
   shows you the new answer. **Careful:** The answer says which model said it and
   when, because free tiers change constantly and models state them wrongly with
   confidence. Check the provider's own site before relying on it.
@@ -667,14 +661,14 @@ Read this inside the app: **Settings → Manual**.
 - **The Assign table is the whole picture** — one row per capability, and
   the row carries both halves: which model does that job, and whether Vaenyx may
   do it at all. Hearing, Speaking, Vision and Drawing each choose their own
-  model; Reading, Fetching and Web ride the main model and say so on the row.
+  model; Reading and Web have separate choices. Local Files manages folder access.
   - **Hearing** _(Voice in)_ — speech to text.
   - **Speaking** _(Voice out)_ — text to speech.
   - **Vision** _(Picture in)_ — looking at a photo.
   - **Drawing** _(Picture out)_ — making a picture.
   - **Reading** _(Documents, PDF)_ — a document you attached.
   - **Local recognition** — In AI Settings, test Windows OCR before selecting it. Scanned PDFs support up to 20 pages and blank pages raise an error. For Vision, download Qwen3-VL (about 3 GB), test it, then select it. Each local choice clears that row's backup. Chat may still receive the extracted text and descriptions. Check dates and amounts against the original.
-  - **Drawing** — Download Stable Diffusion 1.5 with LCM (about 4.4 GB), check the sample and select it for local drawing. It draws one 512×512 picture at a time. Chat can still use your main model to prepare prompts. For cloud drawing, check the account suffix and Workers Free plan in Cloudflare before testing FLUX.2 Klein. Free stops at the quota. Paid plans can bill overages.
+  - **Drawing** — Download Stable Diffusion 1.5 with LCM (about 4.4 GB), check the sample and select it for local drawing. It draws one 512×512 picture at a time. Chat can still use the Drawing Prompts model to prepare prompts. For cloud drawing, check the account suffix and Workers Free plan in Cloudflare before testing FLUX.2 Klein. Free stops at the quota. Paid plans can bill overages.
   - **OCR** _(Text in pictures)_ — turns the words in a scan or a photo into
     text, on a dedicated OCR engine (Windows OCR or Mistral OCR), never the main model — a
     chat model that cannot make out a character invents a plausible one, and
@@ -688,7 +682,7 @@ Read this inside the app: **Settings → Manual**.
     same page read identically — Windows OCR runs locally and Mistral may charge per page.
   - **Fetching** _(Files on this machine)_ — opening text files from folders you
     name yourself, in that row's own setup. Text files only, and not large ones.
-    Vaenyx opens the file itself, so it works with whichever main model you
+    Vaenyx opens the file itself, so it works with whichever chat model you
     use — the model is handed words and never gets a tool that could reach a
     disk. A PDF still goes
     through the document button in a chat, which is Reading. A Method or a
@@ -754,9 +748,6 @@ Read this inside the app: **Settings → Manual**.
   that changes without a word was a bug, fixed 2026-09-06.
 - **A connected model that cannot do a job is greyed out, not hidden** — so you
   can see it is there and that it is not the tool for this.
-- **The main model is chosen once**, on its own row at the top of
-  Assign. Every row that
-  follows it re-labels itself to whatever you picked.
 - **If an engine stops working** — Vaenyx does not quietly switch to another
   model. It tells you which one failed and why, and you change it here. That is
   deliberate: a silent swap means never knowing who wrote the answer.
@@ -807,7 +798,7 @@ Read this inside the app: **Settings → Manual**.
   every answer; Codex echoes the model the thread was set to and refuses one
   your plan does not allow; a key backend reports nothing, so its test shows
   the model as requested. The **Main model quick test** under **Advanced Tools → Connection Diagnostics**
-  still sends one line through the main model exactly as chosen on screen.
+  still sends one line through the Text model exactly as chosen on screen.
 
 ## 10. Subscription Door — lending your subscriptions to your own apps
 
@@ -874,11 +865,11 @@ Read this inside the app: **Settings → Manual**.
   worked or not. **Never** the prompt, the file, or the answer.
 - Choose **Usage** next to an app to see its monthly calls by engine and its latest results. Select **Failed** for the reported reason. The month uses UTC. Times are local. Up to 20 entries for this connection are shown from the last 50 calls across all apps. Reconnecting creates a separate connection.
 - Below **Connected Apps**, **This Month** includes Vaenyx and removed connections. **File Sources** lists the domains allowed for file downloads. **Limits** sets file count, file sizes, timeout and call rate for all apps. Disconnecting an app revokes access and leaves usage totals intact.
-- **Connect another app** — Sign in to your personal subscription, select it for chat and enable App Relay. Both computers need access to the same Tailscale network under your identity. The phone companion QR code is separate.
-- Click **Generate And Copy Code**. No app selection is needed. Only paste into a trusted app. The first successful redemption grants the signed-in account access to your main subscription and binds the website. A new code replaces the previous unused code.
+- **Connect another app** — Sign in to your personal subscription, select it under App Relay and enable App Relay. Both computers need access to the same Tailscale network under your identity. The phone companion QR code is separate.
+- Click **Generate And Copy Code**. No app selection is needed. Only paste into a trusted app. The first successful redemption grants the signed-in account access to your App Relay subscription and binds the website. A new code replaces the previous unused code.
 - Paste the code into the app and press **Connect Vaenyx**. There is no approval redirect. The code works once within five minutes. A different browser or account needs its own code. If the connection fails, check Tailscale and browser local-network permission before retrying.
 - **Connected Apps** marks previous connections with a hollow dot. Refresh Apps shows progress and confirms when the list is up to date. Choose Rename, edit the label in place and press Save or Enter. Cancel or Esc discards edits. Clear a custom label and save to restore the original name. This only changes the display name in Vaenyx. Disconnect revokes the corresponding grant. After a new connection has successfully run a task, the local Owner can retire all previous connections together. Other devices must pair again.
-- The app follows the approved chat subscription by default. Open the app’s model picker to see newly available models. Test a model for a job before assigning it. Extra API and local provider access needs separate approval.
+- The app follows the approved App Relay subscription by default. Open the app’s model picker to see newly available models. Test a model for a job before assigning it. Extra API and local provider access needs separate approval.
 
 - **Prerequisite** — the app's device must be on your private network, and now
   the door itself checks: a request from outside the tailnet is refused with a
@@ -1162,7 +1153,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.65-dev** · last updated 2026-12-27.
+Manual for **v0.4.14.66-dev** · last updated 2026-12-27.
 Keep this file up to date whenever a feature changes.
 
 

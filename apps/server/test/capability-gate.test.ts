@@ -1168,10 +1168,11 @@ it("tests, saves and reloads independent model levels without changing the live 
     for (const [which, choice] of [["primary", main], ["backup", backup]] as const) {
       installFake();
       const previous = await pair();
-      const probe = await post("/v1/settings/chat-test", { ...choice, prompt: "PONG" });
+      const probe = await post("/v1/settings/chat-test", { ...choice, slot:"text", which, prompt: "PONG" });
       expect(probe.json()).toMatchObject({ status: "passed", ...choice });
-      expect(await pair()).toEqual(previous);
-      const saved = await post("/v1/engines/chat", { which, choice });
+      expect(await pair()).toMatchObject(previous);
+      expect((await post("/v1/engines/manual", { which, choice })).statusCode).toBe(400);
+      const saved = await post("/v1/engines/text", { which, choice });
       expect(saved.json()[which]).toEqual(choice);
     }
     expect(await pair()).toMatchObject({ primary: main, backup });
@@ -1182,9 +1183,11 @@ it("tests, saves and reloads independent model levels without changing the live 
     expect(calls).toEqual([["alpha","low"],["beta","high"],["alpha","low"],
       ["alpha","medium"],["beta",undefined]]);
     expect((await post("/v1/engines/text", {which:"primary", choice:{provider:"main", effort:"high"}})).statusCode).toBe(400);
-    expect((await post("/v1/engines/chat", {which:"primary", choice:{...main, effort:"invented"}})).statusCode).toBe(400);
+    expect((await post("/v1/engines/text", {which:"primary", choice:{...main, effort:"invented"}})).statusCode).toBe(400);
     expect(await pair()).toMatchObject({primary:main, backup});
-    await post("/v1/engines/chat", {which:"primary", choice:{provider:"codex",model:"alpha"}});
+    installFake();
+    await post("/v1/settings/chat-test", { slot:"text", which:"primary", provider:"codex", model:"alpha", prompt:"PONG" });
+    await post("/v1/engines/text", {which:"primary", choice:{provider:"codex",model:"alpha"}});
     expect((await pair()).primary).toEqual({provider:"codex",model:"alpha"});
     expect((await pair()).backup).toEqual(backup);
   } finally {

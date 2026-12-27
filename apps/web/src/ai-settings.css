@@ -312,7 +312,7 @@
   background: var(--bg-raised);
 }
 .assign-title { display: grid; align-content: start; padding-top: 5px; gap: 2px; }
-.assign-title > strong { font-weight: 600; }
+.assign-title > strong { font-weight: 600; overflow-wrap: anywhere; }
 .ai-settings .assign-title .ai-always { justify-content: flex-start; }
 .ai-settings .assign-title .ai-switch {
   flex-direction: row-reverse;
@@ -330,7 +330,7 @@
   font-size: var(--fs-label);
   overflow-wrap: anywhere;
 }
-.assign-source { display: block; margin-top: 1px; }
+.assign-source { display: inline; margin-inline-start: 4px; }
 .assign-list .engine-pair { margin: 0; gap: 6px; }
 .assign-list .engine-pair-side { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .assign-list .engine-side-result { line-height: 1.4; overflow-wrap: anywhere; }

@@ -23,14 +23,12 @@ import {
 } from "./inbox-thread.js";
 import { learnFromMeMessage } from "./vaenyx-me.js";
 import type { ModelProvider } from "../models/provider.js";
-import { assignedTextEffort, getModelRegistry, resolveProvider } from "../models/registry.js";
+import { approvedBackup, jobPair, getJobProvider, getModelRegistry, resolveProvider } from "../models/registry.js";
 import {
   backupNoteSentence,
-  deservesBackup,
   explainEngineFailure,
   readEnginePair,
 } from "../models/engine-slots.js";
-import { readProviderConnections } from "../models/connections.js";
 import { providerDisplayName } from "../models/provider-settings.js";
 import { recordAudit } from "../guard/audit.js";
 import { getOwner } from "../guard/auth.js";
@@ -1108,6 +1106,8 @@ export interface CreateAskVaenyxMessageOptions {
   // draw verdict: the message classifier (the ONE per-message judgment) already
   // decided this asks for a picture and produced the English prompt. The turn
   // generates with it instead of judging again.
+  webSearch?: boolean;
+  researchTask?: boolean;
   imagePrompt?: string;
   // annotate verdict from the same judge: mark the conversation's latest photo
   // (dots + names) before replying.
@@ -1610,18 +1610,20 @@ export async function createAskVaenyxMessage(
           model_name: string | null;
         }
       | undefined;
-    let provider = resolveProvider(settingsRow?.model_provider_id);
-    // "Local model only" (spec 建议 F): enforced in code, not by the rules
-    // text — the mode's chats can only ever reach the local backend, which
-    // also means no cloud calls and no web access for them.
-    if (modeRow?.local_only === 1) {
-      const localProvider = getModelRegistry().get("local");
-      if (!localProvider) {
-        throw new Error("MODE_LOCAL_ONLY_UNAVAILABLE");
-      }
-      provider = localProvider;
+    const explicitSearch = /(?:联网|上网|网上|搜索网页|查一下最新|今日新闻|今天的天气|search the web|search online|look up online|weather today|latest news)/i.test(trimmedContent);
+    const reading = !!options?.documentId || !!parsePartRequest(trimmedContent);
+    const search = (options?.webSearch === true || explicitSearch) && !reading;
+    const job = reading ? "reading" : search ? "web" : options?.researchTask ? "manual" : isMeChat ? "me" : "text";
+    const pinned = job === "text" && !!settingsRow?.model_provider_id;
+    if (search && (modeRow?.local_only === 1 || capabilityRefusedBy(database, "web", conversationModeId))) {
+      throw new Error("WEB_SEARCH_DISABLED");
     }
-
+    const localOnly = modeRow?.local_only === 1;
+    const provider = localOnly ? getModelRegistry().get("local") : pinned
+      ? resolveProvider(settingsRow?.model_provider_id) : getJobProvider(job, jobPair(job), job, false);
+    if (!provider) throw new Error("MODE_LOCAL_ONLY_UNAVAILABLE");
+    if (!localOnly && pinned && provider.id !== settingsRow?.model_provider_id) throw new Error("TEXT_ENGINE_NOT_CONNECTED");
+    if (search && !["codex", "claude-sub"].includes(provider.id)) throw new Error("WEB_SEARCH_UNSUPPORTED");
     // FETCHING — "Files on this machine". Everything that has to be true before
     // a turn may open one is asked in a single place: the global switch, the
     // mode the conversation is in, and at least one folder the Owner actually
@@ -1841,7 +1843,7 @@ export async function createAskVaenyxMessage(
       conversationId,
       usableHistory,
     );
-    compactionProvider = provider;
+    compactionProvider = modeRow?.local_only === 1 ? provider : getJobProvider("checkpoint");
     const historySummary = compaction.context;
     // Now the window: from the seam the checkpoint actually reached, so
     // nothing sits in neither (windowStartIndex bounds the failure case).
@@ -1921,12 +1923,12 @@ export async function createAskVaenyxMessage(
     let imageAttachmentPath: string | undefined;
     let imageAttachments: string[] = [];
     let imageAttachmentPaths: string[] = [];
-    if (
-      options?.dataDirectory &&
-      !visionRefused &&
-      readEnginePair(options.secretsDirectory ?? "", "vision").primary?.provider !== "qwen-local" &&
-      VISION_DIRECT_PROVIDER_IDS.includes(provider.id)
-    ) {
+    const vision = readEnginePair(options?.secretsDirectory ?? "", "vision").primary;
+    const directVision = !localOnly && VISION_DIRECT_PROVIDER_IDS.includes(provider.id) &&
+      (!vision || (vision.provider === provider.id && !vision.effort &&
+        (!vision.model || vision.model === (pinned ? settingsRow?.model_name : jobPair(job)?.primary?.model))));
+    let recentPhotoIds: string[] = [];
+    if (options?.dataDirectory && !visionRefused) {
       const dataDirectory = options.dataDirectory;
       const recentPhotoSet = options.imageId
         ? { first: options.imageId, extras: extraImageIds }
@@ -1958,10 +1960,11 @@ export async function createAskVaenyxMessage(
           .some((message) => message.imageId === effectiveImageId);
         if (recentWithImage) {
           const setIds = [effectiveImageId, ...recentPhotoSet.extras];
-          imageAttachments = setIds
+          recentPhotoIds = setIds;
+          if (directVision) imageAttachments = setIds
             .map((id) => imageDataUrl(dataDirectory, id))
             .filter((url): url is string => Boolean(url));
-          imageAttachmentPaths = setIds
+          if (directVision) imageAttachmentPaths = setIds
             .map((id) => imageFilePath(dataDirectory, id))
             .filter((path): path is string => Boolean(path));
           imageAttachment = imageAttachments[0];
@@ -1973,7 +1976,7 @@ export async function createAskVaenyxMessage(
     // at the photos just sent (OCR, the describe fallback).
     const messagePhotoIds = options?.imageId
       ? [options.imageId, ...extraImageIds]
-      : [];
+      : recentPhotoIds;
     // The ocr capability on the PHOTO path — the other half of "a photo of a
     // page and a scan of the same page behave identically". Whatever else
     // happens to the picture (seen first-hand, described, or vision-refused),
@@ -2047,6 +2050,7 @@ export async function createAskVaenyxMessage(
       options?.dataDirectory &&
       options.secretsDirectory &&
       !visionRefused &&
+      (modeRow?.local_only !== 1 || vision?.provider === "qwen-local") &&
       !imageAttachment
     ) {
       // Described side by side, joined back in the order taken.
@@ -2209,7 +2213,7 @@ export async function createAskVaenyxMessage(
           // The judge usually handed the prompt over with its verdict.
           if (!suppliedPrompt) options?.onStatus?.("image-prompt");
           const imagePrompt =
-            suppliedPrompt ?? (await buildImagePrompt(provider, content));
+            suppliedPrompt ?? (await buildImagePrompt(localOnly ? provider : getJobProvider("imagePrompt"), content));
           options?.onStatus?.("image-generating");
           generatedImageId = await generateImage(
             database,
@@ -2255,10 +2259,11 @@ export async function createAskVaenyxMessage(
     }
 
     options?.onStatus?.("answering");
-    const level = !settingsRow?.model_provider_id && modeRow?.local_only !== 1 &&
-      !settingsRow?.reasoning_effort ? assignedTextEffort(settingsRow?.model_name) : undefined;
+    const level = !pinned && modeRow?.local_only !== 1 ? jobPair(job)?.primary?.effort : undefined;
+    const chatLevel = job === "text" && !localOnly ? settingsRow?.reasoning_effort : undefined;
     const sendOptions = {
-      onDelta: options?.onDelta
+      conversation: true,
+      onDelta: !search && options?.onDelta
         ? (delta: string) => {
             streamed += delta;
             options.onDelta?.(delta);
@@ -2267,8 +2272,9 @@ export async function createAskVaenyxMessage(
       onThinking: options?.onThinking,
       signal: options?.signal,
       // A conversation pin wins. Preserve the legacy medium when unassigned.
-      reasoningEffort: settingsRow?.reasoning_effort ?? level ?? "medium",
-      exactEffort: !!level,
+      reasoningEffort: chatLevel ?? level ?? "medium",
+      allowWeb: search,
+      exactEffort: !!level && !chatLevel,
       ...(imageAttachment ? { imageDataUrl: imageAttachment } : {}),
       ...(imageAttachmentPath ? { imagePath: imageAttachmentPath } : {}),
       ...(imageAttachments.length > 1
@@ -2287,7 +2293,7 @@ export async function createAskVaenyxMessage(
     try {
       result = await provider.sendChat(history, contextWithPhoto, {
         ...sendOptions,
-        ...(settingsRow?.model_name ? { model: settingsRow.model_name } : {}),
+        ...(!localOnly && pinned && settingsRow?.model_name ? { model: settingsRow.model_name } : {}),
       });
     } catch (error) {
       // THE OWNER'S OWN STAND-IN, and only when the main model could not
@@ -2299,30 +2305,16 @@ export async function createAskVaenyxMessage(
       //     is that nothing leaves this machine, and a cloud stand-in would
       //     break it silently, the one thing a backup must never do;
       //   • the backup is not the model that just failed.
-      const chatBackup =
-        !streamed.trim() &&
-        modeRow?.local_only !== 1 &&
-        options?.secretsDirectory &&
-        deservesBackup(error)
-          ? readEnginePair(options.secretsDirectory, "text").backup
-          : null;
-      let distinct = chatBackup && chatBackup.provider !== provider.id;
-      if (chatBackup && !distinct && options?.secretsDirectory) {
-        const dir = options.secretsDirectory;
-        const accountModel = readProviderConnections(dir)[provider.id]?.model;
-        const activeModel = settingsRow?.model_name || readEnginePair(dir, "text").primary?.model || accountModel;
-        distinct = (chatBackup.model || accountModel) !== activeModel;
-      }
-      const standIn =
-        chatBackup && distinct
-          ? getModelRegistry().get(chatBackup.provider)
-          : null;
+      const pair = jobPair(job);
+      const chatBackup = !streamed.trim() && !options?.signal?.aborted && !pinned &&
+        modeRow?.local_only !== 1 && pair ? approvedBackup(job, pair, error) : null;
+      const standIn = chatBackup ? getModelRegistry().get(chatBackup.provider) : null;
       if (!standIn || !chatBackup) throw error;
       // If the stand-in fails too, ITS error is what surfaces: that is the one
       // still standing in the Owner's way.
       result = await standIn.sendChat(history, contextWithPhoto, {
         ...sendOptions,
-        reasoningEffort: chatBackup.effort ?? settingsRow?.reasoning_effort ?? "medium",
+        reasoningEffort: chatBackup.effort ?? "medium",
         exactEffort: !!chatBackup.effort,
         ...(chatBackup.model ? { model: chatBackup.model } : {}),
       });
@@ -2344,6 +2336,7 @@ export async function createAskVaenyxMessage(
         noteLang,
       );
     }
+    if (search && !result.webSearchUsed) throw new Error("WEB_SEARCH_NOT_PERFORMED");
     const extractedQuestion = extractStructuredQuestion(result.answer);
     structuredQuestionDraft = structuredQuestion.allowed
       ? extractedQuestion.draft
@@ -2566,10 +2559,12 @@ export async function createAskVaenyxMessage(
       try {
         // The main provider scope closed with the reply; the default backend
         // is the right author for a label anyway.
-        const asked = await resolveProvider(null).sendChat(
+        const titleProvider = modeRow?.local_only === 1 ? getModelRegistry().get("local") : getJobProvider("title");
+        if (!titleProvider) return;
+        const asked = await titleProvider.sendChat(
           [{ role: "owner", content: trimmedContent.slice(0, 600) }],
           "Name this conversation. Reply with ONLY the title: the fewest words that identify the topic - at most 4 words in English, or at most 8 characters in Chinese. Use the language the message is written in. No quotes, no punctuation, no explanation.",
-          { reasoningEffort: "low" },
+          { reasoningEffort: "low", allowWeb: false },
         );
         const short = asked.answer
           .replace(/["'‘’“”《》「」『』()（).。,,!!??::;;\r\n]/g, " ")
@@ -2629,7 +2624,7 @@ export async function createAskVaenyxMessage(
       noteProjectRoundCompleted(
         database,
         conversationId,
-        (
+        modeRow?.local_only === 1 ? "local" : (
           database.sqlite
             .prepare(
               "SELECT model_provider_id FROM ask_vaenyx_conversations WHERE id = ?",

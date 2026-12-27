@@ -261,6 +261,8 @@ export const ChatConnectionTestRequestSchema = Type.Object(
     // main model. The test proves this exact selection, never a stale one.
     provider: Type.Optional(Type.String({ minLength: 1, maxLength: 40 })),
     model: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
+    slot: Type.Optional(Type.String({ minLength: 1, maxLength: 100 })),
+    which: Type.Optional(Type.Union([Type.Literal("primary"), Type.Literal("backup")])),
     effort: Type.Optional(Type.String({ minLength: 1, maxLength: 20 })),
   },
   { additionalProperties: false },
@@ -568,6 +570,7 @@ export const CreateAskVaenyxMessageRequestSchema = Type.Object(
     // H-017: the Owner wants this Conversation's way of doing the job saved as
     // a Routine. The reply either asks ONE structured question or says a draft
     // is ready to review; it never claims anything was saved.
+    webSearch: Type.Optional(Type.Boolean()),
     saveAsRoutine: Type.Optional(Type.Boolean()),
     // clarify-create (spec §2a phase 2): the Owner wants something built but the
     // description is not enough to build from yet. The reply must only ask this
@@ -715,6 +718,7 @@ export const ClassifyRoutineResponseSchema = Type.Object(
     // For clarify-create: the one question to ask, in the Owner's language.
     clarifyQuestion: Type.Union([Type.String(), Type.Null()]),
     // For draw: the English image prompt, ready for the picture engine.
+    webSearch: Type.Optional(Type.Boolean()),
     imagePrompt: Type.Union([Type.String(), Type.Null()]),
     // For use-task: a few-word title in the Owner's language, for the task
     // header and thread list ("墨尔本建筑新闻早报", not the whole request).
@@ -1876,7 +1880,8 @@ export const EngineChoiceSchema = Type.Object(
 
 export const EnginePairSchema = Type.Object(
   {
-    slot: Type.String({ minLength: 1, maxLength: 40 }),
+    slot: Type.String({ minLength: 1, maxLength: 100 }),
+    tests: Type.Optional(Type.Record(Type.String(), Type.Object({at:Type.String(), passed:Type.Boolean()}))),
     // Already resolved: a side that follows the main model carries the main
     // model's real provider here, and says so in `follows`.
     primary: Type.Union([EngineChoiceSchema, Type.Null()]),

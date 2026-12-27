@@ -19,7 +19,7 @@ import type {
   RoutinePlan,
 } from "@vaenyx/contracts";
 
-import { getDefaultProvider } from "../models/registry.js";
+import { getJobProvider } from "../models/registry.js";
 import { capabilitiesFromManifest } from "./capabilities.js";
 import { redactConversationSearchText } from "./conversation-search.js";
 import { listMethodSummaries, loadMethod } from "./methods.js";
@@ -133,7 +133,7 @@ export async function planRoutineFromConversation(
   const answer = ask
     ? await ask(prompt)
     : (
-        await getDefaultProvider().sendChat(
+        await getJobProvider("routineDraft").sendChat(
           [{ content: prompt, role: "owner" }],
           undefined,
           { allowWeb: false, ...(signal ? { signal } : {}) },

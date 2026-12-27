@@ -32,7 +32,7 @@ import type {
   RoutineStorage,
 } from "@vaenyx/contracts";
 
-import { getDefaultProvider } from "../models/registry.js";
+import { getJobProvider } from "../models/registry.js";
 
 import { currentCapabilityName } from "./capabilities.js";
 import { createMethod, listMethodSummaries, loadMethod } from "./methods.js";
@@ -503,7 +503,7 @@ export async function planRoutineSpec(
 ): Promise<RoutinePlan> {
   const prompt = routinePlanPrompt(description, libraryDirectory);
 
-  const result = await getDefaultProvider().sendChat(
+  const result = await getJobProvider("routineDraft").sendChat(
     [{ content: prompt, role: "owner" }],
     undefined,
     {

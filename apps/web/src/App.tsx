@@ -1,4 +1,5 @@
-import { newestModels } from "@vaenyx/contracts";
+import { Fragment } from "react";
+import { TEXT_JOBS, isTextJob, newestModels } from "@vaenyx/contracts";
 import { AppRelayPair } from "./AppRelayPair";
 import { silentRecording } from "./voice-silence";
 import { RelayUsage } from "./RelayUsage.js";
@@ -9552,6 +9553,7 @@ function AskVaenyxPanel({
     let suggestCreate: "method" | "routine" | undefined;
     // H-017: "以后都这样做" after a finished job — draft, never auto-save.
     let saveRoutine = false;
+    let webSearch = false;
     let editMethodId: string | null = null;
     let editRequest: string | null = null;
     let createDescription: string | null = null;
@@ -9661,6 +9663,7 @@ function AskVaenyxPanel({
       // changes, but a settings page has no such layer — a wrong guess that
       // navigates is a yank, a wrong button is just ignored. The reply still
       // streams normally; the button rides under it.
+      webSearch = verdict?.webSearch === true;
       if (verdict?.decision === "go-to" && verdict.goTarget) {
         setGoOffer(verdict.goTarget);
       } else {
@@ -9942,6 +9945,7 @@ function AskVaenyxPanel({
         draftLifecycle?.clientMessageId,
         extraImageIds,
         saveRoutine,
+        webSearch,
       );
 
       // Voice replies: spoken in → spoken out ("我输入是语音,你的输出才是
@@ -14510,7 +14514,7 @@ function FreeModelsModal({
 // two that cannot be tested by machine say so in their own drawer instead of
 // showing a button that would have to pretend.
 const PAIR_SLOTS: Record<string, string | undefined> = {
-  hearing: "voice", speaking: "voiceOutput", vision: "vision", drawing: "imageOutput", ocr: "ocr",
+  web: "web", reading: "reading", hearing: "voice", speaking: "voiceOutput", vision: "vision", drawing: "imageOutput", ocr: "ocr",
 };
 const CAPABILITY_TITLES: Record<string, string> = {
   hearing: "Voice Input", speaking: "Voice Output", vision: "Vision", drawing: "Drawing",
@@ -14532,8 +14536,8 @@ const CAPABILITY_NAMES: Record<string, string> = {
 // the browser, which is why they have a cost line like the rest.
 const TEST_COST: Record<string, { en: string; zh: string }> = {
   text: {
-    en: "Sends one short line through the Text row exactly as it stands — the main model unless Text was pointed elsewhere. One small request.",
-    zh: "按文字行现在的账号和型号(默认就是主模型)发一句很短的话。一次很小的请求。",
+    en: "Sends one short line through the Text row exactly as it stands — the selected model. One small request.",
+    zh: "按文字行现在的账号和型号发一句很短的话。一次很小的请求。",
   },
   hearing: {
     en: "Records three seconds from this device's microphone and sends it to the engine on this row. Say anything — what comes back is what it heard. The recording is not kept.",
@@ -14556,16 +14560,16 @@ const TEST_COST: Record<string, { en: string; zh: string }> = {
     zh: "把一张内置的、字已知的小图发给图转文引擎,核对一字不差。Windows OCR 在本机运行，Mistral OCR 可能按页收费。",
   },
   reading: {
-    en: "Reads a one-page test document. If your main model reads PDFs itself, that is one small request to it; otherwise nothing leaves this machine.",
-    zh: "读一份一页的测试文档。如果主模型自己会读 PDF,那是给它的一次很小的请求;不然什么都不出这台机器。",
+    en: "Reads a one-page test document. The selected model receives the PDF or its extracted text.",
+    zh: "读一份一页的测试文档。所选模型会收到 PDF 或提取的文字。",
   },
   vision: {
     en: "Sends one small test picture to the model on this row and checks whether it can say what is in it. On a paid key that is one small request.",
     zh: "把一张很小的测试图发给这一行的模型,看它能不能说出里面是什么。用付费 key 的话,这是一次很小的请求。",
   },
   web: {
-    en: "Asks your main model to look something up on the internet once, and checks that it really searched. It can take half a minute.",
-    zh: "让主模型上网查一次,并确认它真的去搜了。可能要半分钟。",
+    en: "Asks your selected model to look something up on the internet once, and checks that it really searched. It can take half a minute.",
+    zh: "让所选模型上网查一次,并确认它真的去搜了。可能要半分钟。",
   },
 };
 
@@ -14586,6 +14590,8 @@ function capabilityNoticeKey(id: string): string | null {
 }
 
 function CapabilitiesPanel({
+  schedules = [],
+  relayOnly = false,
   // The voice download, held by the Settings page above both cards. The
   // Speaking row STARTS one (picking a voice that is not here yet) and so has
   // to see it move; the poll that makes it move lives up there, where nothing
@@ -14600,6 +14606,8 @@ function CapabilitiesPanel({
   refreshKey,
   visible,
 }: {
+  schedules?: Task[];
+  relayOnly?: boolean;
   visible: boolean;
   localTts: LocalTtsStatus | null;
   onLocalTtsChanged: (next: LocalTtsStatus) => void;
@@ -14683,7 +14691,7 @@ function CapabilitiesPanel({
       if (!choice) return null;
       const key = engineTestKey(id, which, choice);
       const running = testing === key;
-      const cost = TEST_COST[id === "chat" ? "text" : id];
+      const cost = TEST_COST[id] ?? TEST_COST.text;
       return (
         <button
           className="capability-row-test"
@@ -14729,9 +14737,10 @@ function CapabilitiesPanel({
     setTesting(key);
     try {
       let result: CapabilityTestResult;
-      if (id === "text" || id === "chat") {
+      if ((isTextJob(id) && id !== "reading" && id !== "web") || id.startsWith("schedule-") || id === "relaySubscription") {
         // One short line through this side exactly as it stands.
         const answer = await testChatConnection({
+          slot: id, which,
           prompt: "Reply with exactly the single word PONG.",
           provider: choice.provider,
           effort: choice.effort,
@@ -15593,13 +15602,6 @@ function CapabilitiesPanel({
     });
   }
 
-  // Reading and Web have no key and no engine of their own — they ride the main
-  // model — so their drawers hold the one thing that was missing: what the row
-  // actually means on this machine, and a way to try it.
-  function readingSetup() {
-    return null;
-  }
-
   function ocrSetup() {
     const mistralConnected = providers.some(
       (provider) => provider.id === "mistral" && provider.connected,
@@ -15631,10 +15633,6 @@ function CapabilitiesPanel({
         />
       ),
     });
-  }
-
-  function webSetup() {
-    return null;
   }
 
   // Three outcomes, never merged: it worked, it failed in the failing side's
@@ -15696,7 +15694,15 @@ function CapabilitiesPanel({
     );
   }
 
+  function jobPicker(id: string) {
+    const subscriptionOnly = id === "web" || id === "relaySubscription";
+    const options = slotOptions("chat").filter(p => !subscriptionOnly || ["codex","claude-sub"].includes(p.value));
+    return <EnginePairPicker slot={id} providerOptions={options}
+      {...assignmentProps(id)} renderTest={sideTest(id)} renderTestResult={sideResult(id)} />;
+  }
+
   function setupFor(id: string) {
+    if (id === "reading" || id === "web") return jobPicker(id);
     const body =
       id === "hearing"
         ? hearingSetup()
@@ -15706,17 +15712,20 @@ function CapabilitiesPanel({
             ? visionSetup()
             : id === "drawing"
               ? drawingSetup()
-              : id === "reading"
-                ? readingSetup()
-                : id === "ocr"
+              : id === "ocr"
                   ? ocrSetup()
                   : id === "fetching"
                     ? fetchingSetup()
-                    : id === "web"
-                      ? webSetup()
-                      : null;
+                    : null;
     return body;
   }
+
+  if (relayOnly) return <div className="assign-list">
+    <CapabilityRow title={zh ? "App 订阅" : "App Subscription"} id="relaySubscription"
+      note={zh ? "更换供应商会影响已连接的 App。" : "Changing provider affects linked apps."}>
+      {jobPicker("relaySubscription")}
+    </CapabilityRow>
+  </div>;
 
   return (
     // The id the routine chat's "Set It Up" button scrolls to. It still reads
@@ -15778,24 +15787,23 @@ function CapabilitiesPanel({
         </p>
       ) : null}
       <div className="assign-list">
-        {([
-          "text", "web", "hearing", "speaking", "vision",
-          "drawing", "ocr", "reading", "fetching", "chat",
-        ] as const).map(id => {
-          if (id === "chat" || id === "text") {
-            return (
-              <CapabilityRow
-                key={id}
-                id={id}
-                title={id === "chat" ? (zh ? "主模型" : "Main Model") : (zh ? "文字对话" : "Text")}
-                state={<span className="ai-always">{id === "chat"
-                  ? (zh ? "全局默认" : "Global Default")
-                  : (zh ? "常开" : "Always On")}</span>}
-              >
-                <EnginePairPicker slot={id} providerOptions={slotOptions("chat")}
-                  {...assignmentProps(id)} renderTest={sideTest(id)} renderTestResult={sideResult(id)} />
+        {[...TEXT_JOBS.map(job => job.id), "hearing", "speaking", "vision", "drawing", "ocr", "fetching"].map(id => {
+          const job = TEXT_JOBS.find(item => item.id === id);
+          if (job && id !== "web" && id !== "reading") {
+            return <Fragment key={id}>
+              <CapabilityRow id={id} title={zh ? job.zh : job.en}
+                note={id === "scheduled" ? (zh ? "仅用于新任务" : "New tasks only") : undefined}>
+                {jobPicker(id)}
               </CapabilityRow>
-            );
+              {id === "scheduled" && schedules.map(task => {
+                const slot = "schedule-" + task.id;
+                return <CapabilityRow key={slot} id={slot} title={task.title}
+                  note={(task.scheduleTime ?? "") + " · " + task.id.slice(0, 6)}
+                  state={!task.scheduleEnabled && <small>{zh ? "已暂停" : "Paused"}</small>}>
+                  {jobPicker(slot)}
+                </CapabilityRow>;
+              })}
+            </Fragment>;
           }
           const meta = CAPABILITY_META.find(item => item.id === id);
           if (!meta) return null;
@@ -15803,10 +15811,10 @@ function CapabilitiesPanel({
           const enabled = global?.[meta.id];
           const slot = PAIR_SLOTS[meta.id];
           const title = zh ? (CAPABILITY_NAMES[meta.id] ?? meta.name.zh) : (CAPABILITY_TITLES[meta.id] ?? meta.name.en);
-          const shared = meta.id === "web" || meta.id === "reading";
+
           return (
             <CapabilityRow key={meta.id} id={meta.id} title={title}
-              note={meta.id === "web" && (zh ? "关闭仅限制方法和 App，普通聊天仍可能搜索。" : "Off limits methods and apps. Chat can still search.")}
+              note={meta.id === "web" && (zh ? "使用联网搜索的请求" : "For live searches")}
               state={built ? <label className="ai-switch">
                 <span>{ceilingUnread ? (zh ? "未知" : "Unknown") : enabled === undefined || busy === meta.id ? "…" :
                   enabled ? (zh ? "开" : "On") : (zh ? "关" : "Off")}</span>
@@ -15816,12 +15824,7 @@ function CapabilitiesPanel({
               </label> : <span className="ai-always">{zh ? "暂不支持" : "Unavailable"}</span>}
             >
               {!slot && <div className="assign-shared">
-                {shared ? <button className="door-copy" type="button" onClick={()=>{
-                  const target = document.getElementById("capability-block-text");
-                  target?.focus({preventScroll:true});
-                  target?.scrollIntoView({block:"center"});
-                }}>{zh ? "跟随文字 →" : "Follows Text →"}</button> :
-                  <span>{zh ? "授权文件夹" : "Allowed Folders"} · {folders.length}</span>}
+                <span>{zh ? "授权文件夹" : "Allowed Folders"} · {folders.length}</span>
                 {rowTest(meta.id)}
               </div>}
               {!slot && testAnswer(meta.id)}
@@ -15889,7 +15892,7 @@ function FreeOptions({ visible }: { visible: boolean }) {
       ) : null}
       <details className="settings-card ai-more">
         <summary>{zh ? "查询免费额度" : "Explore Free Options"}</summary>
-        <p className="settings-card-copy">{zh ? "再问一次会调用主模型，消耗额度。请到官网确认费用。" : "Ask again uses your main model's allowance. Check pricing with the provider."}</p>
+        <p className="settings-card-copy">{zh ? "再问一次会调用模型调研所选模型，消耗额度。请到官网确认费用。" : "Ask again uses the Model Research allowance. Check pricing with the provider."}</p>
         <div className="card-head-actions">
           <button
             className="text-button"
@@ -17847,6 +17850,7 @@ function PhoneAccessPanel() {
 }
 
 function SettingsPanel({
+  tasks,
   settings,
   onUpdate,
   sessionMode,
@@ -17856,6 +17860,7 @@ function SettingsPanel({
   settings: InstanceSettings;
   systemStatus: SystemStatus | null;
   onUpdate: (settings: InstanceSettings) => void;
+  tasks: Task[];
   projectsPanel: ReactNode;
   initialTab?: "projects";
   // Custom Mode M3: the mode this session is in (null = User Mode); with
@@ -17878,6 +17883,8 @@ function SettingsPanel({
   // card. Capabilities is a sibling card that chooses among those backends and
   // has no other way to hear it — and since the Cloudflare token and the local
   // voice moved to Models, a change there is now what fills a row here.
+  const schedules = sessionMode ? [] : tasks.filter(task => task.source === "owner" && task.agent === "Vaenyx" &&
+    task.harness === "codex-harness" && task.scheduleCadence);
   const [modelsChanged, setModelsChanged] = useState(0);
   // THE VOICE DOWNLOAD LIVES HERE, above both cards that touch it, because two
   // cards can start one. Models starts the 150 MB engine install; the Speaking
@@ -18492,8 +18499,9 @@ function SettingsPanel({
           ))}
         </nav>
         {visited.has("capabilities") && <div className="ai-pane" hidden={aiPage !== "capabilities"}>
-          <AiAssignments key={modelsChanged} revision={modelsChanged}>
+          <AiAssignments key={modelsChanged} revision={modelsChanged} scheduleIds={schedules.map(task => "schedule-" + task.id).join(",")}>
             <CapabilitiesPanel
+              schedules={schedules}
               localTts={localTts}
               onLocalTtsChanged={setLocalTts}
               refreshKey={modelsChanged}
@@ -18509,6 +18517,10 @@ function SettingsPanel({
           />
         </div>}
         {visited.has("apps") && <div className="ai-pane" hidden={aiPage !== "apps"}>
+          <AiAssignments revision={modelsChanged}>
+            <CapabilitiesPanel relayOnly visible={aiPage === "apps"} localTts={localTts}
+              onLocalTtsChanged={setLocalTts} refreshKey={modelsChanged} />
+          </AiAssignments>
           <SubscriptionDoorPanel />
         </div>}
         <small className="ai-version">v{settings.version}</small>
@@ -25072,7 +25084,7 @@ function ConnectionDiagnostics({ settings }: { settings: InstanceSettings }) {
       // The main model AS IT STANDS ON SCREEN: the picker saves each choice
       // the moment it is made, so the saved chat pair IS the screen — read
       // fresh here rather than trusting anything remembered earlier.
-      const pair = await fetchEnginePair("chat");
+      const pair = await fetchEnginePair("text");
       const primary = pair.primary;
       setChatTestResult(
         await testChatConnection({
@@ -25131,12 +25143,12 @@ function ConnectionDiagnostics({ settings }: { settings: InstanceSettings }) {
       <div className="connection-test-panel">
         <div>
           <strong>
-            {lang === "zh" ? "主模型快速测试" : "Main model quick test"}
+            {lang === "zh" ? "文字对话快速测试" : "Text quick test"}
           </strong>
           <p>
             {lang === "zh"
-              ? "向已保存的主模型发送一条测试消息，可能消耗额度。"
-              : "Sends a message to the saved main model. This may use your allowance."}
+              ? "向已保存的文字模型发送一条测试消息，可能消耗额度。"
+              : "Sends a message to the saved Text model. This may use your allowance."}
           </p>
         </div>
         <label>
@@ -28926,6 +28938,7 @@ function VaenyxWorkspace({
           <SettingsPanel
             initialTab="projects"
             onUpdate={setSettings}
+            tasks={workspace.tasks}
             projectsPanel={projectsSettingsPanel}
             sessionMode={workspace.mode ?? null}
             settings={settings}
@@ -29008,6 +29021,7 @@ function VaenyxWorkspace({
         ) : screen === "settings" && settings ? (
           <SettingsPanel
             onUpdate={setSettings}
+            tasks={workspace.tasks}
             projectsPanel={projectsSettingsPanel}
             sessionMode={workspace.mode ?? null}
             settings={settings}

@@ -6,7 +6,11 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { createDatabase, type DatabaseHandle } from "../src/db/database.js";
 import { getModelRegistry } from "../src/modules/models/registry.js";
-import { retryTask } from "../src/modules/core/tasks.js";
+import { freezeSchedules, scheduledPair, saveSchedulePair } from "../src/modules/core/schedule-assignments.js";
+import { initModelRegistry, bindAssignmentEvidence } from "../src/modules/models/registry.js";
+import { materializeAssignments, writeEngineChoice } from "../src/modules/models/engine-slots.js";
+import { recordAssignmentTest } from "../src/modules/models/assignment-proof.js";
+import { retryTask, runDueTasks } from "../src/modules/core/tasks.js";
 
 // A recurring task used to be handed its own previous outputs inside the
 // "honor any format, scope or preference" transcript — which is an
@@ -175,4 +179,50 @@ describe("a recurring task is told not to repeat itself", () => {
     expect(context).toContain("FINISHED SETTINGS");
     expect(context).toContain("Keep it to five bullets");
   });
+});
+
+it("routes identically named schedules by ID, survives restart and retries only an explicitly rejected call", async () => {
+  const db = createTestDatabase();
+  seedTask(db);
+  db.sqlite.exec(`
+    INSERT INTO tasks (id,title,request,result,status,source,project_id,provider,harness,agent)
+    SELECT 'task-2',title,'Other news','','completed',source,project_id,provider,harness,agent
+    FROM tasks WHERE id = 'task-1';
+    UPDATE tasks SET schedule_cadence='daily', schedule_time='07:00', schedule_enabled=1,
+      next_run_at='2025-01-01T00:00:00.000Z';
+    UPDATE task_runs SET progress_state='completed';
+  `);
+  const dir = mkdtempSync(resolve(tmpdir(), "vaenyx-assignment-"));
+  directories.push(dir);
+  const primary = {provider:"codex",model:"alpha",effort:"low"} as const;
+  const backup = {provider:"codex",model:"alpha",effort:"high"} as const;
+  writeEngineChoice(dir,"chat","primary",primary);
+  writeEngineChoice(dir,"chat","backup",backup);
+  materializeAssignments(dir);
+  initModelRegistry({secretsDirectory:dir});
+  bindAssignmentEvidence(db);
+  freezeSchedules(db);
+  const second = {provider:"codex",model:"beta",effort:"medium"} as const;
+  saveSchedulePair(db,"schedule-task-2",{primary:second,backup:null});
+  writeEngineChoice(dir,"text","primary",second);
+  writeEngineChoice(dir,"scheduled","primary",second);
+  materializeAssignments(dir);
+  initModelRegistry({secretsDirectory:dir});
+  freezeSchedules(db);
+  expect(scheduledPair(db,"schedule-task-1")).toEqual({primary,backup});
+  expect(scheduledPair(db,"schedule-task-2")).toEqual({primary:second,backup:null});
+  recordAssignmentTest(db,dir,"schedule-task-1","backup",backup,true);
+  const calls: string[] = [];
+  getModelRegistry().register({
+    id:"codex", name:"Example", healthCheck:()=>({ok:true,detail:""}),
+    async sendChat(_,__,options) {
+      calls.push(options?.model + ":" + options?.reasoningEffort);
+      if (options?.reasoningEffort === "low") throw new Error("MODEL:429");
+      return {answer:"News result",webSearchUsed:true,model:options?.model};
+    },
+  });
+  expect(runDueTasks(db)).toBe(2);
+  await expect.poll(() => db.sqlite.prepare("SELECT count(*) AS n FROM tasks WHERE status='completed'").get()).toEqual({n:2});
+  expect(calls.sort()).toEqual(["alpha:high","alpha:low","beta:medium"]);
+  expect(db.sqlite.prepare("SELECT result FROM tasks WHERE id='task-1'").get()).toMatchObject({result:expect.stringContaining("alpha")});
 });

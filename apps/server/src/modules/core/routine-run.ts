@@ -17,7 +17,7 @@ import type {
 
 import type { DatabaseHandle } from "../../db/database.js";
 
-import { getDefaultProvider } from "../models/registry.js";
+import { getJobProvider } from "../models/registry.js";
 
 import { capabilitiesFromManifest, type Capability } from "./capabilities.js";
 import {
@@ -81,6 +81,7 @@ function defaultStepRunner(libraryDirectory: string, skipExamples = false): Rout
       input,
       signal,
       allowed,
+      "routineRun",
     );
 }
 
@@ -421,7 +422,7 @@ export type RoutineInputAsk = (
 ) => Promise<string>;
 
 const defaultAsk: RoutineInputAsk = async (prompt, signal) => {
-  const result = await getDefaultProvider().sendChat(
+  const result = await getJobProvider("routineInput").sendChat(
     [{ content: prompt, role: "owner" }],
     undefined,
     {

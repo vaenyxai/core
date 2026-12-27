@@ -155,11 +155,11 @@ export function RelayConnectPanel({ requestId }: { requestId: string }) {
                         : "Turn on App Relay in AI Settings, then reconnect."
                       : entry.personal?.blocked === "sign_in"
                         ? zh
-                          ? "请在 Vaenyx 登录主模型的订阅，再连接。"
-                          : "Sign in to the main subscription in Vaenyx, then reconnect."
+                          ? "请在 Vaenyx 登录App Relay 的订阅，再连接。"
+                          : "Sign in to the App Relay subscription in Vaenyx, then reconnect."
                         : zh
-                          ? "此连接需要将主模型设为已登录的 Codex 或 Claude 订阅。不会使用付费 API。"
-                          : "Select a signed-in Codex or Claude subscription as your main model. This connection cannot use paid APIs."}
+                          ? "此连接需要将App Relay 订阅设为已登录的 Codex 或 Claude 订阅。不会使用付费 API。"
+                          : "Select a signed-in Codex or Claude subscription as your App Relay subscription. This connection cannot use paid APIs."}
                   </p>
                 ) : (
                   <>

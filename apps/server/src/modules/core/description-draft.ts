@@ -10,8 +10,7 @@
 // Nothing is written here.
 import type { DescriptionDraft, RoutinePlan } from "@vaenyx/contracts";
 
-import { runAskVaenyxChat } from "../harness/codex.js";
-import { getDefaultProvider } from "../models/registry.js";
+import { getJobProvider } from "../models/registry.js";
 import { buttonRequest } from "./button-request.js";
 import { checkRoutineDraft } from "./conversation-routine.js";
 import { methodDraftPrompt, parseMethodDraftAnswer } from "./methods.js";
@@ -133,14 +132,14 @@ export async function draftFromDescription(
     ? await ask(prompt)
     : kind === "method"
       ? (
-          await runAskVaenyxChat(
+          await getJobProvider("methodDraft").sendChat(
             [{ content: prompt, role: "owner" }],
             undefined,
             options,
           )
         ).answer
       : (
-          await getDefaultProvider().sendChat(
+          await getJobProvider("routineDraft").sendChat(
             [{ content: prompt, role: "owner" }],
             undefined,
             options,

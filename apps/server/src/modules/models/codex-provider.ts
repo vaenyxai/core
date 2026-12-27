@@ -61,7 +61,7 @@ export class CodexProvider implements ModelProvider {
       );
       return { answer: answer.text, model: answer.model, webSearchUsed: false };
     }
-    if (options?.allowWeb === false) {
+    if (options?.allowWeb === false && !options.conversation) {
       const answer = await runCodexMethodOffline(
         [projectContext, messages.map((m) => m.content).join("\n\n")]
           .filter(Boolean)

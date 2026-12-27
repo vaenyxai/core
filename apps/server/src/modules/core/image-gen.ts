@@ -302,6 +302,8 @@ export async function buildImagePrompt(
   provider: {
     sendChat: (
       messages: { role: "owner" | "assistant"; content: string }[],
+      context?: string,
+      options?: { allowWeb: boolean },
     ) => Promise<{ answer: string }>;
   },
   content: string,
@@ -312,7 +314,7 @@ export async function buildImagePrompt(
         role: "owner",
         content: `Turn this request into ONE short English image-generation prompt: subject first, then style and details. No preamble, no quotes — output only the prompt itself.\n\nRequest: ${content}`,
       },
-    ]);
+    ], undefined, { allowWeb: false });
     const prompt = (result.answer ?? "")
       .trim()
       .replace(/^["'“”]+|["'“”]+$/g, "");

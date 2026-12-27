@@ -3,7 +3,7 @@
 // credentials. Shape: { "openai": { "apiKey": "...", "model": "gpt-4o" },
 // "local": { "baseUrl": "http://127.0.0.1:11434/v1", "model": "..." }, ... }.
 // A later slice adds a Settings UI to edit this; for now it is a secrets file.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 export interface ProviderConnection {
@@ -53,10 +53,10 @@ export function writeProviderConnections(
   connections: Record<string, ProviderConnection>,
 ): void {
   mkdirSync(secretsDirectory, { recursive: true });
-  writeFileSync(
-    resolve(secretsDirectory, "model-providers.json"),
-    `${JSON.stringify(connections, null, 2)}\n`,
-  );
+  const file = resolve(secretsDirectory, "model-providers.json");
+  const temporary = file + ".next";
+  writeFileSync(temporary, JSON.stringify(connections, null, 2) + "\n", { mode: 0o600 });
+  renameSync(temporary, file);
 }
 
 // The Owner's chosen default provider (which backend a chat uses), in its own

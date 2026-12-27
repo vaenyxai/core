@@ -1,3 +1,4 @@
+import { TEXT_JOBS } from "@vaenyx/contracts";
 import {
   createContext,
   useContext,
@@ -18,8 +19,8 @@ import {
 export const MODEL_DEFAULT_CHANGED = "vaenyx:model-default-changed";
 export const ADOPTED_MODELS_CHANGED = "vaenyx:adopted-models-changed";
 const slots = [
-  "chat",
-  "text",
+  ...TEXT_JOBS.map(job => job.id),
+  "relaySubscription",
   "voice",
   "voiceOutput",
   "vision",
@@ -48,9 +49,11 @@ export function useAssignments() {
 // Read each slot once. Editors and summaries share the same resolved pair.
 export function AiAssignments({
   revision,
+  scheduleIds = "",
   children,
 }: {
   revision: number;
+  scheduleIds?: string;
   children: ReactNode;
 }) {
   const [pairs, setPairs] = useState<Pairs>({});
@@ -94,7 +97,7 @@ export function AiAssignments({
   useEffect(() => {
     let active = true;
     function load() {
-      for (const slot of slots) {
+      for (const slot of [...slots, ...scheduleIds.split(",").filter(Boolean)]) {
         const request = (pending.current[slot] = Symbol());
         void fetchEnginePair(slot)
           .catch(() => null)
@@ -112,7 +115,7 @@ export function AiAssignments({
       sequence.current++;
       window.removeEventListener(MODEL_DEFAULT_CHANGED, load);
     };
-  }, [revision, retry]);
+  }, [revision, retry, scheduleIds]);
   function saved(pair: EnginePairValue) {
     delete pending.current[pair.slot];
     setPairs((previous) => ({ ...previous, [pair.slot]: pair }));
@@ -131,7 +134,7 @@ export function CapabilityRow({
 }: {
   id: string;
   title: string;
-  state: ReactNode;
+  state?: ReactNode;
   children: ReactNode;
   note?: ReactNode;
 }) {

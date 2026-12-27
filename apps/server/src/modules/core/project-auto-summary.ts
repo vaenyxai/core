@@ -9,7 +9,7 @@
 // Cadence is an engine parameter: VAENYX_PROJECT_SUMMARY_EVERY_ROUNDS
 // (default: every 3 completed rounds per project).
 import type { DatabaseHandle } from "../../db/database.js";
-import { resolveProvider } from "../models/registry.js";
+import { resolveProvider, getJobProvider } from "../models/registry.js";
 import {
   applyGuardedAutoRewrite,
   visibleAutoDocument,
@@ -141,7 +141,8 @@ async function rewriteProjectDocument(
       })
       .join("\n");
 
-    const result = await resolveProvider(providerId).sendChat(
+    const provider = providerId === "local" ? resolveProvider(providerId) : getJobProvider("projectSummary");
+    const result = await provider.sendChat(
       [
         {
           role: "owner",
@@ -149,7 +150,7 @@ async function rewriteProjectDocument(
         },
       ],
       undefined,
-      { reasoningEffort: "low" },
+      { reasoningEffort: "low", allowWeb: false },
     );
 
     const answer = result.answer.trim();

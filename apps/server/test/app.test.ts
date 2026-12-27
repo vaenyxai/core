@@ -82,7 +82,7 @@ afterEach(() => {
   }
 
   for (const directory of temporaryDirectories.splice(0)) {
-    rmSync(directory, { force: true, recursive: true });
+    rmSync(directory, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 
@@ -146,7 +146,7 @@ lines.on("line", (line) => {
       return;
     }
 
-    if (text.includes("weather") || text.includes("today")) {
+    if (!text.includes("Web search is unavailable in this turn") && (text.includes("weather") || text.includes("today"))) {
       send({
         method: "item/completed",
         params: { item: { type: "webSearch" } },
@@ -2554,7 +2554,7 @@ describe("Vaenyx Gateway foundation", () => {
     expect(chat.statusCode).toBe(200);
     expect(chat.json()).toMatchObject({
       status: "failed",
-      check: "Main model quick test — codex",
+      check: "Model test — codex",
       output: null,
       ownerError: {
         code: "VX-MODEL-INSTALL",
@@ -2577,7 +2577,7 @@ describe("Vaenyx Gateway foundation", () => {
     expect(liveDataChat.statusCode).toBe(200);
     expect(liveDataChat.json()).toMatchObject({
       status: "blocked",
-      check: "Main model quick test — codex",
+      check: "Model test — codex",
       output: null,
       ownerError: {
         code: "VX-SAFETY-BOUNDARY",

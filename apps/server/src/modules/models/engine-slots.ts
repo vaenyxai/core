@@ -22,6 +22,9 @@
 // throttled, down, unreachable, retired, unauthorised, or asked to do
 // something it cannot. A poor or empty ANSWER is not a failure — falling back
 // there would hide a quality problem and pay twice for it.
+import { TEXT_JOBS, isTextJob } from "@vaenyx/contracts";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import {
   readDefaultProviderId,
   readProviderConnections,
@@ -33,7 +36,8 @@ import {
 /** The capabilities that pick their own engine. Keys in the secrets file. */
 export const ENGINE_SLOTS = [
   "chat",
-  "text",
+  ...TEXT_JOBS.map(job => job.id),
+  "relaySubscription",
   "vision",
   "imageOutput",
   "voice",
@@ -133,6 +137,12 @@ export function describeEnginePair(
   if (slot === "chat") {
     return { ...main, follows: { primary: false, backup: false } };
   }
+  if (slot === "relaySubscription" && !connections[slot]) {
+    return { primary: main.primary, backup: null, follows: { primary: false, backup: false } };
+  }
+  if (isTextJob(slot) && slot !== "text" && !connections[slot]) {
+    return describeEnginePair(secretsDirectory, "text");
+  }
   const rawPrimary = storedProvider(connections, slot, field);
   if (slot === "ocr" && !connections.ocr && connections.mistral?.apiKey) connections.ocr = {provider:"mistral"};
   // Ignore stale, unapproved backups from before local processing supported opt-in.
@@ -153,6 +163,39 @@ export function describeEnginePair(
       : toChoice(connections[backupKey(slot)], field),
     follows: { primary: primaryFollows, backup: backupFollows },
   };
+}
+
+/** Resolve legacy inheritance once, before any edits. An account login and the
+ * model a job uses are independent. Never rewrite the account's own defaults. */
+export function materializeAssignments(dir: string): void {
+  const connections = readProviderConnections(dir);
+  if (connections.assignmentVersion?.provider === "1") return;
+  if (!Object.keys(connections).length && existsSync(resolve(dir, "model-providers.json"))) {
+    // A failed read must never replace an existing credentials file.
+    return;
+  }
+  for (const slot of ENGINE_SLOTS) {
+    if (slot === "chat") continue;
+    const pair = describeEnginePair(dir, slot);
+    const wasCodexOnly = slot === "methodDraft" || slot === "methodEdit";
+    for (const side of ["primary", "backup"] as const) {
+      const key = side === "primary" ? slot : backupKey(slot);
+      if (!isTextJob(slot) && slot !== "relaySubscription" && !pair.follows[side]) continue;
+      const choice = wasCodexOnly && !connections[slot]
+        ? side === "primary" ? { provider: "codex", model: connections.codex?.model } : null
+        : pair[side];
+      const entry = { ...connections[key] };
+      delete entry.model;
+      delete entry.effort;
+      connections[key] = { ...entry, [slotField(slot)]: "none", ...choice };
+      if (slotField(slot) === "engine") {
+        connections[key].engine = choice?.provider ?? "none";
+        delete connections[key].provider;
+      }
+    }
+  }
+  connections.assignmentVersion = { provider: "1" };
+  writeProviderConnections(dir, connections);
 }
 
 export function readEnginePair(
@@ -201,7 +244,7 @@ export function writeEngineChoice(
     // of its own, and Text follows by default — so "no backup" on those rows
     // has to be written down, or clearing it would read as "inherit".
     const inherits =
-      slot === "text" ||
+      isTextJob(slot) ||
       storedProvider(connections, slot, slotField(slot)) === FOLLOW_MAIN;
     if (which === "backup" && inherits) {
       connections[key] = { ...connections[key], [slotField(slot)]: "none" };
@@ -355,7 +398,7 @@ export async function runWithBackup<T>(
     };
   } catch (error) {
     const backup = pair.backup;
-    if (!backup || (pair.primary.provider === backup.provider && pair.primary.model === backup.model) || !deservesBackup(error)) throw error;
+    if (!backup || (pair.primary.provider === backup.provider && pair.primary.model === backup.model && pair.primary.effort === backup.effort) || !deservesBackup(error)) throw error;
     // Same job, the Owner's OWN second choice. If this one fails too, its
     // error is what surfaces — the Owner sees the real end of the road.
     const explained = explainEngineFailure(error, lang);

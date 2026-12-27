@@ -12,7 +12,7 @@
 // worth spending: run often, read carefully, propose conservatively. The only
 // hard rule is that none of it may slow down a conversation that is happening.
 import type { DatabaseHandle } from "../../db/database.js";
-import { getDefaultProvider } from "../models/registry.js";
+import { getJobProvider } from "../models/registry.js";
 import { FACT_SLOTS } from "./fact-slots.js";
 import {
   extractionPrompt,
@@ -48,7 +48,7 @@ export async function runFactExtractionPass(
 
   let provider;
   try {
-    provider = getDefaultProvider();
+    provider = getJobProvider("facts");
   } catch {
     // No backend connected yet. Nothing to do, and nothing to complain about:
     // a household that has not connected a model has not lost anything here.

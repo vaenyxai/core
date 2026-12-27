@@ -14,7 +14,8 @@ import type { ClassifyRoutineResponse } from "@vaenyx/contracts";
 
 import type { DatabaseHandle } from "../../db/database.js";
 
-import { getDefaultProvider } from "../models/registry.js";
+import { buildImagePrompt } from "./image-gen.js";
+import { getJobProvider, getModelRegistry } from "../models/registry.js";
 
 import { listAskVaenyxMessages } from "./ask-vaenyx.js";
 import { askButtonPurpose, buttonDescription, buttonRequest } from "./button-request.js";
@@ -72,6 +73,12 @@ export const GO_TARGETS = [
   },
   { id: "guard", hint: "Guard: the audit log of allowed and refused actions" },
 ] as const;
+
+function offlineIntent(database: DatabaseHandle, conversationId: string) {
+  return database.sqlite.prepare(
+    "SELECT 1 FROM ask_vaenyx_conversations c JOIN modes m ON c.mode_id=m.id WHERE c.id=? AND m.local_only=1",
+  ).get(conversationId);
+}
 
 export async function classifyRoutineIntent(
   database: DatabaseHandle,
@@ -261,6 +268,7 @@ export async function classifyRoutineIntent(
     '{ "decision": "none" | "use-routine" | "suggest-routine" | "suggest-task" |',
     '    "use-task" | "create-method" | "create-routine" | "clarify-create" |',
     '    "save-routine" | "edit-method" | "edit-routine",',
+    '  "webSearch": true only if a direct answer needs live web research, otherwise false,',
     '  "routineId": "<routine id or null>",',
     '  "methodId": "<for edit-method, the installed method id, else null>",',
     '  "editRequest": "<for edit-method or edit-routine, what to change, in',
@@ -282,7 +290,10 @@ export async function classifyRoutineIntent(
 
   let answer: string;
   try {
-    const result = await getDefaultProvider().sendChat(
+    const offline = offlineIntent(database, conversationId);
+    const classifier = offline ? getModelRegistry().get("local") : getJobProvider("intent");
+    if (!classifier) return none;
+    const result = await classifier.sendChat(
       [{ content: prompt, role: "owner" }],
       undefined,
       // A judgment, not a reply: the quick lane (see RunAskVaenyxOptions).
@@ -315,7 +326,7 @@ export async function classifyRoutineIntent(
   ].includes(parsed.decision as string)
     ? (parsed.decision as ClassifyRoutineResponse["decision"])
     : "none";
-  if (decision === "none") return none;
+  if (decision === "none") return parsed.webSearch === true ? { ...none, webSearch: true } : none;
 
   const note = typeof parsed.note === "string" ? parsed.note.trim() : "";
 
@@ -361,7 +372,8 @@ export async function classifyRoutineIntent(
     // No usable prompt = no draw: generating from a guess is worse than a
     // plain reply that answers normally.
     if (!imagePrompt) return none;
-    return { ...none, decision: "draw", imagePrompt, note };
+    const writer = offlineIntent(database, conversationId) ? getModelRegistry().get("local") : getJobProvider("imagePrompt");
+    return { ...none, decision: "draw", imagePrompt: writer ? await buildImagePrompt(writer, content) : imagePrompt, note };
   }
 
   if (decision === "annotate") {
@@ -625,7 +637,7 @@ export async function classifyRoutineChatMessage(
     'Output ONE JSON object and nothing else: { "decision": "feed" | "edit" | "unsure" }',
   ].join("\n");
   try {
-    const result = await getDefaultProvider().sendChat(
+    const result = await getJobProvider("intent").sendChat(
       [{ content: prompt, role: "owner" }],
       undefined,
       { signal, allowWeb: false, quick: true },

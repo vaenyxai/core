@@ -14,7 +14,9 @@ import type {
 
 import type { DatabaseHandle } from "../../db/database.js";
 import { runForgeReadOnly } from "../harness/codex.js";
-import { getDefaultProvider } from "../models/registry.js";
+import { capabilityRefusedBy } from "./capabilities.js";
+import { freezeSchedules, scheduledPair } from "./schedule-assignments.js";
+import { getJobProvider, getModelRegistry } from "../models/registry.js";
 import {
   createAskVaenyxMessage,
   listAskVaenyxMessages,
@@ -863,12 +865,13 @@ export function createResearchTask(
     .filter(Boolean)
     .join("\n\n");
   void executeTaskRun(database, id, "manual", (signal, onTaskSearch) =>
-    getDefaultProvider()
+    researchProvider(database, modeId)
       .sendChat([{ content: request, role: "owner" }], context, {
         signal,
+        allowWeb: !capabilityRefusedBy(database, "web", modeId),
         onTaskSearch,
       })
-      .then((reply) => reply.answer),
+      .then(taskAnswer),
   );
 
   return {
@@ -1059,6 +1062,22 @@ function appendRunResultToConversation(
 // Detached Forge run. Writes the final result/status when done. Errors become a
 // "failed" task instead of a stuck "running" one. A DB-closed error (server
 // stopping) is swallowed; reconcileInterruptedTasks() cleans up on next start.
+function researchProvider(database: DatabaseHandle, modeId: string | null, schedule?: string) {
+  if (modeId && database.sqlite.prepare("SELECT 1 FROM modes WHERE id=? AND local_only=1").get(modeId)) {
+    const local = getModelRegistry().get("local");
+    if (!local) throw new Error("MODE_LOCAL_ONLY_UNAVAILABLE");
+    return local;
+  }
+  if (schedule && !modeId) return getJobProvider("scheduled", scheduledPair(database, schedule), schedule);
+  return getJobProvider("manual");
+}
+
+function taskAnswer(reply: {answer: string; secondary?: boolean; model?: string}) {
+  if (!reply.secondary) return reply.answer;
+  const label = pushLanguage() === "zh" ? "备用" : "Secondary";
+  return reply.answer + "\n\n" + label + (reply.model ? " · " + reply.model : "");
+}
+
 async function executeTaskRun(
   database: DatabaseHandle,
   id: string,
@@ -1716,6 +1735,7 @@ export function setTaskSchedule(
       taskId,
     );
 
+  if (input.cadence) freezeSchedules(database, "schedule-" + taskId);
   const updated = listTasks(database, existing.mode_id).find(
     (task) => task.id === taskId,
   );
@@ -1911,12 +1931,13 @@ function runTaskById(
       .filter(Boolean)
       .join("\n\n");
     run = (signal, onTaskSearch) =>
-      getDefaultProvider()
+      researchProvider(database, task.mode_id, trigger === "schedule" ? "schedule-" + taskId : undefined)
         .sendChat([{ content: task.request, role: "owner" }], context, {
           signal,
+          allowWeb: !capabilityRefusedBy(database, "web", task.mode_id),
           onTaskSearch,
         })
-        .then((reply) => reply.answer);
+        .then(taskAnswer);
   }
 
   const started = database.sqlite
@@ -2149,6 +2170,6 @@ export async function createTaskMessage(
     conversationId,
     ownerId,
     content,
-    options,
+    { ...options, researchTask: true },
   );
 }

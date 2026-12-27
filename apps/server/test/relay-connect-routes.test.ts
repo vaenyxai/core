@@ -212,7 +212,7 @@ describe("relay connection HTTP boundary", () => {
         searchEvidence: [],
       }),
     );
-    writeEngineChoice(config.secretsDirectory, "chat", "primary", {
+    writeEngineChoice(config.secretsDirectory, "relaySubscription", "primary", {
       provider: "codex",
       model: "alpha",
     });
@@ -449,14 +449,14 @@ describe("relay connection HTTP boundary", () => {
       ).statusCode,
     ).toBe(403);
     expect((await pending.approveNew(profileId)).statusCode).toBe(409);
-    writeEngineChoice(config.secretsDirectory, "chat", "primary", {
+    writeEngineChoice(config.secretsDirectory, "relaySubscription", "primary", {
       provider: "codex",
       model: "beta",
     });
     expect((await pending.approveNew()).statusCode).toBe(409);
     const approved = await (await beginPersonal(scope)).approveNew();
     expect(approved.statusCode).toBe(200);
-    writeEngineChoice(config.secretsDirectory, "chat", "primary", {
+    writeEngineChoice(config.secretsDirectory, "relaySubscription", "primary", {
       provider: "other",
       model: "api-only",
     });
@@ -714,17 +714,17 @@ describe("relay connection HTTP boundary", () => {
         await run(chosen, { ...a.headers, authorization: "Bearer " + token })
       ).json().error,
     ).toBe("RELAY_SELECTION_MANAGED");
-    writeEngineChoice(config.secretsDirectory, "chat", "primary", {
+    writeEngineChoice(config.secretsDirectory, "relaySubscription", "primary", {
       provider: "codex",
       model: "beta",
     });
     expect((await run({})).json().error).toBe("RELAY_ROUTING_CHANGED");
     expect((await route(b.headers)).json().primary.model).toBe("beta");
-    writeEngineChoice(config.secretsDirectory, "chat", "primary", {
+    writeEngineChoice(config.secretsDirectory, "relaySubscription", "primary", {
       provider: "codex",
     });
     expect((await route(b.headers)).json().primary.model).toBe("alpha");
-    writeEngineChoice(config.secretsDirectory, "chat", "primary", {
+    writeEngineChoice(config.secretsDirectory, "relaySubscription", "primary", {
       provider: "other",
       model: "fee",
     });

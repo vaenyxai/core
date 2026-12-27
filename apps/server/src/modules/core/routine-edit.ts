@@ -38,7 +38,7 @@ import type {
 } from "@vaenyx/contracts";
 
 import type { DatabaseHandle } from "../../db/database.js";
-import { getDefaultProvider } from "../models/registry.js";
+import { getJobProvider } from "../models/registry.js";
 
 import { capabilitiesFromManifest, type Capability } from "./capabilities.js";
 import {
@@ -664,6 +664,7 @@ export async function runRoutineEditTest(
           stepInput,
           signal,
           allowed,
+          "routineRun",
         );
     webSearchUsed = webSearchUsed || result.webSearchUsed;
     previous = result.output;
@@ -776,7 +777,7 @@ export async function proposeRoutineEdit(
     "}",
   ].join("\n");
 
-  const answer = await getDefaultProvider().sendChat(
+  const answer = await getJobProvider("routineEdit").sendChat(
     [{ content: prompt, role: "owner" }],
     undefined,
     { signal },

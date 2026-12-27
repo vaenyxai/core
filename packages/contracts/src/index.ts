@@ -1,4 +1,5 @@
 export * from "./family-home.js";
+export * from "./assignment-jobs.js";
 export { newestModels } from "./model-order.js";
 export { SystemStatusSchema, type SystemStatus } from "./system-status.js";
 export {

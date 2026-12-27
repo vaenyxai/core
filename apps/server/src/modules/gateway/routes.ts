@@ -1,3 +1,6 @@
+import { assignmentTest, recordAssignmentTest } from "../models/assignment-proof.js";
+import { isTextJob } from "@vaenyx/contracts";
+import { scheduleSlots, scheduledPair, saveSchedulePair } from "../core/schedule-assignments.js";
 import { supportsAssignedEffort } from "../models/subscription-efforts.js";
 import { pairOnly } from "./relay-pair.js";
 import { ApiRelayError } from "../core/relay-api-wire.js";
@@ -510,6 +513,8 @@ import {
 import { getFreePicks, refreshFreePicks } from "../core/free-picks.js";
 import {
   getDefaultProvider,
+  getJobProvider,
+  providerForChoice,
   getModelRegistry,
   initModelRegistry,
 } from "../models/registry.js";
@@ -562,6 +567,7 @@ import {
   FOLLOW_MAIN,
   writeEngineChoice,
   type EngineSlot,
+  type EnginePair,
   type EngineChoice,
 } from "../models/engine-slots.js";
 import {
@@ -2546,7 +2552,7 @@ export async function registerGatewayRoutes(
   async function validEffort(slot: EngineSlot, choice: {provider:string; model?:string; effort?:unknown}) {
     const {provider, model, effort} = choice;
     if (effort === undefined) return true;
-    if (!model || !(slot === "chat" || slot === "text" || (slot === "vision" && provider === "claude-sub"))) return false;
+    if (!model || !(slot === "chat" || slot === "relaySubscription" || isTextJob(slot) || (slot === "vision" && provider === "claude-sub"))) return false;
     if (supportsAssignedEffort(provider, model, effort)) return true;
     try {
       if (provider === "codex") await listCodexRelayModels("core");
@@ -2827,7 +2833,11 @@ export async function registerGatewayRoutes(
                 (choice) => choice?.provider === request.params.id && choice.model === model,
               );
             });
-            if (assigned) return reply.code(409).send({
+            const scheduled = scheduleSlots(context.database).some(id => {
+              const pair = scheduledPair(context.database, id);
+              return [pair?.primary, pair?.backup].some(choice => choice?.provider === request.params.id && choice.model === model);
+            });
+            if (assigned || scheduled) return reply.code(409).send({
               error: pushLanguage() === "zh"
                 ? "这个型号仍在分配 AI 中使用。请先更换工作型号，再归档。"
                 : "This model is still assigned to a job. Change that assignment before archiving it.",
@@ -4305,7 +4315,7 @@ export async function registerGatewayRoutes(
             drawResult: async (prompt) => {
               try {
                 const english = await buildImagePrompt(
-                  getDefaultProvider(),
+                  getJobProvider("imagePrompt"),
                   prompt,
                 );
                 return await Promise.race([
@@ -5006,9 +5016,12 @@ export async function registerGatewayRoutes(
           request.params.id,
           owner.id,
           request.body.content,
-          request.body.clientMessageId
-            ? { clientMessageId: request.body.clientMessageId }
-            : undefined,
+          {
+            ...(request.body.clientMessageId ? { clientMessageId: request.body.clientMessageId } : {}),
+            ...(request.body.webSearch ? { webSearch: true } : {}),
+            secretsDirectory: context.config.secretsDirectory,
+            dataDirectory: context.config.dataDirectory,
+          },
         );
         const assistantMessage = response.messages.find(
           (message) => message.role === "assistant",
@@ -5114,6 +5127,7 @@ export async function registerGatewayRoutes(
               ...(request.body.clarifyCreate
                 ? { clarifyCreate: request.body.clarifyCreate }
                 : {}),
+              ...(request.body.webSearch ? { webSearch: true } : {}),
               ...(request.body.saveAsRoutine ? { saveAsRoutine: true } : {}),
               ...(request.body.voiceAudioId
                 ? { voiceAudioId: request.body.voiceAudioId }
@@ -5663,6 +5677,7 @@ export async function registerGatewayRoutes(
           owner.id,
           request.body.content,
           {
+            ...(request.body.webSearch ? { webSearch: true } : {}),
             // Same set as the streaming route above: a task follow-up may carry
             // whatever a chat message may carry.
             ...(request.body.clientMessageId
@@ -5763,6 +5778,7 @@ export async function registerGatewayRoutes(
             request.body.content,
             {
               ...options,
+              ...(request.body.webSearch ? { webSearch: true } : {}),
               // A task follow-up is a chat message — createTaskMessage has
               // always handed straight to createAskVaenyxMessage, so photos,
               // PDFs and spoken input worked down here all along and this
@@ -8406,8 +8422,9 @@ export async function registerGatewayRoutes(
     if (slot === "voiceOutput" && model) return false;
     if (provider === "browser") return slot === "voiceOutput" && !model;
     if (provider === "local" && slot === "voiceOutput") return !model && isLocalTtsInstalled(context.config.dataDirectory);
+    if ((slot === "web" || slot === "relaySubscription") && !["codex","claude-sub"].includes(provider)) return false;
     const job = slot === "voice" ? "voice-in" : slot === "voiceOutput" ? "voice-out"
-      : slot === "imageOutput" ? "image" : slot === "text" ? "chat" : slot;
+      : slot === "imageOutput" ? "image" : isTextJob(slot) || slot === "relaySubscription" ? "chat" : slot;
     return listModelProviders(context.config.secretsDirectory).some(p=>
       p.id === provider && p.connected && p.capabilities.includes(job));
   }
@@ -8490,7 +8507,7 @@ export async function registerGatewayRoutes(
       }
       const candidate = request.query.candidate;
       const draft = request.body?.draft;
-      const slot = capability === "vision" || capability === "ocr" ? capability : capability === "drawing" ? "imageOutput" : null;
+      const slot = capability === "web" || capability === "reading" || capability === "vision" || capability === "ocr" ? capability : capability === "drawing" ? "imageOutput" : null;
       if (draft !== undefined && (!draft || !slot || candidate || !availableChoice(slot,draft))) {
         return reply.code(400).send({error:"This model is unavailable for that task."});
       }
@@ -8501,7 +8518,20 @@ export async function registerGatewayRoutes(
         : capability === "drawing" && candidate === "klein" ? {provider: "workersai",model:"@cf/black-forest-labs/flux-2-klein-4b"}
         : undefined);
       if (candidate && !preview) return reply.code(400).send({error:"Unknown test engine."});
+      const testedSide = request.query.side === "backup" ? "backup" : "primary";
+      const testedChoice = slot && !candidate ? draft ?? readEnginePair(context.config.secretsDirectory, slot)[testedSide] : null;
+      if (slot && testedChoice) recordAssignmentTest(context.database, context.config.secretsDirectory, slot, testedSide, testedChoice, false);
+      if (capability === "web" || capability === "reading") {
+        const pair = readEnginePair(context.config.secretsDirectory, capability);
+        const choice = draft ?? pair[request.query.side === "backup" ? "backup" : "primary"];
+        try {
+          mainModel = choice ? providerForChoice(choice) : null;
+        } catch {
+          mainModel = null;
+        }
+      }
       const result = await runCapabilityProbe(capability, {
+        verifyReader: capability === "reading" && (draft !== undefined || request.query.side !== undefined),
         candidate: preview,
         database: context.database,
         dataDirectory: context.config.dataDirectory,
@@ -8512,6 +8542,8 @@ export async function registerGatewayRoutes(
         // Each side of a row has its own Test; the side named runs alone.
         side: request.query.side === "backup" ? "backup" : "primary",
       });
+      if (slot && testedChoice && result.status === "ok") recordAssignmentTest(context.database,
+        context.config.secretsDirectory, slot, testedSide, testedChoice, true);
       // Recorded whichever way it went, the way the Forge test is: what was
       // tried, with which engine, and what came back, so a Test pressed last
       // week is still answerable this week. A press that never got past the
@@ -8897,6 +8929,12 @@ export async function registerGatewayRoutes(
   // picked for when that one cannot answer at all. One shape for every
   // capability — the two-level picker (backend, then that backend's own
   // models) reads and writes through here.
+  function assignmentView(slot: string, pair: EnginePair) {
+    const proof = (side: "primary" | "backup") => assignmentTest(context.database,
+      context.config.secretsDirectory, slot, side, pair[side]);
+    return { slot, ...pair, tests: { primary: proof("primary"), backup: proof("backup") } };
+  }
+
   app.get<{ Params: { slot: string } }>(
     "/v1/engines/:slot",
     {
@@ -8916,14 +8954,14 @@ export async function registerGatewayRoutes(
       if (!requireOwner(request)) {
         return reply.code(401).send({ error: "Owner login required." });
       }
-      const slot = ENGINE_SLOTS.find((entry) => entry === request.params.slot);
-      if (!slot) {
+      const schedule = request.params.slot.startsWith("schedule-") &&
+        scheduleSlots(context.database).includes(request.params.slot);
+      const slot = schedule ? "scheduled" : ENGINE_SLOTS.find(entry => entry === request.params.slot);
+      if (!slot || slot === "chat" || requireOwner(request)?.modeId) {
         return reply.code(400).send({ error: "No such capability." });
       }
-      return {
-        slot,
-        ...describeEnginePair(context.config.secretsDirectory, slot),
-      };
+      if (schedule) return assignmentView(request.params.slot, scheduledPair(context.database, request.params.slot)!);
+      return assignmentView(slot, describeEnginePair(context.config.secretsDirectory, slot));
     },
   );
 
@@ -8971,27 +9009,50 @@ export async function registerGatewayRoutes(
       if (!requireOwner(request)) {
         return reply.code(401).send({ error: "Owner login required." });
       }
-      const slot = ENGINE_SLOTS.find((entry) => entry === request.params.slot);
-      if (!slot) {
+      const schedule = request.params.slot.startsWith("schedule-") &&
+        scheduleSlots(context.database).includes(request.params.slot);
+      const slot = schedule ? "scheduled" : ENGINE_SLOTS.find(entry => entry === request.params.slot);
+      if (!slot || slot === "chat" || requireOwner(request)?.modeId) {
         return reply.code(400).send({ error: "No such capability." });
       }
       const choice = request.body.choice;
-      if (choice && choice.provider !== FOLLOW_MAIN && !availableChoice(slot,choice)) {
+      const pair = schedule ? scheduledPair(context.database, request.params.slot) : readEnginePair(context.config.secretsDirectory, slot);
+      const which = request.body.which;
+      if (!pair || (which === "primary" && !choice && (isTextJob(slot) || slot === "relaySubscription")) ||
+        (slot === "relaySubscription" && which === "backup") || choice?.provider === FOLLOW_MAIN ||
+        (choice && which === "backup" && !pair.primary)) {
+        return reply.code(400).send({error: "Invalid assignment."});
+      }
+      const other = pair[which === "primary" ? "backup" : "primary"];
+      if (choice && other && other.provider === choice.provider && other.model === choice.model && other.effort === choice.effort) {
+        return reply.code(400).send({error:"Choose a different secondary model."});
+      }
+      if (choice && !availableChoice(slot,choice)) {
         return reply.code(400).send({error:"That backend is not connected or cannot perform this task. Check Connection first."});
       }
       if (choice && !await validEffort(slot,choice)) return reply.code(400).send(unavailableEffort());
+      if (choice && (isTextJob(slot) || slot === "relaySubscription") &&
+          !assignmentTest(context.database, context.config.secretsDirectory, request.params.slot, which, choice)?.passed) {
+        return reply.code(400).send({error:pushLanguage() === "zh" ? "请先测试这项选择。" : "Test this selection first."});
+      }
       if (choice && request.body.which === "backup") {
-        const primary=readEnginePair(context.config.secretsDirectory,slot).primary;
+        const primary=pair.primary;
         if ((["windows-ocr",LOCAL_VISION,LOCAL_DRAWING].includes(primary?.provider ?? "") ||
              (slot==="voiceOutput" && ["local","browser"].includes(primary?.provider ?? "") && choice.provider!=="local")) &&
             (!request.body.allowRemoteBackup || choice.provider === FOLLOW_MAIN)) {
           return reply.code(400).send({error:"Confirm remote backup for local processing first."});
         }
-        if (choice.provider === "browser" || (primary?.provider===choice.provider && primary.model===choice.model)) {
+        if (choice.provider === "browser") {
           return reply.code(400).send({error:"Choose a different secondary model."});
         }
       }
       try {
+        if (schedule) {
+          if (!scheduleSlots(context.database).includes(request.params.slot)) return reply.code(400).send({error:"Schedule no longer exists."});
+          const next = { ...scheduledPair(context.database, request.params.slot)!, [which]: choice };
+          saveSchedulePair(context.database, request.params.slot, next);
+          return assignmentView(request.params.slot, next);
+        }
         writeEngineChoice(
           context.config.secretsDirectory,
           slot,
@@ -9002,17 +9063,11 @@ export async function registerGatewayRoutes(
       } catch {
         return reply.code(400).send({
           error:
-            "The main model is what the others follow; it cannot follow itself.",
+            "Could not save this assignment. Check the connection and try again.",
         });
       }
-      // The main model IS the default backend and Text rides on it
-      // (engine-slots.ts, registry.ts), so either has to take effect on the
-      // next message, not the next restart.
-      if (slot === "chat" || slot === "text") initModelRegistry(context.config);
-      return {
-        slot,
-        ...describeEnginePair(context.config.secretsDirectory, slot),
-      };
+      if (slot === "text") initModelRegistry(context.config);
+      return assignmentView(slot, describeEnginePair(context.config.secretsDirectory, slot));
     },
   );
 
@@ -9528,7 +9583,7 @@ export async function registerGatewayRoutes(
     if (!owner) {
       return reply.code(401).send({ error: "Owner login required." });
     }
-    const provider = getDefaultProvider();
+    const provider = getJobProvider("survey");
     if (!provider.healthCheck().ok) {
       return reply
         .code(503)
@@ -16107,14 +16162,27 @@ export async function registerGatewayRoutes(
       // The selection under test: what the request names (the screen's
       // current main model), else the saved main model. Never a stale copy.
       const registry = getModelRegistry();
-      const providerId = request.body.provider?.trim() || registry.default().id;
+      const providerId = request.body.provider?.trim() || getDefaultProvider().id;
       const target = registry.get(providerId);
       const requestedModel = request.body.model?.trim() || null;
       const requestedEffort = request.body.effort?.trim() || null;
       if (requestedEffort && !await validEffort("chat", { provider:providerId, model:requestedModel ?? undefined, effort:requestedEffort })) {
         return reply.code(400).send(unavailableEffort());
       }
-      const check = `Main model quick test — ${providerId}${requestedModel ? ` / ${requestedModel}` : ""}`;
+      const testSlot = request.body.slot;
+      if (testSlot && (owner.modeId || !request.body.which ||
+        (!isTextJob(testSlot) && testSlot !== "relaySubscription" && !scheduleSlots(context.database).includes(testSlot)) ||
+        !availableChoice(isTextJob(testSlot) || testSlot === "relaySubscription" ? testSlot : "scheduled",
+          { provider: providerId, ...(requestedModel ? {model: requestedModel} : {}) }))) {
+        return reply.code(400).send({ error: "This assignment is unavailable." });
+      }
+      const testChoice = { provider: providerId, model: requestedModel ?? undefined, effort: request.body.effort } as EngineChoice;
+      const markTest = (passed: boolean) => {
+        if (testSlot && request.body.which) recordAssignmentTest(context.database, context.config.secretsDirectory,
+          testSlot, request.body.which, testChoice, passed);
+      };
+      markTest(false);
+      const check = `Model test — ${providerId}${requestedModel ? ` / ${requestedModel}` : ""}`;
       const startedAt = Date.now();
       const timestamp = new Date().toISOString();
       const remember = (record: {
@@ -16122,6 +16190,7 @@ export async function registerGatewayRoutes(
         message: string;
         model: string | null;
       }) => {
+        if (request.body.slot && request.body.slot !== "text") return;
         try {
           writeChatTestRecord(context.database, {
             provider: providerId,
@@ -16188,14 +16257,20 @@ export async function registerGatewayRoutes(
           [{ role: "owner", content: prompt }],
           undefined,
           {
-            ...(providerId === "claude-sub" ? { allowWeb: false } : {}),
+            allowWeb: false,
             ...(requestedModel ? { model: requestedModel } : {}),
             ...(requestedEffort ? { reasoningEffort: requestedEffort, exactEffort: true } : {}),
           },
         );
         const output = answer.answer;
         const answeredBy = answer.model ?? null;
-        const passed = output.trim().length > 0;
+        const expected = requestedModel?.replace(/\[1m\]$/, "");
+        const actual = answeredBy?.replace(/\[1m\]$/, "");
+        const matches = !expected || expected === actual ||
+          (providerId === "claude-sub" && /^(opus|sonnet|haiku)$/.test(expected) && actual?.startsWith("claude-" + expected + "-")) ||
+          (!actual && providerId !== "codex" && !expected.startsWith("claude-"));
+        const passed = testSlot ? !!matches && output.trim().toUpperCase() === "PONG" : output.trim().length > 0;
+        if (passed) markTest(true);
         const failure = passed
           ? null
           : ownerSafeErrorText(
@@ -16210,7 +16285,7 @@ export async function registerGatewayRoutes(
           action: "provider.chat_test",
           decision: passed ? "allowed" : "denied",
           reason: passed
-            ? "Chat test completed through ChatGPT Subscription Auth without exposing tokens."
+            ? "Model test completed for " + (testSlot ?? "diagnostics") + " / " + providerId
             : (failure?.text ?? "Chat test returned no visible answer."),
           resourceType: "provider_connection",
         });
@@ -16298,13 +16373,13 @@ export async function registerGatewayRoutes(
         return reply.code(401).send({ error: "Owner login required." });
       }
       const providerId =
-        request.query.provider?.trim() || getModelRegistry().default().id;
+        request.query.provider?.trim() || getDefaultProvider().id;
       const record = readChatTestRecord(context.database, providerId);
       if (!record) return { last: null };
       return {
         last: {
           status: record.status,
-          check: `Main model quick test — ${record.provider}${record.requestedModel ? ` / ${record.requestedModel}` : ""}`,
+          check: `Model test — ${record.provider}${record.requestedModel ? ` / ${record.requestedModel}` : ""}`,
           durationMs: record.durationMs,
           message: record.message,
           output: null,

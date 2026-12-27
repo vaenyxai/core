@@ -30,7 +30,7 @@ type Context = { database: DatabaseHandle; config: AppConfig };
 const revision = (...values: unknown[]) =>
   createHash("sha256").update(JSON.stringify(values)).digest("base64url");
 function main(secrets: string) {
-  const primary = readEnginePair(secrets, "chat").primary;
+  const primary = readEnginePair(secrets, "relaySubscription").primary;
   const engine: Engine | null =
     primary?.provider === "codex"
       ? "openai-cli"

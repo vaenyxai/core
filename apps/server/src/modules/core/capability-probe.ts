@@ -294,6 +294,7 @@ export interface CapabilityProbeContext {
    *  from the other side standing in, so the chosen side runs alone. */
   side?: "primary" | "backup";
   candidate?: EngineChoice;
+  verifyReader?: boolean;
 }
 
 /** The one engine this test may use: the row's primary, or its backup when
@@ -582,6 +583,16 @@ async function probeReading(
             ? "打得开测试文档,却没能把上面的字读出来 —— 这台机器上的 PDF 文字提取坏了。"
             : "opened the test document but could not read the words off it — reading PDFs on this machine is broken.",
       };
+    }
+    if (context.verifyReader) {
+      const answer = await withDeadline(provider.sendChat(
+        [{role: "owner", content: "Copy only the code in this extracted PDF text: " + text}],
+        undefined, { allowWeb: false, signal: AbortSignal.timeout(PROBE_DEADLINE_MS) },
+      ), lang);
+      const ok = answer.answer.toUpperCase().includes(code);
+      return { status: ok ? "ok" : "failed", engine: provider.name,
+        detail: lang === "zh" ? (ok ? "已核对提取的文档编号。" : "文档编号不符。")
+          : (ok ? "Verified the extracted document code." : "Document code did not match.") };
     }
     // A green tick that did not say WHO read it would be the quiet substitution
     // this sentence exists to prevent: the test passed, and the model the Owner

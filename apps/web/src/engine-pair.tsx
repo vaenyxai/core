@@ -1,3 +1,4 @@
+import { isTextJob } from "@vaenyx/contracts";
 import { useState, useEffect, useRef } from "react";
 import { MODEL_DEFAULT_CHANGED, useAssignments } from "./ai-assignments";
 export {
@@ -19,10 +20,6 @@ import { showErrorToast } from "./toast";
 
 const NONE = "__none__";
 const DEFAULT_MODEL = "__default__";
-/** The server's name for "follow the main model" (engine-slots.ts). */
-export const FOLLOW_MAIN = "main";
-
-/** A test belongs to the exact selection, never just the row it sits under. */
 export function engineTestKey(
   slot: string,
   which: string,
@@ -35,14 +32,14 @@ type Side = "primary" | "backup";
 type Choice = EngineChoiceValue;
 const localOnly = ["qwen-local", "windows-ocr", "sd-local"];
 function kind(id: string) {
-  if ([FOLLOW_MAIN, NONE].includes(id)) return id;
+  if (id === NONE) return id;
   if (["codex", "claude-sub"].includes(id)) return "subscription";
   return [...localOnly, "local", "local-media", "browser"].includes(id)
     ? "device"
     : "api";
 }
 function matches(a?: Choice | null, b?: Choice | null) {
-  return !!a && !!b && a.provider === b.provider && a.model === b.model;
+  return !!a && !!b && a.provider === b.provider && a.model === b.model && a.effort === b.effort;
 }
 
 export function EnginePairPicker({
@@ -81,7 +78,7 @@ export function EnginePairPicker({
   const [consent, setConsent] = useState(false);
   const [notice, setNotice] = useState("");
   const current = useRef("");
-  const snapshot = JSON.stringify([pair, pairs.chat]);
+  const snapshot = JSON.stringify(pair);
   useEffect(() => {
     current.current = snapshot;
     return () => {
@@ -101,20 +98,13 @@ export function EnginePairPicker({
   const name = (id: string) =>
     providerOptions.find((p) => p.value === id)?.label.split(" · ")[0] ??
     ({ "qwen-local": "Qwen3-VL", "windows-ocr": "Windows OCR", "sd-local": "Stable Diffusion" } as Record<string, string>)[id] ?? id;
-  const describe = (choice: Choice) =>
-    choice.model
-      ? <>{choice.model}{choice.effort && " · " + levelLabel(choice.effort)} <small>· {name(choice.provider)}</small></>
-      : name(choice.provider);
-  const offAllowed = !["text", "chat"].includes(slot);
+  const subscription = slot === "relaySubscription";
+  const text = isTextJob(slot) || slot.startsWith("schedule-") || subscription;
+  const offAllowed = !text;
   const primary = pair.primary?.provider ?? "";
   const options = providerOptions.filter(
     (p) => edit !== "backup" || p.value !== "browser",
   );
-  const main = edit ? pairs.chat?.[edit] : null;
-  const followAllowed =
-    slot !== "chat" &&
-    (slot === "text" ||
-      (main && options.some((p) => p.value === main.provider && !p.disabled)));
   const restrict =
     edit === "backup" &&
     (localOnly.includes(primary) ||
@@ -132,18 +122,6 @@ export function EnginePairPicker({
           label: t.label + (zh ? " · 不可用" : " · Unavailable"),
         },
   );
-  if (followAllowed && !restrict)
-    types.unshift({
-      value: FOLLOW_MAIN,
-      label:
-        edit === "backup"
-          ? zh
-            ? "跟随主模型的备用"
-            : "Follow Main Secondary"
-          : zh
-            ? "跟随主模型"
-            : "Follow Main",
-    });
   if (edit === "primary" && offAllowed)
     types.push({ value: NONE, label: zh ? "关闭" : "Off" });
   const accounts = options.filter((p) => kind(p.value) === source);
@@ -155,14 +133,14 @@ export function EnginePairPicker({
           "@cf/black-forest-labs/flux-1-schnell",
           "@cf/black-forest-labs/flux-2-klein-4b",
         ]
-      : ["chat", "text", "vision"].includes(slot) &&
+      : (text || slot === "vision") &&
           !localOnly.includes(provider)
         ? (catalogue?.adopted[provider]?.map(entry => entry.id) ?? [])
         : [];
   const old =
     edit && pair[edit]?.provider === provider ? pair[edit]?.model : undefined;
   const account =
-    slot === "chat" || slot === "text" ? accountModels[provider] : undefined;
+    text ? accountModels[provider] : undefined;
   const ids = [
     ...new Set([
       ...listed,
@@ -170,8 +148,7 @@ export function EnginePairPicker({
       ...(account ? [account] : []),
     ]),
   ];
-  const pinnedMain =
-    slot === "chat" && edit === "primary" && !!(old || account);
+  const pinnedModel = text && !!old && model !== DEFAULT_MODEL;
   function repeats(id: string) {
     return (
       other?.provider === provider &&
@@ -179,10 +156,10 @@ export function EnginePairPicker({
     );
   }
   const finder = edit && selected && !selected.disabled && connected.includes(provider) &&
-    !localOnly.includes(provider) && ["chat", "text", "vision"].includes(slot)
+    !localOnly.includes(provider) && (text || slot === "vision")
     ? discovery(provider, model, ids, (id, level) => pick(provider, id || old || account || DEFAULT_MODEL, level), busy || locked, effort)
     : null;
-  const choices = [...(pinnedMain ? [] : [DEFAULT_MODEL]), ...ids].map(
+  const choices = [...(pinnedModel ? [] : [DEFAULT_MODEL]), ...ids].map(
     (id) => ({
       value: id,
       label:
@@ -191,11 +168,11 @@ export function EnginePairPicker({
               .filter(Boolean)
               .join(" · ")
           : id,
-      disabled: repeats(id),
+      disabled: false,
     }),
   );
   for (const option of finder?.options ?? []) {
-    choices.push({ ...option, disabled: repeats(option.value) });
+    choices.push({ ...option, disabled: false });
   }
   // Never parse display labels or send a composite ID to a provider.
   const optionKey = (id: string, level?: Effort) => JSON.stringify([id, level]);
@@ -213,25 +190,17 @@ export function EnginePairPicker({
     const variants: (Effort | undefined)[] = [undefined, ...tiers];
     if (id === model && effort && !tiers.includes(effort)) variants.push(effort);
     return variants.map(level => ({
-      id, level, value: optionKey(id, level), disabled: disabled || (!!level && !tiers.includes(level)),
+      id, level, value: optionKey(id, level), disabled: disabled || (repeats(id) && other?.effort === level) || (!!level && !tiers.includes(level)),
       label: level || tiers.length
         ? id + " · " + (level ? levelLabel(level) : zh ? "自动" : "Auto") + label.slice(id.length)
         : label,
     }));
   });
-  const following = source === FOLLOW_MAIN;
   const off = source === NONE;
-  const draft = off
-    ? null
-    : following
-      ? followAllowed && !restrict
-        ? main
-        : null
-      : selected && !selected.disabled && choices.some((c) => c.value === model)
-        ? { provider, ...(model === DEFAULT_MODEL ? {} : { model, effort }) }
-        : null;
-  const duplicate =
-    matches(other, draft) || (!!draft && !following && repeats(model));
+  const draft = !off && selected && !selected.disabled && choices.some(c => c.value === model)
+    ? { provider, ...(model === DEFAULT_MODEL ? {} : { model, effort }) }
+    : null;
+  const duplicate = matches(other, draft) || (!!draft && repeats(model) && other?.effort === effort);
   const needsConsent = restrict && !!draft && kind(draft.provider) !== "device";
   const resetsBackup =
     edit === "primary" &&
@@ -247,22 +216,16 @@ export function EnginePairPicker({
       void loadLevels(id).catch(() => undefined);
     }
     setProvider(id);
-    setModel(
-      pinned ??
-        (slot === "chat" && edit === "primary"
-          ? accountModels[id] ||
-            (pair?.primary?.provider === id ? pair.primary.model : undefined)
-          : undefined) ??
-        DEFAULT_MODEL,
-    );
+    setModel(pinned ?? (text ? accountModels[id] : undefined) ?? DEFAULT_MODEL);
     setConsent(false);
     setNotice("");
   }
   function start(side: Side) {
     const choice = pair?.[side];
+    setNotice("");
     setEdit(side);
     setSource(
-      pair?.follows?.[side] ? FOLLOW_MAIN : choice ? kind(choice.provider) : "",
+      choice ? kind(choice.provider) : "",
     );
     pick(choice?.provider ?? "", choice?.model, choice?.effort);
   }
@@ -293,9 +256,10 @@ export function EnginePairPicker({
       onChanged?.(next);
       setEdit(null);
       setNotice(zh ? "已保存" : "Saved");
-      if (slot === "chat" || slot === "text")
+      if (slot === "text" || subscription)
         window.dispatchEvent(new Event(MODEL_DEFAULT_CHANGED));
     } catch (error) {
+      setNotice(error instanceof Error ? error.message : zh ? "保存失败" : "Could not save.");
       showErrorToast(
         error instanceof Error
           ? error.message
@@ -309,7 +273,7 @@ export function EnginePairPicker({
   }
   return (
     <div className="engine-pair">
-      {(["primary", "backup"] as const).map((side) => {
+      {(subscription ? ["primary"] as const : ["primary", "backup"] as const).map((side) => {
         const choice = pair[side];
         const editing = edit === side;
         const under = renderUnder?.(side, choice?.provider ?? null);
@@ -317,7 +281,10 @@ export function EnginePairPicker({
           side,
           editing ? (draft ?? null) : choice,
         );
+        const proof = pair.tests?.[side];
         const prefix = slot + " " + side + " ";
+        const requiresConfirmation = text && side === "backup" && choice &&
+          (choice.provider !== primary || !["codex","claude-sub","local"].includes(primary));
         return (
           <div className="engine-pair-side" key={side} data-side={side}>
             <div className="assign-line">
@@ -333,12 +300,7 @@ export function EnginePairPicker({
               <span>
                 {choice ? (choice.model || name(choice.provider)) : zh ? "未设置" : side === "primary" ? "Not Set" : "None"}
                 {choice?.effort && " · " + levelLabel(choice.effort)}
-                {(choice?.model || pair.follows?.[side]) && (
-                  <small className="assign-source">
-                    {[choice?.model && name(choice.provider), pair.follows?.[side] &&
-                      (zh ? "跟随主模型" : "Follows Main")].filter(Boolean).join(" · ")}
-                  </small>
-                )}
+                {choice?.model && <small className="assign-source">· {name(choice.provider)}</small>}
               </span>
               {!editing && (
                 <div className="assign-actions">
@@ -376,7 +338,7 @@ export function EnginePairPicker({
                       pick(valid.length === 1 ? valid[0]!.value : "");
                     }}
                   />
-                  {source && !following && !off && (
+                  {source && !off && (
                     <Picker
                       ariaLabel={prefix + "provider"}
                       value={provider}
@@ -396,7 +358,7 @@ export function EnginePairPicker({
                       ]}
                     />
                   )}
-                  {selected && !following && (
+                  {selected && (
                     <Picker
                       ariaLabel={prefix + "model"}
                       value={optionKey(model, effort)}
@@ -416,15 +378,6 @@ export function EnginePairPicker({
                 {levelMissing && <small role="alert">
                   {zh ? "所选强度已不在目录中，请刷新或重新选择。" : "Level no longer listed. Refresh or choose another."}
                 </small>}
-                {following && (
-                  <small>
-                    {main
-                      ? describe(main)
-                      : zh
-                        ? "主模型未设置此项"
-                        : "Not set on Main"}
-                  </small>
-                )}
                 {(draft || finder?.status) && (
                   <small>
                     {options
@@ -439,7 +392,7 @@ export function EnginePairPicker({
                   <small role="alert">
                     {zh
                       ? "主用和备用请选择不同的型号。"
-                      : "Choose a different model for Secondary."}
+                      : "Choose a different model or level for Secondary."}
                   </small>
                 )}
                 {resetsBackup && (
@@ -471,7 +424,7 @@ export function EnginePairPicker({
                 )}
                 <div className="assign-actions">
                   {finder?.archive}
-                  {side === "backup" && (choice || pair.follows?.backup) && (
+                  {side === "backup" && (choice) && (
                     <button
                       type="button"
                       disabled={disabled}
@@ -495,7 +448,7 @@ export function EnginePairPicker({
                     onClick={() =>
                       void apply(
                         side,
-                        following ? { provider: FOLLOW_MAIN } : (draft ?? null),
+                        draft,
                       )
                     }
                   >
@@ -524,7 +477,13 @@ export function EnginePairPicker({
                 </div>
               </div>
             )}
+            {requiresConfirmation && !editing && <small className="engine-pair-result">
+              {zh ? "跨供应商或计费备用需手动切换" : "Switch manually for another provider or metered use"}
+            </small>}
             {result && <div className="engine-pair-result">{result}</div>}
+            {!editing && !result && proof && <small className="engine-pair-result" role="status">
+              {proof.passed ? (zh ? "已通过" : "Passed") : (zh ? "未通过" : "Failed")} · {new Date(proof.at).toLocaleString()}
+            </small>}
             {!editing && under && (
               <details className="engine-pair-under">
                 <summary>{zh ? "音色" : "Voice Options"}</summary>

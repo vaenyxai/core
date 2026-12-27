@@ -42,7 +42,7 @@ import {
   traitOverFactPrompt,
 } from "./vaenyx-me-merge.js";
 
-import { getDefaultProvider } from "../models/registry.js";
+import { getJobProvider } from "../models/registry.js";
 import { FACT_SLOTS } from "./fact-slots.js";
 import {
   extractionPrompt,
@@ -419,7 +419,7 @@ async function extractTrait(
 
   let answer: string;
   try {
-    const response = await getDefaultProvider().sendChat(
+    const response = await getJobProvider("me").sendChat(
       [{ role: "owner", content: prompt }],
       undefined,
       { signal },
@@ -604,7 +604,7 @@ export async function learnFromMeMessage(
   const result = { facts: 0, traits: 0 };
   if (!message.content.trim()) return result;
   try {
-    const answer = await getDefaultProvider().sendChat(
+    const answer = await getJobProvider("me").sendChat(
       [
         {
           content: extractionPrompt([...FACT_SLOTS], [message]),
@@ -719,7 +719,7 @@ export async function mergePendingCandidates(
   const factPairs = listSameSlotFactPairs(database, modeId);
   if (factPairs.length > 0) {
     try {
-      const response = await getDefaultProvider().sendChat(
+      const response = await getJobProvider("me").sendChat(
         [{ role: "owner", content: factTwinPrompt(factPairs) }],
         undefined,
         { signal },
@@ -736,7 +736,7 @@ export async function mergePendingCandidates(
   const traits = listMergeableTraits(database, modeId);
   if (traits.length >= 2) {
     try {
-      const response = await getDefaultProvider().sendChat(
+      const response = await getJobProvider("me").sendChat(
         [{ role: "owner", content: traitMergePrompt(traits) }],
         undefined,
         { signal },
@@ -762,7 +762,7 @@ export async function mergePendingCandidates(
   const pendingFacts = listPendingFactBriefs(database, modeId);
   if (pendingTraits.length > 0 && pendingFacts.length > 0) {
     try {
-      const response = await getDefaultProvider().sendChat(
+      const response = await getJobProvider("me").sendChat(
         [
           {
             role: "owner",
@@ -788,7 +788,7 @@ export async function mergePendingCandidates(
   const approvedBriefs = listApprovedBriefs(database, modeId);
   if (pendingBriefs.length > 0 && approvedBriefs.length > 0) {
     try {
-      const response = await getDefaultProvider().sendChat(
+      const response = await getJobProvider("me").sendChat(
         [
           {
             role: "owner",
@@ -814,7 +814,7 @@ export async function mergePendingCandidates(
   for (const row of listOverlongEvidence(database, modeId)) {
     if (signal?.aborted) break;
     try {
-      const response = await getDefaultProvider().sendChat(
+      const response = await getJobProvider("me").sendChat(
         [{ role: "owner", content: condensePrompt(row.evidence, row.summary) }],
         undefined,
         { signal },

@@ -78,8 +78,8 @@ export function AppRelayPair({
             )
           : ["subscription_required", "sign_in"].includes(reason)
             ? t(
-                "请先在「连接」登录订阅，并选为聊天主模型。",
-                "Sign in under Connection and select a subscription for chat.",
+                "请先在「连接」登录订阅，并在 App Relay 选择该订阅。",
+                "Sign in under Connection and select a subscription in App Relay.",
               )
             : t(
                 "生成失败。请在运行 Vaenyx 的电脑上重试。",
@@ -165,8 +165,8 @@ export function AppRelayPair({
           </button>
           <p>
             {t(
-              "只粘贴到你信任的 App。5 分钟内可用一次，连接后可使用主订阅。",
-              "Grants main subscription access. Trusted apps only. One use within 5 minutes.",
+              "只粘贴到你信任的 App。5 分钟内可用一次，连接后可使用App Relay 订阅。",
+              "Grants App Relay subscription access. Trusted apps only. One use within 5 minutes.",
             )}
           </p>
           {pending && (

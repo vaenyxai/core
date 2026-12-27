@@ -1,3 +1,5 @@
+import type { DatabaseHandle } from "../../db/database.js";
+import { assignmentTest } from "./assignment-proof.js";
 // The ModelRegistry: the one place model backends are registered and looked up.
 // Every model call goes through here — getDefaultProvider().sendChat(...) today,
 // a caller-chosen provider by id once multi-model lands — so no caller depends on
@@ -9,7 +11,8 @@ import {
   resolveClaudeSubscriptionAuth,
 } from "./claude-subscription-provider.js";
 import { CodexProvider } from "./codex-provider.js";
-import { describeEnginePair, type EngineChoice } from "./engine-slots.js";
+import type { TextJob } from "@vaenyx/contracts";
+import { describeEnginePair, readEnginePair, type EnginePair, type EngineChoice } from "./engine-slots.js";
 import {
   readDefaultProviderId,
   readProviderConnections,
@@ -113,6 +116,12 @@ let registry: ModelRegistry | null = null;
 // provider; any backend configured in the local model-providers.json secrets
 // file is registered alongside it. Called once from buildApp.
 // The Text row's explicit choice, or null while it follows the main model.
+let directory: string | undefined;
+let evidence: DatabaseHandle | undefined;
+
+export function bindAssignmentEvidence(db: DatabaseHandle) {
+  evidence = db;
+}
 let textChoice: EngineChoice | null = null;
 
 export function initModelRegistry(config: {
@@ -203,6 +212,8 @@ export function initModelRegistry(config: {
     next.setDefault(defaultId);
   }
   // Keep the registry default unchanged unless Text pins a model or inherits a level.
+  if (directory !== config.secretsDirectory) evidence = undefined;
+  directory = config.secretsDirectory;
   const text = describeEnginePair(config.secretsDirectory, "text");
   textChoice = text.follows.primary && !text.primary?.effort ? null : text.primary;
 
@@ -244,6 +255,61 @@ export function getModelRegistry(): ModelRegistry {
 // the main model unless the Owner pointed Text somewhere else. An explicit
 // Text backend that is no longer connected fails by name rather than quietly
 // sliding back to the main model (the Settings row shows the same fact).
+export function jobPair(job: TextJob): EnginePair | undefined {
+  if (!directory) return undefined;
+  return readEnginePair(directory, job);
+}
+
+export function providerForChoice(choice: EngineChoice): ModelProvider {
+  const provider = getModelRegistry().get(choice.provider);
+  if (!provider) throw new Error("TEXT_ENGINE_NOT_CONNECTED:" + choice.provider);
+  if (!choice.model) return provider;
+  const { model, effort } = choice;
+  return {
+    id: provider.id,
+    name: provider.name,
+    healthCheck: () => provider.healthCheck(),
+    sendChat: (messages, context, options) => provider.sendChat(messages, context, {
+      ...options, model,
+      // The quick Codex lane hardcodes Low. Use the offline path for an
+      // explicit level instead, preserving the no-network restriction.
+      ...(effort && !options?.exactEffort ? { reasoningEffort: effort, exactEffort: true,
+        ...(options?.quick ? { quick: false, allowWeb: false } : {}) } : {}),
+    }),
+  };
+}
+
+export function approvedBackup(slot: string, pair: EnginePair, error: unknown) {
+  const { primary, backup } = pair;
+  if (!primary || !backup || !directory || !evidence) return null;
+  // Only explicit pre-execution rejections. Never repeat an uncertain
+  // delivery, cross a data boundary or turn a subscription into a paid API.
+  if (primary.provider !== backup.provider || !["codex", "claude-sub", "local"].includes(backup.provider)) return null;
+  if (!/(:429(?:$|:)|RATE_LIMITED|^Error: (CODEX_NOT_INSTALLED|CODEX_NOT_LOGGED_IN|TEXT_ENGINE_NOT_CONNECTED:))/.test(String(error))) return null;
+  return assignmentTest(evidence, directory, slot, "backup", backup)?.passed ? backup : null;
+}
+
+export function getJobProvider(job: TextJob, pair = jobPair(job), slot: string = job, allowBackup = true): ModelProvider {
+  if (!pair) return getDefaultProvider();
+  const {primary, backup} = pair;
+  if (!primary) throw new Error("ENGINE_NOT_CONNECTED");
+  const target = providerForChoice(primary);
+  if (!backup || !allowBackup) return target;
+  return {
+    id: target.id, name: target.name, healthCheck: () => target.healthCheck(),
+    async sendChat(messages, context, options) {
+      try {
+        return await target.sendChat(messages, context, options);
+      } catch (error) {
+        const alternate = approvedBackup(slot, pair, error);
+        if (!alternate || options?.signal?.aborted || options?.onDelta) throw error;
+        const result = await providerForChoice(alternate).sendChat(messages, context, options);
+        return { ...result, secondary: true };
+      }
+    },
+  };
+}
+
 export function assignedTextEffort(model?: string | null) {
   return !model || model === textChoice?.model ? textChoice?.effort : undefined;
 }

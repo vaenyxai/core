@@ -1014,6 +1014,7 @@ async function streamMessageRequest(
   // H-017: this message asks for the Conversation's way of working to be
   // saved as a Routine; the reply points at the draft (or asks one question).
   saveAsRoutine?: boolean,
+  webSearch?: boolean,
 ): Promise<CreateAskVaenyxMessageResponse> {
   const response = await fetch(path, {
     method: "POST",
@@ -1034,6 +1035,7 @@ async function streamMessageRequest(
       ...(imageId && extraImageIds && extraImageIds.length > 0
         ? { extraImageIds }
         : {}),
+      ...(webSearch ? { webSearch: true } : {}),
       ...(saveAsRoutine ? { saveAsRoutine: true } : {}),
       ...(imagePrompt ? { imagePrompt } : {}),
       ...(annotate ? { annotate: true } : {}),
@@ -1136,6 +1138,7 @@ export function streamAskVaenyxMessage(
   clientMessageId?: string,
   extraImageIds?: string[],
   saveAsRoutine?: boolean,
+  webSearch?: boolean,
 ): Promise<CreateAskVaenyxMessageResponse> {
   return streamMessageRequest(
     `/v1/ask-vaenyx/conversations/${conversationId}/messages/stream`,
@@ -1153,6 +1156,7 @@ export function streamAskVaenyxMessage(
     clientMessageId,
     extraImageIds,
     saveAsRoutine,
+    webSearch,
   );
 }
 
@@ -2845,6 +2849,7 @@ export interface EngineChoiceValue {
 }
 
 export interface EnginePairValue {
+  tests?: Record<string, { at: string; passed: boolean }>;
   slot: string;
   /** Already resolved: a side that follows the main model carries the main
    *  model's real provider here, and says so in `follows`. */
