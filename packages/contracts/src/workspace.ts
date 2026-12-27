@@ -1685,6 +1685,7 @@ export const VoiceOutputStatusSchema = Type.Object(
       Type.Literal("browser"),
       Type.Literal("gemini"),
       Type.Literal("local"),
+      Type.Literal("workersai"),
     ]),
     connected: Type.Boolean(),
     voice: Type.Union([Type.String(), Type.Null()]),
@@ -1752,6 +1753,7 @@ export const SpeakRequestSchema = Type.Object(
   {
     text: Type.String({ minLength: 1, maxLength: 4000 }),
     previewLocal: Type.Optional(Type.Literal(true)),
+    browserFailed: Type.Optional(Type.Literal(true)),
   },
   { additionalProperties: false },
 );
@@ -1933,6 +1935,7 @@ export const SetEngineChoiceRequestSchema = Type.Object(
   {
     which: Type.Union([Type.Literal("primary"), Type.Literal("backup")]),
     choice: Type.Union([EngineChoiceSchema, Type.Null()]),
+    allowRemoteBackup: Type.Optional(Type.Boolean()),
   },
   { additionalProperties: false },
 );

@@ -559,6 +559,8 @@ import {
   readEnginePair,
   FOLLOW_MAIN,
   writeEngineChoice,
+  type EngineSlot,
+  type EngineChoice,
 } from "../models/engine-slots.js";
 import {
   listProviderModels,
@@ -890,7 +892,7 @@ function voiceProbe(headers: Record<string, string | string[] | undefined>): Voi
     if ((value.side === "primary" || value.side === "backup") &&
         typeof value.provider === "string" && value.provider &&
         (value.model === undefined || typeof value.model === "string")) {
-      return { side: value.side, provider: value.provider, model: value.model };
+      return { side: value.side, provider: value.provider, model: value.model, draft: value.draft === true };
     }
   } catch { /* Invalid test request. */ }
   return null;
@@ -8364,6 +8366,23 @@ export async function registerGatewayRoutes(
     },
   );
 
+  // Draft tests and final assignments use the same set of available engines.
+  function availableChoice(slot: EngineSlot, choice: EngineChoice) {
+    const {provider,model} = choice;
+    if (typeof provider !== "string" || !provider || provider.length > 60 ||
+        (model !== undefined && (typeof model !== "string" || !model.trim() || model.length > 120))) return false;
+    if (provider === LOCAL_VISION) return slot === "vision" && !model && localVisionStatus() === "ready";
+    if (provider === LOCAL_DRAWING) return slot === "imageOutput" && !model && localDrawingStatus() === "ready";
+    if (provider === "windows-ocr") return slot === "ocr" && !model && process.platform === "win32";
+    if (slot === "voiceOutput" && model) return false;
+    if (provider === "browser") return slot === "voiceOutput" && !model;
+    if (provider === "local" && slot === "voiceOutput") return !model && isLocalTtsInstalled(context.config.dataDirectory);
+    const job = slot === "voice" ? "voice-in" : slot === "voiceOutput" ? "voice-out"
+      : slot === "imageOutput" ? "image" : slot === "text" ? "chat" : slot;
+    return listModelProviders(context.config.secretsDirectory).some(p=>
+      p.id === provider && p.connected && p.capabilities.includes(job));
+  }
+
   // THE ROW'S OWN TEST. One press really performs the capability once, against
   // something whose answer is already known, and reports which of three things
   // happened — it worked, it failed in the failing side's own words, or that
@@ -8376,6 +8395,7 @@ export async function registerGatewayRoutes(
   app.post<{
     Params: { capability: string };
     Querystring: { lang?: string; side?: string; candidate?: string };
+    Body: {draft?: EngineChoice} | undefined;
   }>(
     "/v1/capability-test/:capability",
     {
@@ -8440,11 +8460,16 @@ export async function registerGatewayRoutes(
         // Nothing registered at all — the probes say so in the Owner's words.
       }
       const candidate = request.query.candidate;
-      const preview = capability === "vision" && candidate === LOCAL_VISION ? {provider: LOCAL_VISION}
+      const draft = request.body?.draft;
+      const slot = capability === "vision" || capability === "ocr" ? capability : capability === "drawing" ? "imageOutput" : null;
+      if (draft !== undefined && (!draft || !slot || candidate || !availableChoice(slot,draft))) {
+        return reply.code(400).send({error:"This model is unavailable for that task."});
+      }
+      const preview = draft ?? (capability === "vision" && candidate === LOCAL_VISION ? {provider: LOCAL_VISION}
         : capability === "ocr" && candidate === "windows-ocr" ? {provider: "windows-ocr"}
         : capability === "drawing" && candidate === LOCAL_DRAWING ? {provider: LOCAL_DRAWING}
         : capability === "drawing" && candidate === "klein" ? {provider: "workersai",model:"@cf/black-forest-labs/flux-2-klein-4b"}
-        : undefined;
+        : undefined);
       if (candidate && !preview) return reply.code(400).send({error:"Unknown test engine."});
       const result = await runCapabilityProbe(capability, {
         candidate: preview,
@@ -8921,48 +8946,18 @@ export async function registerGatewayRoutes(
         return reply.code(400).send({ error: "No such capability." });
       }
       const choice = request.body.choice;
-      if (request.body.which === "backup" && choice && ["windows-ocr", LOCAL_VISION, LOCAL_DRAWING].includes(readEnginePair(context.config.secretsDirectory, slot).primary?.provider ?? "")) {
-        return reply.code(400).send({error:"Local mode runs without a cloud backup."});
+      if (choice && choice.provider !== FOLLOW_MAIN && !availableChoice(slot,choice)) {
+        return reply.code(400).send({error:"That backend is not connected or cannot perform this task. Check Connection first."});
       }
-      // "Follow the main model" names no backend of its own; whatever the
-      // main model is connected to is checked when IT is chosen.
-      if (choice && choice.provider !== FOLLOW_MAIN) {
-        // Speaking has two answers that are not accounts at all: this browser's
-        // own voice, and the one downloaded onto this machine. Neither has a
-        // key to check — the downloaded one is checked for being THERE.
-        if (choice.provider === LOCAL_VISION || choice.provider === "windows-ocr" || choice.provider === LOCAL_DRAWING) {
-          const valid = choice.provider === LOCAL_VISION
-            ? slot === "vision" && localVisionStatus() === "ready"
-            : choice.provider === LOCAL_DRAWING ? slot === "imageOutput" && localDrawingStatus() === "ready"
-            : slot === "ocr" && process.platform === "win32";
-          if (!valid || choice.model || request.body.which !== "primary") {
-            return reply.code(400).send({error:"Local engine unavailable for this choice."});
-          }
-        } else if (choice.provider === "local") {
-          if (!isLocalTtsInstalled(context.config.dataDirectory)) {
-            return reply.code(400).send({
-              error:
-                "The voice on this machine is not installed yet — install it under Connection first.",
-            });
-          }
-        } else if (choice.provider !== "browser") {
-          // 🔴 ASK THE ONE PLACE THAT ALREADY KNOWS. This used to re-derive
-          // "is it connected" from `apiKey`, plus a hand-written exception for
-          // Codex — and it got the Claude subscription wrong, because that one
-          // signs in on the MACHINE and may have no key stored at all. The
-          // Owner had it connected, saw it in the list, picked it as a backup,
-          // and was told to go and connect it (Oskar, 2026-08-17). A second
-          // copy of a rule is a second chance to disagree with it; this is the
-          // same list the picker itself was filled from.
-          const known = listModelProviders(
-            context.config.secretsDirectory,
-          ).find((provider) => provider.id === choice.provider);
-          if (!known?.connected) {
-            return reply.code(400).send({
-              error:
-                "That backend is not connected yet — connect it under Connection first, then pick it here.",
-            });
-          }
+      if (choice && request.body.which === "backup") {
+        const primary=readEnginePair(context.config.secretsDirectory,slot).primary;
+        if ((["windows-ocr",LOCAL_VISION,LOCAL_DRAWING].includes(primary?.provider ?? "") ||
+             (slot==="voiceOutput" && ["local","browser"].includes(primary?.provider ?? "") && choice.provider!=="local")) &&
+            (!request.body.allowRemoteBackup || choice.provider === FOLLOW_MAIN)) {
+          return reply.code(400).send({error:"Confirm remote backup for local processing first."});
+        }
+        if (choice.provider === "browser" || (primary?.provider===choice.provider && primary.model===choice.model)) {
+          return reply.code(400).send({error:"Choose a different secondary model."});
         }
       }
       try {
@@ -8971,6 +8966,7 @@ export async function registerGatewayRoutes(
           slot,
           request.body.which,
           choice,
+          request.body.allowRemoteBackup,
         );
       } catch {
         return reply.code(400).send({
@@ -9811,6 +9807,7 @@ export async function registerGatewayRoutes(
       const probe = voiceProbe(request.headers);
       if (probe === null) return reply.code(400).send({ error: "Invalid voice test." });
       if (probe && owner.modeId) return reply.code(403).send({ error: switchesLiveInUserMode(pushLanguage()) });
+      if (probe?.draft && !availableChoice("voice",probe)) return reply.code(400).send({error:"Unavailable voice engine."});
       // The recording itself carries no language until it has been
       // transcribed — and the refusal happens before that — so the screen the
       // mic button sits on says which language to answer in. Refusing a
@@ -10042,6 +10039,8 @@ export async function registerGatewayRoutes(
       const probe = voiceProbe(request.headers);
       if (probe === null) return reply.code(400).send({ error: "Invalid voice test." });
       if (probe && owner.modeId) return reply.code(403).send({ error: switchesLiveInUserMode(pushLanguage()) });
+      if (probe?.draft && !availableChoice("voiceOutput",probe)) return reply.code(400).send({error:"Unavailable voice engine."});
+      if (request.body.browserFailed && (owner.modeId || probe || request.body.previewLocal)) return reply.code(400).send({error:"Unavailable voice fallback."});
       if (probe && request.body.previewLocal) return reply.code(400).send({ error: "Choose one voice test." });
       // The sentence about to be spoken is the only language signal this
       // route has, and it is the same one the local engine already uses to
@@ -10071,6 +10070,7 @@ export async function registerGatewayRoutes(
               : null,
             probe,
             ...(request.body.previewLocal ? { previewLocal: true } : {}),
+            browserFailed:request.body.browserFailed,
           },
         );
         return {

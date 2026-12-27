@@ -455,7 +455,7 @@ describe("the capability ceiling on the routes that perform a capability", () =>
       method: "POST",
       url: "/v1/capability-test/web?lang=zh",
       headers: { cookie },
-      payload: {},
+      payload: {draft:{provider:"browser"}},
     });
     expect(tested.statusCode).toBe(403);
     expect(String(tested.json().error)).toContain("退出");
@@ -1123,4 +1123,18 @@ describe("the capability ceiling below the routes", () => {
       "RELAY_HOST_NOT_ALLOWED",
     );
   });
+});
+
+it("rejects wrong-engine draft probes without writing either side",async()=>{
+  const {app,cookie}=await startWithOwner();
+  try {
+    const pair=()=>app.inject({method:"GET",url:"/v1/engines/vision",headers:{cookie}});
+    const before=await pair();
+    expect(before.statusCode).toBe(200);
+    for (const draft of [{provider:"browser"},{provider:"unknown"},{provider:1},null]){
+      const r=await app.inject({method:"POST",url:"/v1/capability-test/vision?side=backup",headers:{cookie},payload:{draft}});
+      expect(r.statusCode).toBe(400);
+    }
+    expect((await pair()).json()).toEqual(before.json());
+  } finally {await app.close();}
 });

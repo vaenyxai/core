@@ -30,6 +30,7 @@ import {
   explainEngineFailure,
   readEnginePair,
 } from "../models/engine-slots.js";
+import { readProviderConnections } from "../models/connections.js";
 import { providerDisplayName } from "../models/provider-settings.js";
 import { recordAudit } from "../guard/audit.js";
 import { getOwner } from "../guard/auth.js";
@@ -2299,8 +2300,15 @@ export async function createAskVaenyxMessage(
         deservesBackup(error)
           ? readEnginePair(options.secretsDirectory, "text").backup
           : null;
+      let distinct = chatBackup && chatBackup.provider !== provider.id;
+      if (chatBackup && !distinct && options?.secretsDirectory) {
+        const dir = options.secretsDirectory;
+        const accountModel = readProviderConnections(dir)[provider.id]?.model;
+        const activeModel = settingsRow?.model_name || readEnginePair(dir, "text").primary?.model || accountModel;
+        distinct = (chatBackup.model || accountModel) !== activeModel;
+      }
       const standIn =
-        chatBackup && chatBackup.provider !== provider.id
+        chatBackup && distinct
           ? getModelRegistry().get(chatBackup.provider)
           : null;
       if (!standIn || !chatBackup) throw error;

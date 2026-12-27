@@ -597,20 +597,15 @@ Read this inside the app: **Settings → Manual**.
   Only** then assigns offline speech and clears the Speaking backup. It has
   no per-use charge.
 
-- **Connection** opens first in **Settings → AI Settings**. It has three groups. Open **1 · Subscription → Account** for ChatGPT or Claude. Under **2 · API**, choose **Add API Provider** or **Manage Key**. Under **3 · Local Model**, connect a local server or download a voice. Use **Manage Models**
-  to see existing choices without a new search. **Find New Models** checks the
-  catalogue. Adding a model leaves assignments unchanged.
-- **Assign** is the second tab. The three groups
-  are **General**, **Media** and **Files**. Open a row to choose a provider
-  and model for **Primary** or **Secondary**. Choices marked **Follows Main**
-  update with Main. Other assignments stay in place. Turning on an empty row
-  does not select a model. Web search and document reading follow Main and
-  have their own tool checks. Manage folder access under Local Files.
+- **Connection** opens first in **Settings → AI Settings**. It has three groups. Open **1 · Subscription → Account** for ChatGPT or Claude. Under **2 · API**, choose **Add API Provider** or **Manage Key**. Under **3 · Local Model**, connect a local server or download a voice. Adding or removing connections does not assign models.
+- **Assign** groups tasks under **General**, **Media** and **Files**. Open a task and press **Change** beside **Primary** or **Secondary**. Pick Subscription, API or Local Models, then the provider and model. **Test & Save** runs that choice alone. Cancellation and failed tests leave your saved selection in place. **Clear** removes a secondary.
+- **Follows Main** tracks your main selection. Web Search and Read Documents share the Text pair and have separate tool checks. Local Files manages folder access.
+- In **Assign → Manage Models**, pick a connected account to see its catalogue or find and test new models.
 - **App Relay** — Press **Generate And Copy Code**. Paste it into your app and choose **Connect Vaenyx**.
 - **Test** uses just the selected side, including for voice input and output.
   A failed test does not call the other side. Windows OCR, Qwen3-VL and local
-  Stable Diffusion have no secondary option.
-- **Connection → Explore Free Options** lists possible providers. For the main model
+  Stable Diffusion clear old backups when first selected. To let a remote secondary receive content on failure, explicitly approve it when adding it.
+- **Assign → Explore Free Options** lists possible providers. For the main model
   quick test and the Forge check, open **Advanced Tools → Connection Diagnostics**.
 - **The backup only stands in when the main model could not answer at all** —
   out of free quota, key rejected, model retired, provider down, unreachable.
@@ -620,7 +615,7 @@ Read this inside the app: **Settings → Manual**.
   quiet swap you meet later as "why does this answer look different".
 - **Text model consistency** — Dinner, other Methods and quick text processing use the model selected on the Text row (or the main model it follows). A per-call test uses the model named on that test. An unavailable model fails; it is never silently replaced.
 - **A refused model is named** — the error identifies the requested model and the model Codex refused, with directions to AI Settings. Retrying does not silently select a different model.
-- **Add a new model** — open **AI Settings → Connection → Find New Models**, select a candidate, then click **Test And Add**. Only a successful test adds it to the model pickers. If the catalogue is behind, use **Enter Model ID** with the provider’s exact ID. No work is reassigned when you add a model.
+- **Add a new model** — open **AI Settings → Assign → Manage Models → Find New Models**, select a candidate, then click **Test And Add**. Only a successful test adds it to the model pickers. If the catalogue is behind, use **Enter Model ID** with the provider’s exact ID. No work is reassigned when you add a model.
 - **Archive a model** — select an added model and click **Archive**. Its record stays under **Archived**, where **Test And Restore** makes it selectable again if it still works. Change any Vaenyx assignment that still uses the model before archiving. A personal app's existing assignment is left in place.
 - **Update Codex** — updates Vaenyx’s own Codex component to Codex 0.173.0 for this build, then refreshes the model picker. It keeps the login and selected model. Use this when an old component lists retired models or cannot use a new model. An update does not grant model access; Test still verifies your account.
 - **Update Claude** — installs the checked Claude subscription component alongside the original and refreshes the model list. Choose a versioned ID such as `claude-sonnet-5-6` to test it before adding. Existing Claude aliases keep using their original component. The Anthropic API Key connection is separate.
@@ -759,7 +754,7 @@ Read this inside the app: **Settings → Manual**.
 - **A connected model that cannot do a job is greyed out, not hidden** — so you
   can see it is there and that it is not the tool for this.
 - **The main model is chosen once**, on its own row at the top of
-  Assign (or with **Set As Default** on a Connection card). Every row that
+  Assign. Every row that
   follows it re-labels itself to whatever you picked.
 - **If an engine stops working** — Vaenyx does not quietly switch to another
   model. It tells you which one failed and why, and you change it here. That is
@@ -772,7 +767,7 @@ Read this inside the app: **Settings → Manual**.
   drawings, tables and layout never reach it; a model that cannot see a photo is
   handed another model's description of it. Both are useful, and neither is the
   real thing — so neither is allowed to pass as it.
-- **A model is added in one place** — the **Connection** tab, and nowhere
+- **An account is connected in one place** — the **Connection** tab, and nowhere
   else. A key belongs to the model, not to the job you bought it for, so it
   joins one shared pool: connect a provider once and every row that provider
   can serve may choose it. A capability row only ever chooses.
@@ -785,14 +780,14 @@ Read this inside the app: **Settings → Manual**.
   Vaenyx checks the pair with a real call before saving it, so a wrong one says
   so while you are still looking at the field. The same connection can also
   answer chats. Connecting it does **not** change which model draws: that stays
-  whatever the Drawing row says, and only an empty row fills itself. Once it is
+  whatever the Drawing row says, even if that row is empty. Once it is
   connected you can re-save either field on its own — correcting an Account ID
   does not mean fetching the token again.
 - **A voice on this machine (free, offline)** — the bottom of the **Connection**
   card, **Download Local Voice**. It is about 150 MB, once, and it puts a
   neural voice on this computer: no key, no per-use cost, works with no
   internet. Chinese and English voices are both included. Watch the progress
-  bar there; when it lands, the Speaking row switches to it by itself. The same
+  bar there. Select it separately in Assign under Voice Output. The same
   block removes the download again, and asks you once before it does. Which of
   the voices reads a reply is chosen on the **Speaking** row instead — that is
   how the job sounds, not what is installed. There are more voices than the two
@@ -1166,7 +1161,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.56-dev** · last updated 2026-12-27.
+Manual for **v0.4.14.57-dev** · last updated 2026-12-27.
 Keep this file up to date whenever a feature changes.
 
 

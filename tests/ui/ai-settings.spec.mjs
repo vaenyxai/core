@@ -168,7 +168,7 @@ test("AI settings separate assignments, provider management and personal app acc
   await row("chat").locator(".ai-row-open").click();
   await row("hearing").locator(".ai-row-open").click();
   await expect(page.locator(".ai-edit:visible")).toHaveCount(2);
-  await expect(button("chat primary model")).toBeVisible();
+  await expect(row("chat").getByRole("button",{name:"Change"})).toHaveCount(2);
   const speaking = row("speaking").getByRole("switch");
   await speaking.click();
   await expect(speaking).not.toBeChecked();
@@ -176,7 +176,7 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(speaking).toBeChecked();
   await expect(row("speaking")).toContainText("Not Set");
   await button("Connection").click();
-  await expect(page.getByText("Explore Free Options", {exact:true})).toBeVisible();
+  await expect(page.getByText("Explore Free Options", {exact:true})).not.toBeVisible();
   await expect(page.getByText("App Permissions And Usage", {exact:true})).not.toBeVisible();
   await expect(page.locator("#ai-diagnostics")).toHaveCount(0);
   const models = page.locator(".ai-models");
@@ -189,7 +189,8 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(models.getByText("Main", { exact: true })).toHaveCount(0);
   await expect(models.getByText("Local Voice", {exact:true})).toBeVisible();
   await expect(local).toBeInViewport();
-  await page.screenshot({ path: info.outputPath("models-desktop.png") });
+  await expect(page.getByText("Saved",{exact:true}).first()).not.toBeVisible({timeout:8000});
+  await page.screenshot({ path: info.outputPath("models-desktop.png"),scale:"css" });
   await models.screenshot({ path: info.outputPath("models.png") });
   await button("Add API Provider").click();
   await expect(page.getByRole("option", { name: /Local|Claude|Codex/ })).toHaveCount(0);
@@ -209,16 +210,14 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(codex.getByRole("button", {name:"Reconnect ChatGPT"})).toBeVisible();
   await expect(codex.locator(".context-disclaimer")).toBeVisible();
   await codex.getByRole("button", {name:"Close"}).click();
-  await page
-    .locator("#model-card-codex")
-    .getByRole("button", { name: /Manage Models/ })
-    .click();
-  await expect(page.locator("#model-card-codex")).toContainText("gpt-6.2-sol");
-  await page
-    .locator(".ai-settings")
-    .screenshot({ path: info.outputPath("models-expanded.png") });
+  await expect(models.getByText("Manage Models")).toHaveCount(0);
   await button("Assign").click();
-  await expect(button("chat primary model")).toBeVisible();
+  await expect(page.getByText("Explore Free Options", {exact:true})).toBeVisible();
+  const library = page.locator(".assign-library");
+  await library.locator("summary").click();
+  await expect(library).toContainText("gpt-6.2-sol");
+  await expect(library.getByRole("button",{name:"Find New Models"})).toBeVisible();
+  await library.locator("summary").click();
   const created = await page.request.post(
     new URL("/v1/app-profiles", page.url()).href,
     { data: { kind: "relay", name: "Sample Mail" } },
@@ -439,38 +438,88 @@ test("AI settings separate assignments, provider management and personal app acc
     const { provider, model } = r.request().postDataJSON();
     probes.push([provider, model]);
     return r.fulfill({
-      json: { status: "passed", message: "PONG", provider, model },
+      json: { status: "passed", message: "PONG", output:"PONG", provider, model },
     });
   });
   await page.setViewportSize({ width: 1280, height: 900 });
   await row("text").locator(".ai-row-open").click();
+  const change = side=>row("text").locator('[data-side="'+side+'"]').getByRole("button",{name:"Change"}).click();
+  const subscription = async side=>{
+    await change(side);
+    await button("text "+side+" type").click();
+    await page.getByRole("option",{name:"Subscription",exact:true}).click();
+  };
+  await subscription("primary");
   await button("text primary provider").click();
   await page.getByRole("option", { name: /^Claude/ }).click();
   await button("text primary model").click();
   await page.getByRole("option", { name: "claude-sonnet" }).click();
+  const save = row("text").getByRole("button",{name:"Test & Save"});
+  await page.mouse.move(0,0);
+  await page.locator(".ai-tabs").evaluate(el=>el.scrollIntoView({block:"start"}));
+  await page.screenshot({path:info.outputPath("assign-desktop.png"),scale:"css"});
+  for(const width of [320,390]){
+    await page.setViewportSize({width,height:820});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await page.setViewportSize({width:1440,height:960});
+  expect(textChoice).toBeUndefined();
+  await page.route("**/v1/settings/chat-test",r=>r.fulfill({json:{status:"failed",message:"Sample failure"}}),{times:1});
+  await save.click();
+  await expect(row("text")).toContainText("Sample failure");
+  expect(textChoice).toBeUndefined();
+  await page.route("**/v1/settings/chat-test",r=>r.fulfill({json:{status:"passed",provider:"claude-sub",output:"PONG",model:"wrong"}}),{times:1});
+  await save.click();
+  await expect(row("text")).toContainText("Could not verify the selected model");
+  expect(textChoice).toBeUndefined();
+  await save.click();
   await expect(row("text").locator(".ai-row-summary")).toContainText(
     "claude-sonnet",
   );
   await expect(row("chat").locator(".ai-row-summary")).toContainText(
     "gpt-6.2-sol",
   );
-  await row("text")
-    .getByRole("button", { name: "Test", exact: true })
-    .first()
-    .click();
   await expect(row("text")).toContainText("PONG");
   expect(probes).toEqual([["claude-sub", "claude-sonnet"]]);
+  await subscription("backup");
   await button("text backup provider").click();
   await page.getByRole("option", {name:/^ChatGPT/}).click();
   await button("text backup model").click();
   await page.getByRole("option", {name:"gpt-6.2-sol"}).click();
-  await row("text").locator('[data-side="backup"]').getByRole("button",{name:"Test",exact:true}).click();
+  await save.click();
+  await expect(save).toHaveCount(0);
+  await change("backup");
+  await row("text").getByRole("button",{name:"Cancel"}).click();
   await expect(row("text").locator(".engine-side-result")).toHaveCount(2);
   expect(probes).toEqual([["claude-sub","claude-sonnet"],["codex","gpt-6.2-sol"]]);
-  expect(calls.filter(p => p.startsWith("/v1/engines/"))).toEqual(Array(4).fill("/v1/engines/text"));
+  expect(calls.filter(p => p.startsWith("/v1/engines/"))).toEqual(Array(2).fill("/v1/engines/text"));
   await page.setViewportSize({width:1440,height:960});
   await page.mouse.move(0,0);
   await page.locator(".cap-group").first().screenshot({path:info.outputPath("cap-edit.png")});
+
+  await row("vision").locator(".ai-row-open").click();
+  const vision = row("vision").locator('[data-side="backup"]');
+  await vision.getByRole("button",{name:"Change"}).click();
+  await button("vision backup type").click();
+  await page.getByRole("option",{name:"Subscription",exact:true}).click();
+  const confirmRemote = vision.getByRole("checkbox");
+  const applyRemote = vision.getByRole("button",{name:"Test & Save"});
+  await expect(applyRemote).toBeDisabled();
+  await confirmRemote.check();
+  await expect(applyRemote).toBeEnabled();
+  let mediaProbe,mediaSave;
+  await page.route("**/v1/capability-test/vision?*",r=>{
+    mediaProbe=r.request().postDataJSON();
+    return r.fulfill({json:{status:"ok",engine:"Claude",detail:"Sample OK"}});
+  });
+  await page.route("**/v1/engines/vision",r=>{
+    if(r.request().method()==="POST") mediaSave=r.request().postDataJSON();
+    return r.fulfill({json:{slot:"vision",primary:{provider:"qwen-local"},backup:mediaSave?.choice??null}});
+  });
+  await applyRemote.click();
+  await expect(vision).toContainText("Sample OK");
+  expect(mediaProbe).toEqual({draft:{provider:"claude-sub"}});
+  expect(mediaSave).toEqual({which:"backup",choice:mediaProbe.draft,allowRemoteBackup:true});
 
   // No microphone, speaker or provider is used in the browser fixture.
   const audioCalls = [];

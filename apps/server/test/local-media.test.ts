@@ -179,3 +179,27 @@ it("tests only the chosen voice side, rejecting stale choices without changing e
   for (const slot of ["voice", "voiceOutput"] as const)
     expect(readEnginePair(dir, slot)).toMatchObject({ primary: choice, backup: second });
 });
+
+it("tests a draft on its own and keeps the saved primary intact",async()=>{
+  writeEngineChoice(dir,"voice","primary",choice);
+  const probe = { ...choice, model:"unassigned", draft:true, side:"backup" } as const;
+  send.mockResolvedValueOnce(Response.json({model:"unassigned",text:"TEST"}));
+  expect(await transcribeVoice(dir,Buffer.from("sample"),"audio/webm",probe)).toBe("TEST");
+  expect(readEnginePair(dir,"voice")).toEqual({primary:choice,backup:null});
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("only invokes the chosen device speech backup after an explicit browser failure",async()=>{
+  writeEngineChoice(dir,"voiceOutput","primary",{provider:"browser"});
+  await expect(synthesizeSpeech(dir,dir,"example",{browserFailed:true})).rejects.toThrow("VOICE_OUTPUT_NOT_CONNECTED");
+  writeEngineChoice(dir,"voiceOutput","backup",choice,true);
+  await expect(synthesizeSpeech(dir,dir,"example")).rejects.toThrow("VOICE_OUTPUT_NOT_CONNECTED");
+  expect(send).not.toHaveBeenCalled();
+  const wave=Buffer.alloc(60);
+  wave.write("RIFF"); wave.write("WAVE",8);
+  send.mockResolvedValueOnce(Response.json({model:choice.model,wav:wave.toString("base64")}));
+  const fallback=await synthesizeSpeech(dir,dir,"example",{browserFailed:true});
+  expect(fallback.note.fellBackFrom?.provider).toBe("browser");
+  expect(fallback.note.provider).toBe(choice.provider);
+  expect(send).toHaveBeenCalledTimes(1);
+});

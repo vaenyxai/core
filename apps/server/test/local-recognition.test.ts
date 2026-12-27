@@ -25,6 +25,14 @@ it("clears only the backup for the newly local job", () => {
     expect(readEnginePair(dir, "vision").backup?.provider).toBe("groq");
     writeEngineChoice(dir, "vision", "primary", { provider: "qwen-local" });
     expect(readEnginePair(dir, "vision").backup).toBeNull();
+    const remote = {provider:"mistral"};
+    expect(()=>writeEngineChoice(dir,"ocr","backup",remote)).toThrow("REMOTE_BACKUP_CONSENT_REQUIRED");
+    expect(()=>writeEngineChoice(dir,"ocr","backup",{provider:"main"},true)).toThrow("REMOTE_BACKUP_CONSENT_REQUIRED");
+    writeEngineChoice(dir,"ocr","backup",remote,true);
+    writeEngineChoice(dir,"ocr","primary",{provider:"windows-ocr"});
+    expect(readEnginePair(dir,"ocr").backup).toEqual(remote);
+    writeEngineChoice(dir,"ocr","backup",null);
+    expect(readEnginePair(dir,"ocr").backup).toBeNull();
     expect(readEnginePair(dir, "chat")).toEqual(chat);
   } finally {
     rmSync(dir, { recursive: true, force: true });

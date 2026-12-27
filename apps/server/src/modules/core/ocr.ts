@@ -53,9 +53,7 @@ function keyFor(secretsDirectory: string, provider: string): string | null {
 /** The reader this instance would use. Falls back to Mistral for an install
  *  set up before OCR had a slot of its own — that is what it was doing. */
 function ocrPrimary(secretsDirectory: string): EngineChoice | null {
-  const chosen = readEnginePair(secretsDirectory, "ocr").primary;
-  if (chosen) return chosen;
-  return keyFor(secretsDirectory, "mistral") ? { provider: "mistral" } : null;
+  return readEnginePair(secretsDirectory, "ocr").primary;
 }
 
 export function ocrEngineConnected(secretsDirectory: string): boolean {
@@ -86,7 +84,7 @@ export async function runOcr(
   if (!primary) throw new OcrNotConnectedError();
   const pair = {
     primary,
-    backup: primary.provider === "windows-ocr" ? null : readEnginePair(secretsDirectory, "ocr").backup,
+    backup: readEnginePair(secretsDirectory, "ocr").backup,
   };
   const read = await runWithBackup(
     pair,

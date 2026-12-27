@@ -312,7 +312,7 @@ describe("provider-settings", () => {
   // already answered. The picture slot learnt this the hard way — it used to be
   // written straight from the Cloudflare form, so saving a token switched
   // Drawing to Workers AI over the Owner's own choice, every single time.
-  it("fills an empty engine slot on connect and never overwrites a chosen one", () => {
+  it("keeps unassigned jobs empty when multiple capable accounts connect", () => {
     const dir = mkdtempSync(resolve(tmpdir(), "vaenyx-models-"));
     temporaryDirectories.push(dir);
     const stored = () =>
@@ -326,16 +326,14 @@ describe("provider-settings", () => {
     connectModelProvider({ secretsDirectory: dir }, "zhipu", {
       apiKey: "sk-z",
     });
-    expect(stored().imageOutput?.provider).toBe("zhipu");
-    expect(stored().vision?.provider).toBe("zhipu");
+    expect(stored().imageOutput).toBeUndefined();
+    expect(stored().vision).toBeUndefined();
 
-    // A second capable backend arrives. Both slots are answered already, so
-    // both stay where the Owner left them.
     connectModelProvider({ secretsDirectory: dir }, "openai", {
       apiKey: "sk-o",
     });
-    expect(stored().imageOutput?.provider).toBe("zhipu");
-    expect(stored().vision?.provider).toBe("zhipu");
+    expect(stored().imageOutput).toBeUndefined();
+    expect(stored().vision).toBeUndefined();
   });
 });
 
@@ -416,10 +414,6 @@ describe("connectModelProvider keeps what it was not given", () => {
   });
 });
 
-// Losing one provider must not take a whole capability out: the other three
-// engine slots already re-point to another connected backend, and Speaking
-// used to just empty instead — so the row went on showing an engine the
-// server had already dropped (Oskar's screenshot, 2026-08-07).
 describe("an engine slot survives losing its provider", () => {
   function secretsWith(connections: Record<string, unknown>): string {
     const dir = mkdtempSync(resolve(tmpdir(), "vaenyx-slots-"));
@@ -438,7 +432,7 @@ describe("an engine slot survives losing its provider", () => {
     ) as Record<string, { engine?: string; provider?: string }>;
   }
 
-  it("repairs a speaking slot aimed at a backend that cannot speak", () => {
+  it("never changes a voice assignment when adding another API", () => {
     // The shape an Owner was left in: a slot naming a connected backend this
     // build cannot ask for speech. (It was Workers AI at the time; Workers AI
     // can speak now, so the example moved to Groq, which cannot.)
@@ -448,42 +442,33 @@ describe("an engine slot survives losing its provider", () => {
       voiceOutput: { engine: "groq" },
     });
     connectModelProvider({ secretsDirectory: dir }, "mistral", {
-      apiKey: "any-connect-runs-the-repair",
+      apiKey: "fixture",
     });
-    expect(read(dir).voiceOutput?.engine).toBe("gemini");
+    expect(read(dir).voiceOutput?.engine).toBe("groq");
   });
 
-  it("empties the speaking slot when nobody left can speak", () => {
+  it("preserves a disconnected voice assignment for reconnection", () => {
     const dir = secretsWith({
       gemini: { apiKey: "AIza-real" },
       voiceOutput: { engine: "gemini" },
     });
     disconnectModelProvider({ secretsDirectory: dir }, "gemini");
-    expect(read(dir).voiceOutput).toBeUndefined();
+    expect(read(dir).voiceOutput?.engine).toBe("gemini");
   });
 
-  it("repairs a picture-reading slot aimed at a backend that cannot see", () => {
-    // The same shape as the Workers AI speaking case, and it really happened:
-    // an instance was left with vision pointing at a backend that has a key
-    // and cannot be asked to read a picture by this build.
-    //
-    // The fixture used to be Groq, which gained a vision model here on
-    // 2026-08-16 — so it moved to one that still cannot see today. The rule
-    // being held is unchanged: a key is not the same as being able to do
-    // this job, and a slot aimed at the wrong backend is repaired, not left
-    // to fail at the first photo.
+  it("leaves unsupported assignments visible for the owner", () => {
     const dir = secretsWith({
       cerebras: { apiKey: "csk-real" },
       gemini: { apiKey: "AIza-real" },
       vision: { provider: "cerebras" },
     });
     connectModelProvider({ secretsDirectory: dir }, "mistral", {
-      apiKey: "any-connect-runs-the-repair",
+      apiKey: "fixture",
     });
-    expect(read(dir).vision?.provider).toBe("gemini");
+    expect(read(dir).vision?.provider).toBe("cerebras");
   });
 
-  it("hands the picture-reading slot to another backend that can do it", () => {
+  it("never transfers vision to another account on disconnect", () => {
     // The same rule, where a second capable backend really exists today.
     const dir = secretsWith({
       gemini: { apiKey: "AIza-real" },
@@ -491,7 +476,7 @@ describe("an engine slot survives losing its provider", () => {
       vision: { provider: "gemini" },
     });
     disconnectModelProvider({ secretsDirectory: dir }, "gemini");
-    expect(read(dir).vision?.provider).toBe("openai");
+    expect(read(dir).vision?.provider).toBe("gemini");
   });
 });
 

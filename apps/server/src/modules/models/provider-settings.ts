@@ -9,10 +9,8 @@ import type { ModelProviderInfo } from "@vaenyx/contracts";
 
 import {
   readProviderConnections,
-  type ProviderConnection,
 } from "./connections.js";
 import { getModelRegistry, initModelRegistry } from "./registry.js";
-import { LOCAL_MEDIA } from "../core/local-media.js";
 
 interface KnownProvider {
   id: string;
@@ -176,21 +174,8 @@ export function listModelProviders(
   });
 }
 
-// Which connected backends can power each side engine (Oskar's unified
-// model, dev.162): keys live ONLY in the provider entries above; the three
-// engine slots (voice input / voice output / vision) are plain pointers —
-// empty slot = feature off, auto-filled once when a capable model connects,
-// changeable by hand any time. No hidden "auto" resolution.
-// 🔴 THESE LISTS MAY ONLY NAME BACKENDS THE ENGINE CODE CAN ACTUALLY CALL.
-// They drive two things — what the pickers offer, and where a slot re-points
-// when its provider goes away — so a name in here that the engine cannot use
-// does not fail politely: it silently hands the job to something that cannot
-// do it. That is precisely what happened when they were widened on
-// 2026-08-07 to what the BACKENDS can do (Workers AI has MeloTTS, Groq has
-// Orpheus, both real) rather than what VAENYX has built: the Owner's
-// Speaking slot re-pointed to Workers AI, which this codebase has no way to
-// ask for speech. Widening them for real means writing that call first.
-//
+// Only offer providers with implemented adapters. Changing credentials never
+// chooses a new provider for an existing or empty job.
 // The truth, checked against the code and held there by a test
 // (models.test.ts, "the capability lists match what the engines implement"):
 //   * hearing  — STT_ENGINES in core/voice.ts
@@ -253,115 +238,9 @@ export function providerCapabilities(id: string): string[] {
   return capabilities;
 }
 
-// Fill empty engine slots from connected capable providers, and clear slots
-// whose provider lost its key (falling back to another capable one when
-// possible). Returns whether anything changed.
-export function fillEngineDefaults(
-  connections: Record<string, ProviderConnection>,
-): boolean {
-  let changed = false;
-  const hasKey = (id: string) => Boolean(connections[id]?.apiKey);
-
-  const voiceProvider = connections.voice?.provider;
-  if (!voiceProvider) {
-    const pick = STT_CAPABLE_PROVIDERS.find(hasKey);
-    if (pick && !connections.voice) {
-      connections.voice = { provider: pick };
-      changed = true;
-    }
-  } else if (
-    // Loopback media has no API key. Retain the explicit choice even if
-    // the port is temporarily unavailable, so repair cannot switch providers.
-    voiceProvider !== LOCAL_MEDIA &&
-    (!STT_CAPABLE_PROVIDERS.includes(voiceProvider) || !hasKey(voiceProvider))
-  ) {
-    // Not capable OR no key: both leave the slot pointing at something that
-    // cannot do the job, and both are repaired the same way.
-    const pick = STT_CAPABLE_PROVIDERS.find(hasKey);
-    if (pick) connections.voice = { provider: pick };
-    else delete connections.voice;
-    changed = true;
-  }
-
-  const output = connections.voiceOutput;
-  if (!output?.engine) {
-    const pick = TTS_CAPABLE_PROVIDERS.find(hasKey);
-    if (pick) {
-      connections.voiceOutput = { engine: pick };
-      changed = true;
-    }
-  } else if (
-    output.engine !== "browser" &&
-    output.engine !== "local" &&
-    output.engine !== LOCAL_MEDIA &&
-    (!TTS_CAPABLE_PROVIDERS.includes(output.engine) || !hasKey(output.engine))
-  ) {
-    // Two ways to end up pointing at nothing usable: the provider lost its
-    // key, or the slot names a backend this build cannot ask for speech at
-    // all — which is how an instance was briefly left pointing at Workers AI.
-    // Both are repaired the same way, which is why the name is checked as
-    // well as the key.
-    //
-    // This used to empty the slot outright while the other three re-point to
-    // another capable backend, so losing one key took Speaking out completely
-    // and the row went on showing the engine it no longer had (Oskar's
-    // screenshot, 2026-08-07). It behaves like its siblings now, and only
-    // empties when there is genuinely nobody left. "browser" and "local"
-    // carry no key and are never touched here.
-    const pick = TTS_CAPABLE_PROVIDERS.find(hasKey);
-    if (pick) connections.voiceOutput = { engine: pick };
-    else delete connections.voiceOutput;
-    changed = true;
-  }
-
-  const visionProvider = connections.vision?.provider;
-  if (!visionProvider) {
-    const pick = VISION_CAPABLE_PROVIDERS.find(hasKey);
-    if (pick) {
-      connections.vision = { provider: pick };
-      changed = true;
-    }
-  } else if (
-    visionProvider !== LOCAL_MEDIA &&
-    visionProvider !== "qwen-local" &&
-    (!VISION_CAPABLE_PROVIDERS.includes(visionProvider) || !hasKey(visionProvider))
-  ) {
-    const pick = VISION_CAPABLE_PROVIDERS.find(hasKey);
-    if (pick) connections.vision = { provider: pick };
-    else delete connections.vision;
-    changed = true;
-  }
-
-  // The fourth slot, and it behaves like the other three: EMPTY fills, a set
-  // one is never overwritten. It used to be written straight from the Cloudflare
-  // connect form instead, which meant pasting a token — or opening Edit on a
-  // connected card and saving again — silently re-pointed Drawing at Workers AI
-  // over whatever the Owner had chosen on that row. "Vaenyx does not quietly
-  // switch to another model" is a promise both manuals make; connecting a
-  // backend adds one, and which one draws stays the Drawing row's answer.
-  const imageProvider = connections.imageOutput?.provider;
-  if (!imageProvider) {
-    const pick = IMAGE_CAPABLE_PROVIDERS.find(hasKey);
-    if (pick) {
-      connections.imageOutput = { provider: pick };
-      changed = true;
-    }
-  } else if (
-    imageProvider !== "sd-local" && (!IMAGE_CAPABLE_PROVIDERS.includes(imageProvider) ||
-    !hasKey(imageProvider))
-  ) {
-    const pick = IMAGE_CAPABLE_PROVIDERS.find(hasKey);
-    if (pick) connections.imageOutput = { provider: pick };
-    else delete connections.imageOutput;
-    changed = true;
-  }
-
-  return changed;
-}
-
-// One-time migration + repair, run at startup: keys that older builds stored
+// One-time migration, run at startup: keys that older builds stored
 // INSIDE the engine entries (voice.apiKey was a Groq key, voiceOutput.apiKey
-// a Gemini key) move to their real provider entries, then empty slots fill.
+// a Gemini key) move to their real provider entries.
 export function normalizeEngineConnections(config: {
   secretsDirectory: string;
 }): void {
@@ -392,7 +271,6 @@ export function normalizeEngineConnections(config: {
     };
     changed = true;
   }
-  if (fillEngineDefaults(connections)) changed = true;
   if (changed) writeConnections(config.secretsDirectory, connections);
 }
 
@@ -434,9 +312,9 @@ export function connectModelProvider(
     // backend's default" — and the form offers it as the first option.
     ...(input.model !== undefined ? { model: input.model } : {}),
   };
-  // A newly capable connection auto-fills any empty engine slot (voice
-  // input / voice output / vision) — Oskar's install-time expectation.
-  fillEngineDefaults(connections);
+  // Older installations with a key and no OCR slot already used Mistral.
+  // Keep that legacy choice without opting new accounts in.
+  if (id === "mistral" && !keep?.apiKey && nextKey && !connections.ocr) connections.ocr = {provider:"none"};
   writeConnections(config.secretsDirectory, connections);
   // Re-register so the new/updated connection takes effect immediately.
   initModelRegistry(config);
@@ -449,9 +327,6 @@ export function disconnectModelProvider(
   const connections = readProviderConnections(config.secretsDirectory);
   if (!(id in connections)) return;
   delete connections[id];
-  // Engine slots that pointed at the removed provider re-fill from another
-  // capable connection, or empty out.
-  fillEngineDefaults(connections);
   writeConnections(config.secretsDirectory, connections);
   initModelRegistry(config);
 }

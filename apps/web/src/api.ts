@@ -1590,7 +1590,7 @@ export function setVoiceInput(
 }
 
 export interface VoiceOutputStatus {
-  engine: "none" | "browser" | "gemini" | "local";
+  engine: "none" | "browser" | "gemini" | "local" | "workersai";
   connected: boolean;
   voice: string | null;
   zhVoice?: string;
@@ -1634,19 +1634,19 @@ export interface SpokenClip {
   } | null;
 }
 
-export type VoiceProbe = EngineChoiceValue & { side: "primary" | "backup" };
+export type VoiceProbe = EngineChoiceValue & { draft?: boolean; side: "primary" | "backup" };
 function voiceProbeHeader(probe: VoiceProbe) {
   return { "x-vaenyx-voice-test": encodeURIComponent(JSON.stringify(probe)) };
 }
 
 export function synthesizeSpeech(
   text: string,
-  options?: { previewLocal: true } | { probe: VoiceProbe },
+  options?: { previewLocal: true } | { browserFailed:true } | { probe: VoiceProbe },
 ): Promise<SpokenClip> {
   return requestJson<SpokenClip>("/v1/voice/speak", {
     method: "POST",
     ...(options && "probe" in options ? { headers: { "content-type": "application/json", ...voiceProbeHeader(options.probe) } } : {}),
-    body: JSON.stringify({ text, ...(options && "previewLocal" in options ? options : {}) }),
+    body: JSON.stringify({ text, ...(options && !("probe" in options) ? options : {}) }),
   });
 }
 
@@ -2431,10 +2431,11 @@ export function runCapabilityTest(
   /** Which side of the row to test; that side runs alone. */
   side?: "primary" | "backup",
   candidate?: string,
+  draft?: EngineChoiceValue,
 ): Promise<CapabilityTestResult> {
   return requestJson<CapabilityTestResult>(
     `/v1/capability-test/${encodeURIComponent(capability)}?lang=${encodeURIComponent(lang)}${side ? `&side=${side}` : ""}${candidate ? "&candidate=" + encodeURIComponent(candidate) : ""}`,
-    { method: "POST", body: JSON.stringify({}) },
+    { method: "POST", body: JSON.stringify(draft ? {draft} : {}) },
   );
 }
 
@@ -2923,10 +2924,11 @@ export function setEngineChoice(
   slot: string,
   which: "primary" | "backup",
   choice: EngineChoiceValue | null,
+  allowRemoteBackup = false,
 ): Promise<EnginePairValue> {
   return requestJson<EnginePairValue>(
     `/v1/engines/${encodeURIComponent(slot)}`,
-    { method: "POST", body: JSON.stringify({ which, choice }) },
+    { method: "POST", body: JSON.stringify({ which, choice, ...(allowRemoteBackup ? {allowRemoteBackup} : {}) }) },
   );
 }
 

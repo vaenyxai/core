@@ -431,3 +431,45 @@
   .cap-group .engine-pair-row > :is(.picker, .engine-pair-follow-inline) { grid-column: 1 / -1; }
   .cap-group .engine-pair-test { grid-area: 1 / 2; }
 }
+
+.assign-top,.assign-actions,.assign-line,.assign-path,.assign-library .model-card-actions {
+  display:flex; align-items:center; gap:6px; flex-wrap:wrap;
+}
+.assign-top {justify-content:space-between; margin-bottom:10px}
+.assign-top .ai-hint {margin:0}
+.assign-library summary {cursor:pointer; padding:10px 0; font-weight:600}
+.assign-library[open] {width:100%; padding:0 12px 10px; background:var(--bg-raised);border-radius:12px}
+.assign-library .model-card-actions {justify-content:flex-start; margin:4px 0}
+.assign-library .picker {min-width:0; flex:1 1 200px}
+.ai-settings .engine-pair .engine-pair-side {gap:4px;padding-block:4px}
+.ai-settings .assign-line {gap:8px; min-height:44px}
+.assign-line strong {min-width:5.75em; font-size:.9rem}
+.assign-line>span {flex:1 1 100px; min-width:0; overflow-wrap:anywhere}
+.assign-actions {margin-left:auto; gap:4px}
+.ai-settings .assign-actions button,.ai-settings .assign-library .model-card-actions > button {
+  min-height:44px; padding:5px 11px; font-size:.9rem; border-radius:12px; background:transparent; border:1px solid var(--border); color:var(--text); cursor:pointer;
+}
+.ai-settings .assign-actions button.assign-save {background:var(--accent);color:var(--on-accent,#201916)}
+.assign-actions button:hover:not(:disabled) {background:var(--bg-raised); border-color:var(--accent)}
+.assign-actions button:disabled {opacity:.5;cursor:default}
+.assign-actions button:active:not(:disabled) {transform:scale(.97)}
+.assign-editor {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center}
+.assign-path,.assign-editor label,.assign-editor small[role] {grid-column:1/-1}
+.assign-editor .assign-actions {grid-column:2}
+.assign-editor .picker-button {font-size:var(--fs-sm)}
+.assign-editor:has(input) small {grid-column:1/-1}
+.assign-library small {display:block;margin:4px 0}
+.assign-editor label {font-size:var(--fs-sm)}
+.assign-editor label input {margin-right:8px;accent-color:var(--accent)}
+@media(max-width:600px){
+  .assign-editor {grid-template-columns:minmax(0,1fr)}
+  .assign-editor .assign-actions {grid-column:1}
+}
+.assign-editor small:empty {display:none}
+.assign-editor small,.assign-line small,.assign-library small {opacity:.8;overflow-wrap:anywhere}
+.assign-path .picker {flex:1 1 135px;min-width:0}
+.assign-path .picker:last-child {flex-grow:1.5}
+@media(max-width:600px){
+  .assign-line .assign-actions {flex-basis:100%;justify-content:flex-end}
+  .assign-path .picker {flex-basis:100%}
+}

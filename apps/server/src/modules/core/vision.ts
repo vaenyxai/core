@@ -152,8 +152,8 @@ export const VISION_CANDIDATES = [
 ] as const;
 
 // The vision slot is a plain pointer at a connected provider (Oskar's
-// unified model, dev.162): empty = camera off, auto-filled once when a
-// capable model connects (fillEngineDefaults), repointable here. Keys live
+// unified model, dev.162): empty = camera off. The owner assigns the
+// provider independently of its credentials. Keys live
 // only in the Models connections.
 export type VisionEngineChoice =
   | "none"
@@ -296,7 +296,6 @@ export async function askVisionModel(
   // Owner watch a backoff ladder; with no backup, the ladder is all there
   // is, so it still climbs into the seconds a per-minute quota needs.
   const pair = readEnginePair(secretsDirectory, "vision");
-  if (pair.primary?.provider === LOCAL_VISION) pair.backup = null;
   // Named for THIS capability, not "some engine": a refusal has to tell the
   // Owner which thing is not connected (held by capability-gate.test.ts).
   if (!pair.primary) throw new Error("VISION_NOT_CONNECTED");
@@ -393,6 +392,7 @@ async function askVisionModelOnce(
       prompt,
       image.toString("base64"),
       mimeType,
+      choice.model,
     );
     return {
       engine: candidate.id,

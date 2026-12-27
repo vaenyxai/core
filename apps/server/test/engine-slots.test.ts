@@ -384,3 +384,22 @@ describe("following the main model (Oskar, 2026-09-05)", () => {
     ).toThrow("MAIN_CANNOT_FOLLOW_ITSELF");
   });
 });
+
+it("never activates a stale media backup or hands local data to an unconfirmed provider",async()=>{
+  const dir=secrets({vision:{provider:"qwen-local"},visionBackup:{provider:"openai"}});
+  const run=async (choice:{provider:string})=>{
+    if(choice.provider==="qwen-local") throw new Error("LOCAL_VISION_FAILED");
+    return choice.provider;
+  };
+  await expect(runWithBackup(readEnginePair(dir,"vision"),run,"en")).rejects.toThrow("LOCAL_VISION_FAILED");
+  writeEngineChoice(dir,"vision","backup",{provider:"groq"},true);
+  expect((await runWithBackup(readEnginePair(dir,"vision"),run,"en")).value).toBe("groq");
+  expect(readEnginePair(dir,"vision").primary?.provider).toBe("qwen-local");
+});
+
+it("shows the legacy OCR default but preserves an explicit Off",()=>{
+  const dir=secrets({mistral:{apiKey:"fixture"}});
+  expect(readEnginePair(dir,"ocr").primary?.provider).toBe("mistral");
+  writeEngineChoice(dir,"ocr","primary",null);
+  expect(readEnginePair(dir,"ocr").primary).toBeNull();
+});

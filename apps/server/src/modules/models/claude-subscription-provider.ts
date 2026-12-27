@@ -148,6 +148,7 @@ export async function claudeSubscriptionVision(
   promptText: string,
   imageBase64: string,
   mediaType: string,
+  model?: string,
 ): Promise<string> {
   const auth = resolveClaudeSubscriptionAuth(secretsDirectory);
   if (!auth.token && !auth.machineLogin) {
@@ -178,30 +179,37 @@ export async function claudeSubscriptionVision(
     };
   })();
 
-  const sdk = await loadClaudeSdk();
-  const stream = sdk.query({
-    prompt: input,
-    options: {
-      allowedTools: [],
-      disallowedTools: DENIED_TOOLS,
-      cwd: jail,
-      env: cleanChildEnvironment(auth.token),
-      maxTurns: 1,
-      mcpServers: {},
-      settingSources: [],
-      systemPrompt: "You are an image-reading tool. You have no tools.",
-    },
-  });
   let answer = "";
-  for await (const message of stream) {
-    if (message.type === "result") {
-      // A vision call is Vaenyx's own spend, same as chat.
-      noteCoreUsage("claude-cli");
-      if (message.subtype === "success") answer = message.result;
-      else
-        throw new Error(`VISION_DESCRIBE_FAILED:claude-sub:${message.subtype}`);
+  const reported = new Set<string>();
+  try {
+    const sdk = await loadClaudeSdk(model);
+    const stream = sdk.query({
+      prompt: input,
+      options: {
+        ...(model ? {model} : {}),
+        allowedTools: [],
+        disallowedTools: DENIED_TOOLS,
+        cwd: jail,
+        env: cleanChildEnvironment(auth.token),
+        maxTurns: 1,
+        mcpServers: {},
+        settingSources: [],
+        systemPrompt: "You are an image-reading tool. You have no tools.",
+      },
+    });
+    for await (const message of stream) {
+      if (message.type==="assistant" && message.message.model) reported.add(message.message.model);
+      if (message.type === "result") {
+        for (const id of Object.keys((message as {modelUsage?:Record<string,unknown>}).modelUsage ?? {})) reported.add(id);
+        // A vision call is Vaenyx's own spend, same as chat.
+        noteCoreUsage("claude-cli");
+        if (message.subtype === "success") answer = message.result;
+        else
+          throw new Error(`VISION_DESCRIBE_FAILED:claude-sub:${message.subtype}`);
+      }
     }
-  }
+  } finally { rmSync(jail,{recursive:true,force:true}); }
+  if (model?.startsWith("claude-") && ![...reported].some(id=>id.replace(/\[1m\]$/,"")===model.replace(/\[1m\]$/,""))) throw new Error("VISION_DESCRIBE_FAILED:claude-sub:model-mismatch");
   if (!answer.trim())
     throw new Error("VISION_DESCRIBE_FAILED:claude-sub:empty");
   return answer.trim();

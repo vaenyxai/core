@@ -119,6 +119,7 @@ function storedProvider(
   return value ? value : undefined;
 }
 
+const privateMedia = ["windows-ocr", "qwen-local", "sd-local"];
 export function describeEnginePair(
   secretsDirectory: string,
   slot: EngineSlot,
@@ -133,6 +134,10 @@ export function describeEnginePair(
     return { ...main, follows: { primary: false, backup: false } };
   }
   const rawPrimary = storedProvider(connections, slot, field);
+  if (slot === "ocr" && !connections.ocr && connections.mistral?.apiKey) connections.ocr = {provider:"mistral"};
+  // Ignore stale, unapproved backups from before local processing supported opt-in.
+  if (rawPrimary && privateMedia.includes(rawPrimary) && connections[backupKey(slot)]?.approvedForLocal !== rawPrimary) delete connections[backupKey(slot)];
+  if (slot==="voiceOutput" && rawPrimary==="browser" && connections.voiceOutputBackup?.approvedForLocal!=="browser") delete connections.voiceOutputBackup;
   const rawBackup = storedProvider(connections, backupKey(slot), field);
   // Text is chat and every other written job; it cannot be off, so "nothing
   // chosen" means "follow". Every other row keeps "nothing chosen" = off.
@@ -165,6 +170,7 @@ export function writeEngineChoice(
   slot: EngineSlot,
   which: "primary" | "backup",
   choice: EngineChoice | null,
+  allowRemoteBackup = false,
 ): EnginePair {
   const connections = readProviderConnections(secretsDirectory);
   // The main model is what the others follow; it cannot follow itself.
@@ -187,6 +193,7 @@ export function writeEngineChoice(
     return readEnginePair(secretsDirectory, slot);
   }
   const key = which === "primary" ? slot : backupKey(slot);
+  const before = storedProvider(connections, slot, slotField(slot));
   if (!choice) {
     // A row that follows the main model inherits its backup when it has none
     // of its own, and Text follows by default — so "no backup" on those rows
@@ -198,18 +205,29 @@ export function writeEngineChoice(
       connections[key] = { ...connections[key], [slotField(slot)]: "none" };
       delete connections[key].model;
     } else {
-      delete connections[key];
+      if (slot === "ocr" && which === "primary") connections[key] = {provider:"none"};
+      else delete connections[key];
       if (which === "primary") delete connections[backupKey(slot)];
     }
   } else {
     // The slot entry keeps whatever else lived on it (the Owner's chosen
     // voices, above all) — only the pointer and the model are replaced.
     const next: ProviderConnection = { ...connections[key] };
+    delete next.approvedForLocal;
+    if (which === "backup" && before && privateMedia.includes(before)) {
+      if (!allowRemoteBackup || choice.provider === FOLLOW_MAIN) throw new Error("REMOTE_BACKUP_CONSENT_REQUIRED");
+      next.approvedForLocal = before;
+    }
+    if (slot==="voiceOutput" && which==="backup" && before==="browser") {
+      if (!allowRemoteBackup && choice.provider!=="local") throw new Error("REMOTE_BACKUP_CONSENT_REQUIRED");
+      next.approvedForLocal="browser";
+    }
     next[slotField(slot)] = choice.provider;
     if (choice.model) next.model = choice.model;
     else delete next.model;
     connections[key] = next;
-    if (which === "primary" && ["windows-ocr", "qwen-local", "sd-local"].includes(choice.provider)) delete connections[backupKey(slot)];
+    const localSpeech = slot==="voiceOutput" && ["browser","local"].includes(choice.provider);
+    if (which === "primary" && before !== choice.provider && (privateMedia.includes(choice.provider) || localSpeech)) delete connections[backupKey(slot)];
   }
   writeProviderConnections(secretsDirectory, connections);
   return readEnginePair(secretsDirectory, slot);
@@ -296,7 +314,7 @@ export function deservesBackup(raw: unknown): boolean {
     // so it needs naming: "three requests a minute, wait eight seconds" is a
     // could-not-answer if anything ever was.
     /RATE_LIMITED/i.test(message) ||
-    /NOT_CONNECTED|NO_KEY|EMPTY_RESPONSE/i.test(message)
+    /NOT_CONNECTED|NO_KEY|EMPTY_RESPONSE|^LOCAL_(VISION|DRAWING)_FAILED$|^WINDOWS_OCR_(FAILED|LANGUAGE_MISSING)$/i.test(message)
   );
 }
 
@@ -332,7 +350,7 @@ export async function runWithBackup<T>(
     };
   } catch (error) {
     const backup = pair.backup;
-    if (!backup || !deservesBackup(error)) throw error;
+    if (!backup || (pair.primary.provider === backup.provider && pair.primary.model === backup.model) || !deservesBackup(error)) throw error;
     // Same job, the Owner's OWN second choice. If this one fails too, its
     // error is what surfaces — the Owner sees the real end of the road.
     const explained = explainEngineFailure(error, lang);

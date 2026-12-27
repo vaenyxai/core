@@ -21,7 +21,6 @@ import {
   type EngineRunNote,
 } from "../models/engine-slots.js";
 import {
-  fillEngineDefaults,
   writeConnections,
 } from "../models/provider-settings.js";
 
@@ -230,9 +229,6 @@ export function getImageEngineStatus(secretsDirectory: string): {
 // Owner had chosen there, without a word. Both manuals promise the opposite:
 // Vaenyx does not quietly switch to another model.
 //
-// So this one only ever stores credentials. Whether the new connection ends up
-// drawing is `fillEngineDefaults`' answer, and it fills the slot only while it
-// is empty — the same rule the voice and vision slots have always followed.
 export async function connectWorkersAi(
   secretsDirectory: string,
   apiKey?: string,
@@ -267,7 +263,6 @@ export async function connectWorkersAi(
     // it up — one login, available to whichever slot wants it.
     baseUrl: `${CLOUDFLARE_API}/accounts/${accountId}/ai/v1`,
   };
-  fillEngineDefaults(connections);
   writeConnections(secretsDirectory, connections);
 }
 
@@ -398,7 +393,6 @@ export async function generateImage(
   }
   const pair = readEnginePair(secretsDirectory, "imageOutput");
   if (!pair.primary) throw new Error("IMAGE_NOT_CONNECTED");
-  if (pair.primary.provider === LOCAL_DRAWING) pair.backup = null;
   const drawn = await runWithBackup(
     pair,
     (choice) => drawWith(choice, secretsDirectory, dataDirectory, prompt),

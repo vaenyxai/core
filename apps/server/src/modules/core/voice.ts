@@ -1,8 +1,6 @@
 // Voice engines, unified model (Oskar, dev.162): API keys live ONLY in the
 // Models connections; the voice slots here are plain POINTERS at a provider.
-// Empty slot = feature off. A slot fills automatically when a capable model
-// connects (fillEngineDefaults) and can be repointed by hand any time — no
-// hidden "auto" resolution, no keys stored per engine.
+// Empty slot = feature off. Connection changes never assign a voice.
 //
 // Speech-to-text runs on Whisper (Groq's fast chips or OpenAI); audio flows
 // browser → this local server → the provider (keys never reach the browser).
@@ -359,13 +357,14 @@ function wavFromPcm(pcm: Buffer, sampleRate = 24_000): Buffer {
   return Buffer.concat([header, pcm]);
 }
 
-export type VoiceProbe = { side: "primary" | "backup"; provider: string; model?: string };
+export type VoiceProbe = { draft?: boolean; side: "primary" | "backup"; provider: string; model?: string };
 
-// A test can narrow a saved pair, never nominate a different backend.
+// A draft approved by the route runs alone. Normal tests use the saved pair.
 // Resolve after recording so a stale browser cannot test a changed selection.
 function voicePair(directory: string, slot: "voice" | "voiceOutput", probe?: VoiceProbe) {
   const pair = readEnginePair(directory, slot);
   if (!probe) return pair;
+  if (probe.draft) return {primary:{provider:probe.provider,model:probe.model}, backup:null};
   const selected = pair[probe.side];
   if (!selected || selected.provider !== probe.provider ||
       (selected.model ?? "") !== (probe.model ?? "")) {
@@ -386,6 +385,7 @@ export async function synthesizeSpeech(
      *  Speaking row's engine offers. The engine itself never changes. */
     voice?: { gemini?: string; en?: string; zh?: string } | null;
     previewLocal?: true;
+    browserFailed?:true;
     probe?: VoiceProbe;
   } = {},
 ): Promise<{ audioId: string; note: EngineRunNote }> {
@@ -397,6 +397,12 @@ export async function synthesizeSpeech(
   }
   const pair = voicePair(secretsDirectory, "voiceOutput", options.probe);
   if (!pair.primary) throw new Error("VOICE_OUTPUT_NOT_CONNECTED");
+  // A device voice never enters server synthesis until the browser reports a failure.
+  if (pair.primary.provider==="browser" || options.browserFailed) {
+    if (pair.primary.provider!=="browser" || !options.browserFailed || !pair.backup ||
+        readProviderConnections(secretsDirectory).voiceOutputBackup?.approvedForLocal!=="browser")
+      throw new Error("VOICE_OUTPUT_NOT_CONNECTED");
+  }
   // Speaking is where a stand-in pays for itself fastest: Gemini's free tier
   // allows THREE speech requests a minute (measured 2026-08-07), so a family
   // reading a few replies aloud hits the wall in ordinary use.
@@ -627,7 +633,7 @@ export async function transcribeVoice(
 ): Promise<string> {
   const pair = voicePair(secretsDirectory, "voice", probe);
   if (
-    !isLocalMedia(pair.primary) &&
+    !pair.backup && !isLocalMedia(pair.primary) &&
     !resolveVoiceChoice(secretsDirectory, pair.primary)
   ) {
     throw new Error("VOICE_NOT_CONNECTED");
