@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
 
+test.use({ viewport: { width: 1440, height: 960 }, deviceScaleFactor: 2 });
+
 // A throwaway owner and synthetic providers. No catalogue, model or mailbox call.
 test("AI settings separate assignments, provider management and personal app access", async ({
   page,
@@ -184,8 +186,35 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(page.getByRole("combobox",{name:"Choose App"})).toHaveCount(0);
   await expect(button("Generate And Copy Code")).toBeEnabled();
   await page.locator(".door-app-head").first().click();
-  await button("Rename").click();
+  const tools = page.locator(".pair-tools");
+  await expect(tools).not.toContainText("Registered Name");
+  const rename = button("Rename");
+  const disconnect = button("Disconnect");
+  expect((await rename.boundingBox()).y).toEqual((await disconnect.boundingBox()).y);
+  expect((await page.locator(".pair-rows").boundingBox()).height).toBeLessThan(60);
+  await disconnect.click();
+  await expect(button("Confirm Disconnect")).toBeVisible();
+  await tools.getByRole("button", { name: "Cancel", exact:true }).click();
+  await rename.click();
   await page.locator(".ai-label input").fill("Work Mail");
+  await expect(disconnect).toBeHidden();
+  const refresh = button("Refresh Apps");
+  const listPath = "**/v1/app-profiles";
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  await page.route(listPath, async (route) => {
+    await gate;
+    await route.abort("failed");
+  }, { times: 1 });
+  await refresh.click();
+  await expect(button("Refreshing…")).toBeDisabled();
+  release();
+  await expect(page.getByText("Could not refresh apps. Try again.")).toBeVisible();
+  await expect(refresh).toBeEnabled();
+  await expect(page.locator(".ai-label input")).toHaveValue("Work Mail");
+  await refresh.click();
+  await expect(button("Refreshed")).toBeVisible();
+  await expect(page.getByText("Could not refresh apps. Try again.")).toHaveCount(0);
   await button("Capabilities").click();
   await button("App Relay").click();
   await expect(page.locator(".ai-label input")).toHaveValue("Work Mail");
@@ -205,10 +234,18 @@ test("AI settings separate assignments, provider management and personal app acc
       enabled: true,
       personalEngine: "openai-cli",
     },
+    { kind: "relay", id: "calendar", name: "Calendar", enabled: true },
+    { kind: "relay", id: "notes", name: "Notes", enabled: true },
   ]);
   await button("Refresh Apps").click();
   await page.getByText("example.test · 12345678", { exact: true }).click();
   await expect(button("Disconnect")).toBeVisible();
+  await expect(page.locator(".pair-count")).toHaveText("3");
+  await expect(button("Refreshed")).toBeVisible();
+  await expect(refresh).toBeVisible();
+  await page.mouse.move(0,0);
+  await page.screenshot({ path: info.outputPath("desktop.png") });
+  await page.locator(".ai-apps").screenshot({ path: info.outputPath("relay-panel.png") });
   await expect(button("Manage Providers")).toHaveCount(0);
   await expect(page.locator(".door-key-row")).toHaveCount(0);
   await page
@@ -297,6 +334,8 @@ test("AI settings separate assignments, provider management and personal app acc
   await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{value:{writeText:async()=>{}}}));
   await button("生成并复制连接码").click();
   await expect(page.getByText("已复制，去 App 粘贴连接码。")).toBeVisible();
+  await button("复制连接码").click();
+  await expect(page.getByText("已复制连接码", {exact:true})).toBeVisible();
   await button("显示二维码").click();
   await expect(page.getByRole("img",{name:"连接码",exact:true})).toBeVisible();
   await expect(page.locator("body")).not.toContainText("VX2.synthetic");

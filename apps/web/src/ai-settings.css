@@ -50,8 +50,7 @@
 }
 .ai-settings .ai-hint,
 .ai-apps p,
-.ai-connect ol,
-.ai-label {
+.ai-connect ol {
   margin: 6px 0;
   font-size: var(--fs-sm);
   color: var(--text-muted);
@@ -239,26 +238,12 @@
 .ai-settings .model-cards {
   grid-template-columns: minmax(0, 1fr);
 }
-.ai-relay-head,
-.ai-label,
-.ai-label form {
+.ai-relay-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-}
-.ai-label form,
-.ai-label label {
-  flex: 1 1 100%;
-  min-width: 0;
-}
-.ai-label input {
-  display: block;
-  margin-top: 6px;
-}
-.ai-label form {
-  justify-content: flex-start;
 }
 .ai-connect {
   margin: 14px 0 22px;

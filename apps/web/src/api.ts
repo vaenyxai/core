@@ -1443,8 +1443,8 @@ export async function deleteVaenyxMeCandidate(
   );
 }
 
-export function fetchAppProfiles(): Promise<AppProfile[]> {
-  return requestJson<AppProfile[]>("/v1/app-profiles");
+export function fetchAppProfiles(signal?: AbortSignal): Promise<AppProfile[]> {
+  return requestJson<AppProfile[]>("/v1/app-profiles", { signal, cache: "no-store" });
 }
 
 export function renameRelayApp(id: string, displayName: string | null) {

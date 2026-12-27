@@ -1,32 +1,11 @@
 import { RelayAddress } from "./RelayAddress";
-import { useEffect, useState, type ReactNode } from "react";
-import type { AppProfile } from "@vaenyx/contracts";
-import { fetchAppProfiles, deleteAppProfile } from "./api";
+import { useState, type ReactNode } from "react";
+import { useRelayApps, owner, type Code } from "./useRelayApps";
+import { showSavedToast } from "./toast.js";
+import { deleteAppProfile } from "./api";
 import { RelayLabel } from "./RelayLabel";
 import "./app-relay-pair.css";
 
-type List = { legacy: string[]; tested: string[] };
-type Code = { code: string; expires: number };
-async function owner<T>(body?: unknown, suffix = ""): Promise<T> {
-  const r = await fetch("/v1/app-profiles/pair" + suffix, {
-    cache: "no-store",
-    redirect: "error",
-    credentials: "same-origin",
-    ...(body
-      ? {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-vaenyx-action": "1",
-          },
-          body: JSON.stringify(body),
-        }
-      : {}),
-  });
-  const data = await r.json();
-  if (!r.ok) throw new Error(data.error);
-  return data;
-}
 export function AppRelayPair({
   zh,
   enabled,
@@ -37,80 +16,48 @@ export function AppRelayPair({
   qr: (value: string) => ReactNode;
 }) {
   const t = (cn: string, en: string) => (zh ? cn : en);
-  const [data, setData] = useState<List>();
-  const [apps, setApps] = useState<AppProfile[]>([]);
-  const [pending, setPending] = useState<Code>();
+  const {
+    data,
+    apps,
+    setApps,
+    pending,
+    setPending,
+    reload,
+    failed,
+    status,
+    loading,
+  } = useRelayApps(zh, enabled);
   const [copied, setCopied] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [action, setAction] = useState<
+    "generate" | "copy" | "disconnect" | null
+  >(null);
+  const busy = action !== null;
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [revision, refresh] = useState(0);
   const [showQr, setShowQr] = useState(false);
-  useEffect(() => {
-    let active = true;
-    let timer: number | undefined;
-    async function load() {
-      try {
-        const [info, all] = await Promise.all([
-          owner<List>(),
-          fetchAppProfiles(),
-        ]);
-        if (!active) return;
-        const connected = all.filter((p) => p.kind === "relay");
-        setApps(connected);
-        setData(info);
-        if (
-          pending &&
-          connected.some(
-            (p) =>
-              !info.legacy.includes(p.id) &&
-              !apps.some((old) => old.id === p.id),
-          )
-        ) {
-          setPending(undefined);
-          return;
-        }
-      } catch {
-        if (active)
-          setError(
-            zh
-              ? "无法读取连接，请重试。"
-              : "Could not load connections. Retry.",
-          );
-      }
-      if (active && pending) timer = window.setTimeout(() => void load(), 3000);
+  async function copy(item: Code, manual = false) {
+    if (manual) {
+      setAction("copy");
+      setError("");
     }
-    void load();
-    const onFocus = () => {
-      if (!pending) void load();
-    };
-    window.addEventListener("focus", onFocus);
-    const expiry = pending
-      ? window.setTimeout(
-          () => setPending(undefined),
-          Math.max(0, pending.expires - Date.now()),
-        )
-      : undefined;
-    return () => {
-      window.removeEventListener("focus", onFocus);
-      active = false;
-      window.clearTimeout(timer);
-      window.clearTimeout(expiry);
-    };
-  }, [revision, pending, zh]);
-  useEffect(() => {
-    if (!enabled) setPending(undefined);
-  }, [enabled]);
-  async function copy(item: Code) {
     try {
       await navigator.clipboard.writeText(item.code);
       setCopied(true);
+      if (manual) showSavedToast(t("已复制连接码", "Code copied"));
     } catch {
       setCopied(false);
+      setError(
+        t(
+          "无法复制，请允许剪贴板访问后重试，或扫码连接。",
+          "Copy failed. Allow clipboard access and retry, or scan the QR code.",
+        ),
+      );
+    } finally {
+      if (manual) setAction(null);
     }
   }
   async function generate() {
-    setBusy(true);
+    setAction("generate");
     setError("");
     setShowQr(false);
     setPending(undefined);
@@ -138,7 +85,7 @@ export function AppRelayPair({
               ),
       );
     } finally {
-      setBusy(false);
+      setAction(null);
     }
   }
   async function remove(id: string) {
@@ -146,7 +93,7 @@ export function AppRelayPair({
       setConfirm(id);
       return;
     }
-    setBusy(true);
+    setAction("disconnect");
     setError("");
     try {
       if (id === "previous")
@@ -157,7 +104,8 @@ export function AppRelayPair({
       else await deleteAppProfile(id);
       setPending(undefined);
 
-      refresh((n) => n + 1);
+      showSavedToast(t("已断开连接", "Disconnected"));
+      reload();
     } catch {
       setError(
         t(
@@ -167,7 +115,7 @@ export function AppRelayPair({
       );
     } finally {
       setConfirm("");
-      setBusy(false);
+      setAction(null);
     }
   }
   function disconnect(id: string, label: string) {
@@ -179,12 +127,17 @@ export function AppRelayPair({
           className="door-copy pair-remove"
           onClick={() => void remove(id)}
         >
-          {confirm === id ? t("确定断开", "Confirm Disconnect") : label}
+          {confirm === id
+            ? action === "disconnect"
+              ? t("正在断开…", "Disconnecting…")
+              : t("确定断开", "Confirm Disconnect")
+            : label}
         </button>
         {confirm === id && (
           <button
             className="door-copy"
             type="button"
+            disabled={busy}
             onClick={() => setConfirm("")}
           >
             {t("取消", "Cancel")}
@@ -204,12 +157,14 @@ export function AppRelayPair({
             disabled={busy}
             onClick={() => void generate()}
           >
-            {t("生成并复制连接码", "Generate And Copy Code")}
+            {action === "generate"
+              ? t("正在生成…", "Generating…")
+              : t("生成并复制连接码", "Generate And Copy Code")}
           </button>
           <p>
             {t(
               "只粘贴到你信任的 App。5 分钟内可用一次，连接后可使用主订阅。",
-              "Paste only in a trusted app to grant access to your main subscription. Single use within 5 minutes.",
+              "Grants main subscription access. Trusted apps only. One use within 5 minutes.",
             )}
           </p>
           {pending && (
@@ -220,19 +175,23 @@ export function AppRelayPair({
                       "已复制，去 App 粘贴连接码。",
                       "Copied. Paste the code into your app.",
                     )
-                  : t("点击下方复制连接码。", "Copy the code below.")}
+                  : t("连接码已生成。", "Code ready.")}
               </strong>
               <div className="pair-actions">
                 <button
                   className="door-copy"
                   type="button"
-                  onClick={() => void copy(pending)}
+                  disabled={busy}
+                  onClick={() => void copy(pending, true)}
                 >
-                  {t("复制连接码", "Copy Code")}
+                  {action === "copy"
+                    ? t("正在复制…", "Copying…")
+                    : t("复制连接码", "Copy Code")}
                 </button>
                 <button
                   className="door-copy"
                   type="button"
+                  aria-expanded={showQr}
                   onClick={() => setShowQr(!showQr)}
                 >
                   {showQr
@@ -247,50 +206,101 @@ export function AppRelayPair({
       )}
       {error && <p role="alert">{error}</p>}
       <div className="ai-relay-head">
-        <h3>{t("已连接的 App", "Connected Apps")}</h3>
+        <h3>
+          {t("已连接的 App", "Connected Apps")}
+          {data && <span className="pair-count">{apps.length}</span>}
+        </h3>
         <button
           type="button"
-          className="door-copy"
+          className="door-copy pair-refresh"
+          disabled={busy || status === "loading" || loading}
+          aria-busy={status === "loading" || loading}
+          aria-live="polite"
           onClick={() => {
             setError("");
-            refresh((n) => n + 1);
+            reload(true);
           }}
         >
-          {t("刷新列表", "Refresh Apps")}
+          {status === "done" ? (
+            <>
+              <span aria-hidden="true">✓</span>
+              {t("已刷新", "Refreshed")}
+            </>
+          ) : (
+            <>
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6" />
+              </svg>
+              {loading
+                ? t("读取中…", "Loading…")
+                : status === "loading"
+                  ? t("刷新中…", "Refreshing…")
+                  : t("刷新列表", "Refresh Apps")}
+            </>
+          )}
         </button>
       </div>
+      {failed && (
+        <p role="alert">
+          {t("刷新失败，请重试。", "Could not refresh apps. Try again.")}
+        </p>
+      )}
       {data && !apps.length && (
         <p>{t("还没有连接 App。", "No connected apps yet.")}</p>
       )}
       <div className="pair-rows">
         {apps.map((p) => (
-          <details key={p.id} className="door-app">
+          <details
+            key={p.id}
+            className="door-app"
+            onToggle={(e) => {
+              if (!e.currentTarget.open && confirm === p.id && !busy)
+                setConfirm("");
+            }}
+          >
             <summary className="door-app-head">
               <span
                 className={enabled && p.enabled ? "pair-dot" : "pair-dot off"}
               />
               <span>
                 {p.displayName || p.name}
-                {p.displayName && <small>{p.name}</small>}
+                {p.displayName && p.name !== p.displayName && (
+                  <small>{p.name}</small>
+                )}
               </span>
               {data?.legacy.includes(p.id) && (
                 <small>{t("旧连接", "Previous")}</small>
               )}
             </summary>
-            <RelayLabel
-              zh={zh}
-              profile={p}
-              onChange={(name) =>
-                setApps((rows) =>
-                  rows.map((r) =>
-                    r.id === p.id
-                      ? { ...r, displayName: name ?? undefined }
-                      : r,
-                  ),
-                )
-              }
-            />
-            {disconnect(p.id, t("断开连接", "Disconnect"))}
+            <div className="pair-tools">
+              {confirm !== p.id && (
+                <RelayLabel
+                  disabled={busy}
+                  zh={zh}
+                  profile={p}
+                  onChange={(name) =>
+                    setApps((rows) =>
+                      rows.map((r) =>
+                        r.id === p.id
+                          ? { ...r, displayName: name ?? undefined }
+                          : r,
+                      ),
+                    )
+                  }
+                />
+              )}
+              {disconnect(p.id, t("断开连接", "Disconnect"))}
+            </div>
           </details>
         ))}
       </div>

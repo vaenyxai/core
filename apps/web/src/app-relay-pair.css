@@ -1,18 +1,19 @@
 .pair-box {
   display: grid;
-  gap: 10px;
+  gap: 6px;
   grid-template-columns: minmax(0, 1fr);
+  container-type: inline-size;
   max-width: 560px;
-  margin: 14px auto 4px;
+  margin: 8px auto 0;
   overflow-wrap: anywhere;
 }
 .pair-generate {
   font: inherit;
-  min-height: 52px;
+  min-height: var(--tap-min);
   width: 100%;
   box-sizing: border-box;
-  border-radius: 15px;
-  padding: 10px 15px;
+  border-radius: 12px;
+  padding: 8px 12px;
 }
 .pair-generate {
   color: #321c14;
@@ -25,11 +26,10 @@
   opacity: 0.45;
   cursor: default;
 }
-.pair-box p {
+.ai-apps .pair-box p {
   margin: 0;
-  line-height: 1.5;
-  font-size: 0.92em;
-  opacity: 0.8;
+  line-height: 1.4;
+  font-size: var(--fs-sm);
 }
 .pair-box .door-app-head {
   display: flex;
@@ -43,7 +43,8 @@
   margin: 0 auto;
   width: 100%;
 }
-.pair-box .ai-relay-head h3 {
+.ai-apps .pair-box .ai-relay-head h3 {
+  font-size: var(--fs-lg);
   margin: 0;
 }
 .pair-box .pair-rows {
@@ -102,13 +103,153 @@
 .pair-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin: 10px 0;
+  gap: 4px;
+  margin: 0;
 }
 .pair-box .pair-remove {
   color: light-dark(#ad3326, #ff9a8c);
 }
 .pair-box .ai-relay-head {
-  margin-top: 6px;
+  margin-top: 2px;
+  gap: 0 4px;
   flex-wrap: wrap;
+}
+
+.ai-apps .pair-box .door-copy {
+  height: auto;
+  min-height: var(--tap-min);
+  padding: 4px 9px;
+  font-size: var(--fs-sm);
+  background: transparent;
+  border-radius: var(--r-md);
+  max-width: 100%;
+}
+.ai-apps .pair-box button:disabled {
+  cursor: default;
+}
+.ai-apps .pair-box .door-copy:enabled:hover,
+.ai-apps .pair-rows .door-app:has(.door-app-head:hover) {
+  background: var(--accent-soft);
+}
+.ai-apps .pair-box [role="alert"] {
+  color: var(--err);
+}
+.pair-count {
+  margin-inline-start: 7px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.pair-refresh {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.pair-refresh[aria-busy="true"] {
+  color: var(--text-muted);
+}
+@keyframes pair-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pair-refresh[aria-busy="true"] svg {
+    animation: pair-turn 0.8s linear infinite;
+  }
+  .pair-rows .door-app-head::after {
+    transition: transform 140ms ease-out;
+  }
+}
+.ai-apps .pair-rows .door-app[open] {
+  background: color-mix(in srgb, var(--accent-soft) 55%, transparent);
+}
+.pair-tools,
+.pair-tools form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  min-width: 0;
+}
+.pair-tools {
+  padding: 0 0 3px 12px;
+}
+.pair-tools .ai-label:has(form) {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.pair-tools .ai-label:has(form) + .pair-actions {
+  display: none;
+}
+.pair-tools label {
+  flex: 1 1 160px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
+.pair-tools .door-add-input {
+  display: block;
+  margin: 4px 0;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: var(--tap-min);
+  color: var(--text);
+}
+.pair-tools .pair-actions,
+.ai-label {
+  max-width: 100%;
+}
+.pair-tools .ai-label > button {
+  color: var(--accent);
+}
+.pair-tools .pair-actions button:first-child {
+  color: var(--err);
+}
+.pair-box [role="status"] {
+  font-size: var(--fs-base);
+}
+@media (max-width: 480px) {
+  .pair-tools {
+    padding-left: 0;
+  }
+  .ai-apps .pair-box .ai-relay-head h3 {
+    font-size: var(--fs-md);
+  }
+  .ai-apps .pair-box .door-copy {
+    font-size: var(--fs-label);
+    padding: 4px 6px;
+  }
+  .ai-apps .pair-rows .door-app {
+    padding-inline: 8px;
+  }
+  .pair-tools label {
+    flex-basis: 100%;
+  }
+}
+
+/* Browsers without a styleable details body retain the stacked toolbar. */
+@supports selector(details::details-content) {
+  @container (min-width: 480px) {
+    .ai-apps .door-app[open]:not(:has(form)) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+    }
+    .ai-apps .door-app[open]:not(:has(form))::details-content {
+      display: block;
+      grid-column: 2;
+      grid-row: 1;
+    }
+    .ai-apps .door-app[open]:not(:has(form)) > summary {
+      grid-column: 1;
+      grid-row: 1;
+    }
+    .ai-apps .door-app[open]:not(:has(form)) .pair-tools {
+      padding: 0 0 0 6px;
+    }
+  }
 }

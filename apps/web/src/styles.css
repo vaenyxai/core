@@ -237,6 +237,19 @@ button {
   cursor: pointer;
 }
 
+/* Press feedback stays independent of component positioning and transforms. */
+:where(button:enabled, [role="button"]:not([aria-disabled="true"]), summary):active {
+  filter: brightness(1.18);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 35%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, [role="button"], summary) { transition: scale 120ms ease-out; }
+  :where(button:enabled, [role="button"]:not([aria-disabled="true"]), summary):active {
+    transition-duration: 0s;
+    scale: 0.98;
+  }
+}
+
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,

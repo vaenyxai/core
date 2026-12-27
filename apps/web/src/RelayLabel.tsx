@@ -1,3 +1,4 @@
+import { showSavedToast } from "./toast.js";
 import { useState } from "react";
 import type { AppProfile } from "@vaenyx/contracts";
 import { renameRelayApp } from "./api";
@@ -6,8 +7,10 @@ export function RelayLabel({
   profile,
   zh,
   onChange,
+  disabled,
 }: {
   profile: AppProfile;
+  disabled: boolean;
   zh: boolean;
   onChange: (value: string | null) => void;
 }) {
@@ -22,6 +25,7 @@ export function RelayLabel({
       const updated = await renameRelayApp(profile.id, name);
       onChange(updated.displayName);
       setDraft(null);
+      showSavedToast(zh ? "名称已保存" : "Name saved");
     } catch {
       setFailed(true);
     } finally {
@@ -30,13 +34,11 @@ export function RelayLabel({
   }
   return (
     <div className="ai-label">
-      <span>
-        {zh ? "原名" : "Registered Name"} · {profile.name}
-      </span>
       {draft === null ? (
         <button
           type="button"
           className="door-copy"
+          disabled={disabled}
           onClick={() => setDraft(profile.displayName ?? profile.name)}
         >
           {zh ? "重命名" : "Rename"}
@@ -55,6 +57,14 @@ export function RelayLabel({
               : "Display Name In Vaenyx Only"}
             <input
               className="door-add-input"
+              autoFocus
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+                  e.stopPropagation();
+                  setDraft(null);
+                  setFailed(false);
+                }
+              }}
               maxLength={80}
               required
               disabled={busy}

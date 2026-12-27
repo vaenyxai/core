@@ -876,7 +876,7 @@ Read this inside the app: **Settings → Manual**.
 - **Connect another app** — Sign in to your personal subscription, select it for chat and enable App Relay. Both computers need access to the same Tailscale network under your identity. The phone companion QR code is separate.
 - Click **Generate And Copy Code**. No app selection is needed. Only paste into a trusted app. The first successful redemption grants the signed-in account access to your main subscription and binds the website. A new code replaces the previous unused code.
 - Paste the code into the app and press **Connect Vaenyx**. There is no approval redirect. The code works once within five minutes. A different browser or account needs its own code. If the connection fails, check Tailscale and browser local-network permission before retrying.
-- **Connected Apps** lists paired profiles and marks old connections. Rename changes the label only. Disconnect revokes the corresponding grant. After a new connection has successfully run a task, the local Owner can retire all previous connections together. Other devices must pair again.
+- **Connected Apps** lists paired profiles and marks old connections. Refresh Apps shows progress and confirms when the list is up to date. Expand a row to rename or disconnect the app. Rename changes the label only. Disconnect revokes the corresponding grant. After a new connection has successfully run a task, the local Owner can retire all previous connections together. Other devices must pair again.
 - The app follows the approved chat subscription by default. Open the app’s model picker to see newly available models. Test a model for a job before assigning it. Extra API and local provider access needs separate approval.
 
 - **Prerequisite** — the app's device must be on your private network, and now
@@ -1161,7 +1161,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.51-dev** · last updated 2026-12-27.
+Manual for **v0.4.14.52-dev** · last updated 2026-12-27.
 Keep this file up to date whenever a feature changes.
 
 
