@@ -1,4 +1,4 @@
-import { newestModels } from "./model-order";
+import { newestModels } from "@vaenyx/contracts";
 import { AppRelayPair } from "./AppRelayPair";
 import { silentRecording } from "./voice-silence";
 import { RelayUsage } from "./RelayUsage.js";
@@ -15790,7 +15790,7 @@ function CapabilitiesPanel({
         {index === 0 && (["chat", "text"] as const).map(slot => (
           <CapabilityRow key={slot} id={slot} title={slot === "chat" ?
             (zh ? "主模型" : "Main Model") : (zh ? "文字对话" : "Text")}
-            state={<span className="ai-always">{slot === "chat" ? (zh ? "默认" : "Default") : (zh ? "常开" : "Always On")}</span>}
+            state={<span className="ai-always">{slot === "chat" ? (zh ? "全局默认" : "Global Default") : (zh ? "常开" : "Always On")}</span>}
           >
             <EnginePairPicker slot={slot} providerOptions={slotOptions("chat")}
               {...assignmentProps(slot)} renderTest={sideTest(slot)} renderTestResult={sideResult(slot)} />

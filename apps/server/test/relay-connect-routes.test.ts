@@ -191,7 +191,7 @@ describe("relay connection HTTP boundary", () => {
     vi.spyOn(codex, "grantCodexLoginToProfile").mockImplementation(() => {});
     vi.spyOn(codex, "disconnectCodexProfile").mockImplementation(() => {});
     vi.spyOn(codex, "listCodexRelayModels").mockResolvedValue(
-      ["alpha", "beta"].map((id) => ({
+      ["alpha", "beta", "gpt-6.2-sol", "gpt-6.3-astra"].map((id) => ({
         id,
         displayName: id,
         isDefault: id === "alpha",
@@ -570,6 +570,9 @@ describe("relay connection HTTP boundary", () => {
       expect(list.statusCode).toBe(200);
       return list.json().engines[0].models.map((row: { id: string }) => row.id);
     };
+    expect(await models()).toEqual(["gpt-6.3-astra", "gpt-6.2-sol", "alpha", "beta"]);
+    const menu = await app.inject({ url: "/v1/relay/models?providers=all", headers: a.headers });
+    expect(menu.json().engines[0].default_model).toBe("alpha");
     expect(await models()).not.toContain("gamma");
     admission.mockResolvedValueOnce({ answer: "PONG", model: "alpha" });
     expect((await ownerModel("test", "gamma", { join: true })).json().status).toBe("failed");

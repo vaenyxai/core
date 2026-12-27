@@ -1,4 +1,4 @@
-import { newestModels } from "./model-order";
+import { newestModels } from "@vaenyx/contracts";
 import { useEffect, useState } from "react";
 import {
   fetchAppRelayRouting,

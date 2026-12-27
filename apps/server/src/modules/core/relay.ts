@@ -3,6 +3,7 @@ import {
   MAX_INLINE_TOTAL_BYTES,
 } from "./relay-inline-files.js";
 import { ApiRelayError } from "./relay-api-wire.js";
+import { newestModels } from "@vaenyx/contracts";
 import type {
   ResearchRequest,
   ResearchResponse,
@@ -376,7 +377,7 @@ export async function relayModelCatalogue(
       verified_at: catalogue.verified_at,
       default_model: catalogue.default_model,
       efforts: engineEfforts(engine),
-      models: models
+      models: newestModels(models, model => model.id)
         .filter((model) => personal?.engine !== engine || !archived.includes(model.id))
         .map((model) => ({
           ...model,

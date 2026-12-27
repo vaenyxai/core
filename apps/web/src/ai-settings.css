@@ -434,11 +434,13 @@
 #engines .assign-actions .capability-row-test { width: var(--test-width); padding-inline: 4px; }
 #engines .assign-shared .capability-row-test { width: var(--change-width); }
 #engines .assign-editor .assign-actions button.assign-save {
-  min-width: var(--test-width);
+  width: var(--test-width);
+  padding-inline: 3px;
+  white-space: normal;
   background: var(--accent);
   color: var(--on-accent);
 }
-#engines .assign-editor .assign-actions button.assign-clear { color: var(--err); border-color: currentColor; }
+#engines .assign-editor .assign-actions button.assign-clear { width: var(--change-width); color: var(--err); border-color: currentColor; }
 .assign-folders { border: 0; padding: 6px 0; margin: 0; min-width: 0; }
 .assign-folders :is(.door-list,.folder-suggestions) { margin: 0; gap: 6px; min-width: 0; }
 .assign-folders .folder-suggestions:empty { display: none; }
@@ -458,6 +460,7 @@
   .assign-path { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .assign-editor .picker-menu { width: 100%; }
   .assign-editor .assign-actions, .assign-editor > small { grid-column: 1/-1; }
+  #engines .assign-editor .assign-actions button.assign-save { width: auto; min-width: var(--test-width); }
   .assign-line { grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--action-gap); }
   .assign-line strong { grid-area: 1/1; font-size: var(--fs-label); }
   .assign-line > span { grid-area: 2/1; font-size: var(--fs-sm); }
@@ -468,6 +471,7 @@
 @container assign (max-width: 420px) {
   .assign-path .picker:nth-child(3), .assign-path .assign-library { grid-column: 1/-1; }
   .assign-line { grid-template-columns: minmax(0, 1fr) auto; gap: 2px; }
+  #engines .assign-editor .assign-actions button.assign-clear { width: 58px; }
   .assign-line > span { grid-area: 2/1/3/3; }
   .assign-line .assign-actions { grid-area: 1/2; }
   .cap-group .engine-pair { gap: 10px; }

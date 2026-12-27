@@ -3,6 +3,7 @@ import {
   MAX_INLINE_TOTAL_BYTES,
 } from "./relay-inline-files.js";
 import { redSquarePng, namesRed } from "./capability-probe.js";
+import { newestModels } from "@vaenyx/contracts";
 import type {
   RelayRunRequest,
   RelayRunResponse,
@@ -273,7 +274,7 @@ export async function apiCatalogue(
           catalogue_status: "ok" as const,
           unavailable_reason: null,
           verified_at: cat.at,
-          models: cat.models.filter(m => !personal || adopted[p.id]?.some(a => a.id === m.id)).map((m) => ({
+          models: newestModels(cat.models, model => model.id).filter(m => !personal || adopted[p.id]?.some(a => a.id === m.id)).map((m) => ({
             ...m,
             verified: evidence
               .filter((e) => e.model === m.id)

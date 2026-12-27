@@ -13,7 +13,7 @@ import {
 import { useI18n } from "./i18n";
 import { Picker, type PickerOption } from "./picker";
 import { effortChoices, effortOptions, type Effort } from "./thinking-level";
-import { newestModels } from "./model-order";
+import { newestModels } from "@vaenyx/contracts";
 import { useModelDiscovery } from "./model-discovery";
 import { showErrorToast } from "./toast";
 
@@ -214,7 +214,9 @@ export function EnginePairPicker({
     if (id === model && effort && !tiers.includes(effort)) variants.push(effort);
     return variants.map(level => ({
       id, level, value: optionKey(id, level), disabled: disabled || (!!level && !tiers.includes(level)),
-      label: level ? id + " · " + levelLabel(level) + label.slice(id.length) : label,
+      label: level || tiers.length
+        ? id + " · " + (level ? levelLabel(level) : zh ? "自动" : "Auto") + label.slice(id.length)
+        : label,
     }));
   });
   const following = source === FOLLOW_MAIN;

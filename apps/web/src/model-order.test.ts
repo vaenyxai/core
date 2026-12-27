@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { newestModels } from "./model-order.js";
+import { newestModels } from "@vaenyx/contracts";
 
 const sort = (ids: string[]) => newestModels(ids, id => id);
 
