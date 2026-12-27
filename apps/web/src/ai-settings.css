@@ -468,8 +468,7 @@
 .assign-list .assign-exceptions { margin-top: 4px; font-size: var(--fs-sm); }
 .assign-exceptions summary { line-height: var(--tap-min); color: var(--accent); cursor: pointer; }
 .assign-exceptions > div { margin-block: 6px; }
-.schedule-list { margin-top: 16px; }
-.schedule-list .assign-title small, .assign-backup-note {
+#capability-block-text .assign-title small, .assign-backup-note {
   font-size: var(--fs-label);
   color: var(--text-muted);
 }

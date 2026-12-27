@@ -13,7 +13,7 @@ function signature(dir: string, slot: string, choice: EngineChoice) {
   const connection = readProviderConnections(dir)[provider];
   const login = provider === "codex" ? codexLoginConnectedAt("core")
     : provider === "claude-sub" ? claudeLoginConnectedAt("core") : null;
-  const live = ["web","survey","manual","scheduled"].includes(slot) || slot.startsWith("schedule-");
+  const live = ["web","survey","manual"].includes(slot);
   return createHash("sha256").update(JSON.stringify([provider, model, effort, login, connection, ...(live ? [slot, "search-v2"] : [])])).digest("hex");
 }
 

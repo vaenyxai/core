@@ -15,6 +15,7 @@ import {
   transcribeVoice,
 } from "../src/modules/core/voice.js";
 import { readEnginePair, writeEngineChoice } from "../src/modules/models/engine-slots.js";
+import { writeProviderConnections } from "../src/modules/models/connections.js";
 import { normalizeEngineConnections } from "../src/modules/models/provider-settings.js";
 
 let dir: string;
@@ -178,6 +179,29 @@ it("tests only the chosen voice side, rejecting stale choices without changing e
     .toEqual([second.model, choice.model, second.model, choice.model]);
   for (const slot of ["voice", "voiceOutput"] as const)
     expect(readEnginePair(dir, slot)).toMatchObject({ primary: choice, backup: second });
+});
+
+it("keeps Groq and Workers voice tests isolated, including on rejection", async () => {
+  writeProviderConnections(dir, {
+    groq: {apiKey: "fixture"},
+    workersai: {apiKey: "fixture", accountId: "example"},
+  });
+  const primary = {provider: "groq", side: "primary"} as const;
+  const backup = {provider: "workersai", model: "@cf/openai/whisper-large-v3-turbo", side: "backup"} as const;
+  writeEngineChoice(dir, "voice", "primary", {provider: primary.provider});
+  writeEngineChoice(dir, "voice", "backup", {provider: backup.provider, model: backup.model});
+  const sample = Buffer.from("sample");
+  send.mockResolvedValueOnce(Response.json({text: "FIRST"}))
+    .mockResolvedValueOnce(Response.json({result: {text: "SECOND"}}))
+    .mockResolvedValueOnce(new Response(null, {status: 429}));
+  expect(await transcribeVoice(dir, sample, "audio/webm", primary)).toBe("FIRST");
+  expect(send.mock.calls[0][0]).toContain("api.groq.com/openai/v1/audio/transcriptions");
+  expect(send.mock.calls[0][1].body.get("model")).toBe("whisper-large-v3-turbo");
+  expect(await transcribeVoice(dir, sample, "audio/webm", backup)).toBe("SECOND");
+  expect(send.mock.calls[1][0]).toContain("/accounts/example/ai/run/" + backup.model);
+  expect(JSON.parse(send.mock.calls[1][1].body).audio).toBe(sample.toString("base64"));
+  await expect(transcribeVoice(dir, sample, "audio/webm", primary)).rejects.toThrow();
+  expect(send).toHaveBeenCalledTimes(3);
 });
 
 it("tests a draft on its own and keeps the saved primary intact",async()=>{

@@ -417,11 +417,11 @@ it("groups only identical pairs on explicit edits and leaves distinct levels and
   expect(readEnginePair(dir,"intent").primary).toEqual(other);
   expect(readEnginePair(dir,"facts")).toEqual({primary:prior,backup:other});
   expect(readEnginePair(dir,"title").primary).toEqual(next);
-  for (const slot of ["relaySubscription","scheduled","web","manual"] as const) {
+  for (const slot of ["relaySubscription","web","manual"] as const) {
     expect(readEnginePair(dir,slot).primary).toEqual(prior);
   }
   writeEngineChoice(dir,"manual","primary",other);
-  expect(readEnginePair(dir,"scheduled").primary).toEqual(other);
+  expect(readEnginePair(dir,"manual").primary).toEqual(other);
   writeEngineChoice(dir,"web","primary",next);
   expect(readEnginePair(dir,"survey").primary).toEqual(next);
   writeEngineChoice(dir,"text","backup",prior);

@@ -156,10 +156,10 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(page.locator(".ai-tabs button")).toHaveText(["Connection", "Assign", "App Relay"]);
   await expect(button("Connection")).toHaveAttribute("aria-pressed","true");
   await button("Assign").click();
-  await expect(page.locator(".ai-row")).toHaveCount(11);
+  await expect(page.locator(".ai-row")).toHaveCount(9);
   const row = (id) => page.locator("#capability-block-" + id);
-  await expect(row("schedule-news-one")).toContainText("Morning News");
-  await expect(row("schedule-news-two")).toContainText("Morning News");
+  await expect(row("text")).toContainText("Includes schedules");
+  await expect(page.locator('[id^="capability-block-schedule-"]')).toHaveCount(0);
   await expect(row("manual")).toContainText("gpt-6.2-sol");
   await expect(row("manual")).toContainText("claude-opus");
   await expect(row("text")).not.toContainText("Follows Main");
@@ -173,7 +173,7 @@ test("AI settings separate assignments, provider management and personal app acc
   const cards = page.locator(".assign-list > .ai-row");
   await expect(page.locator(".cap-heading")).toHaveCount(0);
   expect(await cards.evaluateAll(rows => rows.map(row => row.id.replace("capability-block-", "")))).toEqual([
-    "text","web","manual","reading","vision","drawing","hearing","speaking","ocr","schedule-news-one","schedule-news-two",
+    "text","web","manual","reading","vision","drawing","hearing","speaking","ocr",
   ]);
   for (const card of await cards.all()) {
     await expect(card).toHaveCSS("border-top-style", "solid");
@@ -203,7 +203,7 @@ test("AI settings separate assignments, provider management and personal app acc
   }
   await page.screenshot({path:info.outputPath("cap-desktop.png"), scale:"css"});
   await page.locator("#engines").screenshot({path:info.outputPath("cap-panel.png"), scale:"css"});
-  await expect(page.locator(".assign-line:visible")).toHaveCount(22);
+  await expect(page.locator(".assign-line:visible")).toHaveCount(18);
   await expect(row("manual").getByRole("button",{name:"Change"})).toHaveCount(2);
   await expect(page.locator("#engines > :last-child")).toHaveClass("capability-cost");
   await expect(row("text")).toContainText("Main");
@@ -591,8 +591,7 @@ test("AI settings separate assignments, provider management and personal app acc
   // Change only Text and test the exact choice, never a real subscription.
   let textChoice, secondChoice;
   const probes = [];
-  const schedule = row("schedule-news-one");
-  await expect(schedule.getByRole("button",{name:"Test",exact:true}).first()).toHaveAttribute("title",/internet/);
+  await expect(row("manual").getByRole("button",{name:"Test",exact:true}).first()).toHaveAttribute("title",/internet/);
   let webDraft, releaseSearch;
   const pendingSearch = new Promise(resolve => { releaseSearch = resolve; });
   await page.route("**/v1/capability-test/web?*", async r=>{
@@ -610,14 +609,6 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(webSide).toContainText("time.is");
   expect(webDraft).toMatchObject({provider:"claude-sub",model:"claude-opus"});
   await button("Cancel").click();
-  const schedulePrimary = schedule.locator('[data-side="primary"]');
-  await schedulePrimary.getByRole("button",{name:"Change"}).click();
-  const newsModel = button("schedule-news-one primary model");
-  await newsModel.click();
-  await page.getByRole("option",{name:"gpt-6.2-sol · Low",exact:true}).click();
-  await schedulePrimary.getByRole("button",{name:"Cancel"}).click();
-  await expect(row("schedule-news-two")).not.toContainText("Low");
-  await expect(schedule).not.toContainText("Low");
   await page.route("**/v1/engines/text", (r) => {
     if (r.request().method() === "POST") {
       const {which,choice} = r.request().postDataJSON();
@@ -745,7 +736,7 @@ test("AI settings separate assignments, provider management and personal app acc
   await page.route("**/v1/voice/speak", audioSample);
   await page.route("**/v1/voice/transcribe?*", audioSample);
   await json("engines/voiceOutput",{slot:"voiceOutput",primary:{provider:"gemini"},backup:{provider:"workersai"}});
-  await json("engines/voice",{slot:"voice",primary:{provider:"groq"},backup:{provider:"openai"}});
+  await json("engines/voice",{slot:"voice",primary:{provider:"groq"},backup:{provider:"workersai",model:"@cf/openai/whisper-large-v3-turbo"}});
   await json("models/providers",{providers:[...providers.filter(p=>p.id!=="gemini"),
     ...["openai","gemini","workersai"].map(id=>({id,name:id,kind:"api-key",connected:true,healthy:true,capabilities:["voice-out","voice-in"]}))]});
   await page.goto("/?view=settings&ai=capabilities");
@@ -766,7 +757,7 @@ test("AI settings separate assignments, provider management and personal app acc
       await expect(side.locator(".engine-side-result")).toContainText("✓",{timeout:9000});
     }
   }
-  expect(audioCalls).toEqual([["primary","gemini"],["backup","workersai"],["primary","groq"],["backup","openai"]]);
+  expect(audioCalls).toEqual([["primary","gemini"],["backup","workersai"],["primary","groq"],["backup","workersai"]]);
 
   // Only an explicit admission can expand the approved list. Never save a job here.
   const testUrl = "models/providers/codex/models/test";

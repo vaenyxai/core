@@ -598,8 +598,8 @@ Read this inside the app: **Settings → Manual**.
 
 - **Connection** opens first in **Settings → AI Settings**. It has three groups. Open **1 · Subscription → Account** for ChatGPT or Claude. Under **2 · API**, choose **Add API Provider** or **Manage Key**. Under **3 · Local Model**, connect a local server or download a voice. Adding or removing connections does not assign models.
 - **Assign** shows each task in its own card, starting with **Main**. Each task shows its assignments. Press **Change** or **Choose** beside **Primary** or **Secondary**. Pick Subscription, API or Local Models, then the provider and model. **Test & Save** runs that choice alone. Cancellation and failed tests leave your saved selection in place. To remove a secondary, select **Change → Clear**.
-- **Main** handles chat, routines, methods, memory, summaries and drawing prompts. Model research follows Web Search. Research handles manual runs and sets the initial choices for new schedules. Different existing models, backups or levels stay under **Saved Exceptions**. Once both sides match, later changes apply together.
-- Existing schedules keep separate cards by title, time and ID. Subscription tests for Web Search, Research and schedules run a live search and check the UTC date and source. Use **Test Only** in Web Search to try a choice without saving. A text reply alone does not verify search.
+- **Main** handles chat, routines, methods, memory, summaries and drawing prompts. Model research follows Web Search. Research handles unscheduled runs. Different existing models, backups or levels stay under **Saved Exceptions**. Once both sides match, later changes apply together.
+- Scheduled tasks use the current **Main** models and levels on each run, including previously scheduled tasks. The timing and instructions stay the same. Subscription tests for Web Search and Research run a live search and check the UTC date and source. Use **Test Only** in Web Search to try a choice without saving. A text reply alone does not verify search.
 - **Document Reading** sends the PDF or extracted text to the selected model. Use **Settings → File Access** to choose folders or add a path.
 - For supported subscription models, choose the model and reasoning level together in the same menu, for example **Model A · Low**. Auto uses the task’s usual level. Regular chat uses Medium unless the conversation sets a level. Quick tasks can use Low. Primary and Secondary have independent levels and can use different levels on the same model. **Find New Models** refreshes the levels. A level set in a conversation takes priority for that conversation.
 - In **Assign**, choose **Change** on a model, then pick a supported provider. Subscription candidates appear automatically in the same menu, marked **New**. Numbered versions appear newest first with each model’s levels together. Aliases stay available. **Find New Models** refreshes the list. Your provider, current selection and saved assignment stay in place. If the lookup fails, the previous list stays available.
@@ -624,7 +624,7 @@ Read this inside the app: **Settings → Manual**.
 - **App provider access** — open **Settings → AI Settings → App Relay**, select **Usage** beside a personal app and choose **Manage Providers**. Approve a configured API connection or a loopback local model for this App. API usage may be billed to that Key. The App still uses its existing connection and shows the updated catalogue when its model picker opens. Each job needs its own model test before assignment. Revoking a provider blocks it for this App. An API Key or local address change requires a fresh approval.
 - **Reconnect ChatGPT** — available even when Codex says Connected. Use it on the computer running Vaenyx; the button waits for this sign-in to finish, then new calls use the refreshed connection. It keeps your selected model.
 - **Test results belong to a selection** — changing the provider or model hides results for the old selection. Test is disabled while its choice is being saved.
-- **Independent choices** — the upgrade keeps the previous effective choices. Changing Main does not change the other eight cards, existing schedules or connected apps. The conversation switcher applies to that conversation. Select the subscription for connected apps under **App Relay**.
+- **Independent choices** — the upgrade keeps the previous effective choices. Changing Main does not change the other eight cards or connected apps. The conversation switcher applies to that conversation. Select the subscription for connected apps under **App Relay**.
 - **Free or paid, marked per job** — every provider carries a badge, and the
   engine lists mark the job that costs money even when the provider is
   otherwise free. Gemini is the one to know: its free tier covers text,
@@ -1154,7 +1154,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.68-dev** · last updated 2026-12-27.
+Manual for **v0.4.14.69-dev** · last updated 2026-12-27.
 Keep this file up to date whenever a feature changes.
 
 

@@ -50,12 +50,10 @@ export function useAssignments() {
 export function AiAssignments({
   revision,
   filesOnly = false,
-  scheduleIds = "",
   children,
 }: {
   revision: number;
   filesOnly?: boolean;
-  scheduleIds?: string;
   children: ReactNode;
 }) {
   const [pairs, setPairs] = useState<Pairs>({});
@@ -100,7 +98,7 @@ export function AiAssignments({
     if (filesOnly) return;
     let active = true;
     function load() {
-      for (const slot of [...slots, ...scheduleIds.split(",").filter(Boolean)]) {
+      for (const slot of slots) {
         const request = (pending.current[slot] = Symbol());
         void fetchEnginePair(slot)
           .catch(() => null)
@@ -118,7 +116,7 @@ export function AiAssignments({
       sequence.current++;
       window.removeEventListener(MODEL_DEFAULT_CHANGED, load);
     };
-  }, [revision, retry, scheduleIds, filesOnly]);
+  }, [revision, retry, filesOnly]);
   function saved(pair: EnginePairValue) {
     delete pending.current[pair.slot];
     setPairs((previous) => ({ ...previous, [pair.slot]: pair }));

@@ -1224,6 +1224,11 @@ it("binds live research evidence to its task and refuses text-only or unconfirme
     expect((await post("/v1/settings/chat-test", {
       ...choice, slot: "manual", which: "primary", prompt: "PONG",
     })).statusCode).toBe(400);
+    for (const retired of ["scheduled","schedule-old-id"]) {
+      expect((await app.inject({method:"GET",url:"/v1/engines/" + retired,headers:{cookie}})).statusCode).toBe(400);
+      expect((await save(retired)).statusCode).toBe(400);
+      expect((await probe(retired)).statusCode).toBe(400);
+    }
     expect((await probe("text")).statusCode).toBe(400);
     expect((await probe("manual")).json().status).toBe("failed");
     expect((await save("manual")).statusCode).toBe(400);

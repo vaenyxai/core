@@ -6617,6 +6617,7 @@ function AskVaenyxPanel({
     sourceChatId?: string | null,
     projectId?: string | null,
     title?: string,
+    scheduledStart?: boolean,
   ) => Promise<Task>;
   onDraftConversationStarted: (conversationId: string) => void;
   onLibraryRefresh: () => void;
@@ -9713,7 +9714,7 @@ function AskVaenyxPanel({
           if(started)return;
           started=true;setPendingSchedule(null);setSending(true);
           try{
-            const task=await onCreateTask(job,classifyConversationId,activeThread?.projectId??null,title??undefined);
+            const task=await onCreateTask(job,classifyConversationId,activeThread?.projectId??null,title??undefined,!!confirmed);
             await draftLifecycle?.accepted();
             if(confirmed){
               let note:string;
@@ -14589,7 +14590,6 @@ function capabilityNoticeKey(id: string): string | null {
 }
 
 function CapabilitiesPanel({
-  schedules = [],
   relayOnly = false,
   filesOnly = false,
   // The voice download, held by the Settings page above both cards. The
@@ -14606,7 +14606,6 @@ function CapabilitiesPanel({
   refreshKey,
   visible,
 }: {
-  schedules?: Task[];
   relayOnly?: boolean;
   filesOnly?: boolean;
   visible: boolean;
@@ -14682,7 +14681,7 @@ function CapabilitiesPanel({
   // runs alone — a tick never comes from the other side standing in. Results
   // are keyed by row and side and painted green or red right under the line.
   function searchProbe(id: string, provider: string) {
-    return (["manual", "scheduled", "survey"].includes(id) || id.startsWith("schedule-")) &&
+    return ["manual", "survey"].includes(id) &&
       ["codex", "claude-sub"].includes(provider);
   }
   function assignmentProps(id:string) {
@@ -14744,10 +14743,10 @@ function CapabilitiesPanel({
     setTesting(key);
     try {
       let result: CapabilityTestResult;
-      const research = ["manual","scheduled","survey"].includes(id) || id.startsWith("schedule-");
+      const research = ["manual","survey"].includes(id);
       if (searchProbe(id, choice.provider)) {
         result = await runCapabilityTest("web", zh ? "zh" : "en", which, undefined, choice, id);
-      } else if ((isTextJob(id) && id !== "reading" && id !== "web") || id.startsWith("schedule-") || id === "relaySubscription") {
+      } else if ((isTextJob(id) && id !== "reading" && id !== "web") || id === "relaySubscription") {
         // One short line through this side exactly as it stands.
         const answer = await testChatConnection({
           slot: id, which,
@@ -15819,7 +15818,8 @@ function CapabilitiesPanel({
         {(filesOnly ? ["fetching"] : ["text","web","manual","reading","vision","drawing","hearing","speaking","ocr"]).map(id => {
           const job = TEXT_JOBS.find(item => item.id === id);
           if (job && (id === "text" || id === "manual")) {
-            return <CapabilityRow key={id} id={id} title={zh ? job.zh : job.en}>
+            return <CapabilityRow key={id} id={id} title={zh ? job.zh : job.en}
+              state={id === "text" ? <small>{zh ? "含定时任务" : "Includes schedules"}</small> : undefined}>
               {jobPicker(id)}
               {exceptions(id)}
             </CapabilityRow>;
@@ -15853,16 +15853,6 @@ function CapabilitiesPanel({
         })}
       </div>
       {!filesOnly && <>
-      {schedules.length > 0 && <div className="assign-list schedule-list">
-        <strong>{zh ? "定时任务" : "Scheduled Tasks"}</strong>
-        {schedules.map(task => {
-          const slot = "schedule-" + task.id;
-          return <CapabilityRow key={slot} id={slot} title={task.title}
-            state={<small>{task.scheduleTime} · {task.id.slice(0, 6)}{!task.scheduleEnabled && (zh ? " · 已暂停" : " · Paused")}</small>}>
-            {jobPicker(slot)}
-          </CapabilityRow>;
-        })}
-      </div>}
       <small className="assign-backup-note">{zh ? "跨供应商或按量计费的文字备用需手动切换。" : "Switch text backups manually across providers or for metered use."}</small>
       <div className="capability-cost">
         <p className="drawer-head">{t("legal.notice.capability.cost.title")}</p>
@@ -17882,7 +17872,6 @@ function PhoneAccessPanel() {
 }
 
 function SettingsPanel({
-  tasks,
   settings,
   onUpdate,
   sessionMode,
@@ -17892,7 +17881,6 @@ function SettingsPanel({
   settings: InstanceSettings;
   systemStatus: SystemStatus | null;
   onUpdate: (settings: InstanceSettings) => void;
-  tasks: Task[];
   projectsPanel: ReactNode;
   initialTab?: "projects";
   // Custom Mode M3: the mode this session is in (null = User Mode); with
@@ -17915,8 +17903,6 @@ function SettingsPanel({
   // card. Capabilities is a sibling card that chooses among those backends and
   // has no other way to hear it — and since the Cloudflare token and the local
   // voice moved to Models, a change there is now what fills a row here.
-  const schedules = sessionMode ? [] : tasks.filter(task => task.source === "owner" && task.agent === "Vaenyx" &&
-    task.harness === "codex-harness" && task.scheduleCadence);
   const [modelsChanged, setModelsChanged] = useState(0);
   // THE VOICE DOWNLOAD LIVES HERE, above both cards that touch it, because two
   // cards can start one. Models starts the 150 MB engine install; the Speaking
@@ -18536,9 +18522,8 @@ function SettingsPanel({
           ))}
         </nav>
         {visited.has("capabilities") && <div className="ai-pane" hidden={aiPage !== "capabilities"}>
-          <AiAssignments key={modelsChanged} revision={modelsChanged} scheduleIds={schedules.map(task => "schedule-" + task.id).join(",")}>
+          <AiAssignments key={modelsChanged} revision={modelsChanged}>
             <CapabilitiesPanel
-              schedules={schedules}
               localTts={localTts}
               onLocalTtsChanged={setLocalTts}
               refreshKey={modelsChanged}
@@ -28194,6 +28179,7 @@ function VaenyxWorkspace({
     sourceChatId: string | null = null,
     requestedProjectId: string | null = null,
     title?: string,
+    scheduledStart = false,
   ): Promise<Task> {
     setError(null);
     const nextProjectId = requestedProjectId || defaultProjectId;
@@ -28204,6 +28190,7 @@ function VaenyxWorkspace({
 
     const task = await createTask({
       request: content,
+      ...(scheduledStart && executionMode === "research" ? {scheduledStart: true} : {}),
       ...(title ? { title } : {}),
       projectId: nextProjectId,
       ...(defaultSkillId ? { skillId: defaultSkillId } : {}),
@@ -28978,7 +28965,6 @@ function VaenyxWorkspace({
           <SettingsPanel
             initialTab="projects"
             onUpdate={setSettings}
-            tasks={workspace.tasks}
             projectsPanel={projectsSettingsPanel}
             sessionMode={workspace.mode ?? null}
             settings={settings}
@@ -29061,7 +29047,6 @@ function VaenyxWorkspace({
         ) : screen === "settings" && settings ? (
           <SettingsPanel
             onUpdate={setSettings}
-            tasks={workspace.tasks}
             projectsPanel={projectsSettingsPanel}
             sessionMode={workspace.mode ?? null}
             settings={settings}

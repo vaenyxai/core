@@ -1443,6 +1443,8 @@ export const WorkspaceSchema = Type.Object(
 
 export const CreateTaskRequestSchema = Type.Object(
   {
+    // The confirmed initial run precedes saving the recurrence. This flag never schedules work.
+    scheduledStart: Type.Optional(Type.Boolean()),
     request: Type.String({ minLength: 1, maxLength: 10_000 }),
     // A short human title (a few words). Absent = derived from the request,
     // which for a long instruction makes an unreadable header — the intent

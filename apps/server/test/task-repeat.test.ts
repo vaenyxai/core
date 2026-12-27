@@ -6,11 +6,10 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { createDatabase, type DatabaseHandle } from "../src/db/database.js";
 import { getModelRegistry } from "../src/modules/models/registry.js";
-import { freezeSchedules, scheduledPair, saveSchedulePair } from "../src/modules/core/schedule-assignments.js";
 import { initModelRegistry, bindAssignmentEvidence } from "../src/modules/models/registry.js";
 import { materializeAssignments, writeEngineChoice } from "../src/modules/models/engine-slots.js";
 import { recordAssignmentTest } from "../src/modules/models/assignment-proof.js";
-import { retryTask, runDueTasks } from "../src/modules/core/tasks.js";
+import { createResearchTask, retryTask, runDueTasks } from "../src/modules/core/tasks.js";
 
 // A recurring task used to be handed its own previous outputs inside the
 // "honor any format, scope or preference" transcript — which is an
@@ -181,7 +180,7 @@ describe("a recurring task is told not to repeat itself", () => {
   });
 });
 
-it("routes identically named schedules by ID, survives restart and retries only an explicitly rejected call", async () => {
+it("uses current Main on every scheduled run, ignoring legacy overrides and respecting backup evidence", async () => {
   const db = createTestDatabase();
   seedTask(db);
   db.sqlite.exec(`
@@ -201,18 +200,12 @@ it("routes identically named schedules by ID, survives restart and retries only 
   materializeAssignments(dir);
   initModelRegistry({secretsDirectory:dir});
   bindAssignmentEvidence(db);
-  freezeSchedules(db);
   const second = {provider:"codex",model:"beta",effort:"medium"} as const;
-  saveSchedulePair(db,"schedule-task-2",{primary:second,backup:null});
-  writeEngineChoice(dir,"text","primary",second);
-  writeEngineChoice(dir,"scheduled","primary",second);
-  materializeAssignments(dir);
-  initModelRegistry({secretsDirectory:dir});
-  freezeSchedules(db);
-  expect(scheduledPair(db,"schedule-task-1")).toEqual({primary,backup});
-  expect(scheduledPair(db,"schedule-task-2")).toEqual({primary:second,backup:null});
-  recordAssignmentTest(db,dir,"schedule-task-1","backup",backup,true);
-  recordAssignmentTest(db,dir,"schedule-task-1","backup",second,false);
+  db.sqlite.prepare("INSERT INTO instance_settings(key,value) VALUES (?,?)")
+    .run("assignment.schedule-task-2",JSON.stringify({primary:second,backup:null}));
+  writeEngineChoice(dir,"manual","primary",second);
+  recordAssignmentTest(db,dir,"text","backup",backup,true);
+  recordAssignmentTest(db,dir,"text","backup",second,false);
   const calls: string[] = [];
   getModelRegistry().register({
     id:"codex", name:"Example", healthCheck:()=>({ok:true,detail:""}),
@@ -224,6 +217,24 @@ it("routes identically named schedules by ID, survives restart and retries only 
   });
   expect(runDueTasks(db)).toBe(2);
   await expect.poll(() => db.sqlite.prepare("SELECT count(*) AS n FROM tasks WHERE status='completed'").get()).toEqual({n:2});
-  expect(calls.sort()).toEqual(["alpha:high","alpha:low","beta:medium"]);
-  expect(db.sqlite.prepare("SELECT result FROM tasks WHERE id='task-1'").get()).toMatchObject({result:expect.stringContaining("alpha")});
+  expect(calls.sort()).toEqual(["alpha:high","alpha:high","alpha:low","alpha:low"]);
+  calls.length = 0;
+  retryTask(db, "task-1");
+  await expect.poll(() => db.sqlite.prepare("SELECT status FROM tasks WHERE id='task-1'").get()).toMatchObject({status:"completed"});
+  expect(calls).toEqual(["alpha:low","alpha:high"]);
+  const input = {projectId:"proj-1", request:"Example news", executionMode:"research" as const};
+  for (const scheduledStart of [false, true]) {
+    calls.length = 0;
+    const task = createResearchTask(db, {...input,scheduledStart}, "owner-1");
+    await expect.poll(() => db.sqlite.prepare("SELECT status, schedule_cadence FROM tasks WHERE id=?").get(task.id))
+      .toMatchObject({status:"completed",schedule_cadence:null});
+    expect(calls).toEqual(scheduledStart ? ["alpha:low","alpha:high"] : ["beta:medium"]);
+  }
+  calls.length = 0;
+  writeEngineChoice(dir,"text","primary",second);
+  db.sqlite.exec("UPDATE tasks SET next_run_at='2025-01-01T00:00:00.000Z' WHERE schedule_cadence IS NOT NULL");
+  expect(runDueTasks(db)).toBe(2);
+  await expect.poll(() => db.sqlite.prepare("SELECT count(*) AS n FROM tasks WHERE status='completed'").get()).toEqual({n:4});
+  expect(calls).toEqual(["beta:medium","beta:medium"]);
+  expect(db.sqlite.prepare("SELECT count(*) AS n FROM instance_settings WHERE key LIKE 'assignment.schedule-%'").get()).toEqual({n:1});
 });

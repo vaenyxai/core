@@ -1,6 +1,5 @@
 import { assignmentTest, recordAssignmentTest } from "../models/assignment-proof.js";
 import { isTextJob } from "@vaenyx/contracts";
-import { scheduleSlots, scheduledPair, saveSchedulePair } from "../core/schedule-assignments.js";
 import { supportsAssignedEffort } from "../models/subscription-efforts.js";
 import { pairOnly } from "./relay-pair.js";
 import { ApiRelayError } from "../core/relay-api-wire.js";
@@ -2833,11 +2832,7 @@ export async function registerGatewayRoutes(
                 (choice) => choice?.provider === request.params.id && choice.model === model,
               );
             });
-            const scheduled = scheduleSlots(context.database).some(id => {
-              const pair = scheduledPair(context.database, id);
-              return [pair?.primary, pair?.backup].some(choice => choice?.provider === request.params.id && choice.model === model);
-            });
-            if (assigned || scheduled) return reply.code(409).send({
+            if (assigned) return reply.code(409).send({
               error: pushLanguage() === "zh"
                 ? "这个型号仍在分配 AI 中使用。请先更换工作型号，再归档。"
                 : "This model is still assigned to a job. Change that assignment before archiving it.",
@@ -8508,7 +8503,7 @@ export async function registerGatewayRoutes(
       const candidate = request.query.candidate;
       const research = request.body?.researchSlot;
       if (research !== undefined && (capability !== "web" || candidate || !request.body?.draft ||
-          (research !== "manual" && research !== "scheduled" && research !== "survey" && !scheduleSlots(context.database).includes(research)))) {
+          (research !== "manual" && research !== "survey"))) {
         return reply.code(400).send({error:"Invalid research task."});
       }
       const draft = request.body?.draft;
@@ -8959,13 +8954,10 @@ export async function registerGatewayRoutes(
       if (!requireOwner(request)) {
         return reply.code(401).send({ error: "Owner login required." });
       }
-      const schedule = request.params.slot.startsWith("schedule-") &&
-        scheduleSlots(context.database).includes(request.params.slot);
-      const slot = schedule ? "scheduled" : ENGINE_SLOTS.find(entry => entry === request.params.slot);
+      const slot = ENGINE_SLOTS.find(entry => entry === request.params.slot);
       if (!slot || slot === "chat" || requireOwner(request)?.modeId) {
         return reply.code(400).send({ error: "No such capability." });
       }
-      if (schedule) return assignmentView(request.params.slot, scheduledPair(context.database, request.params.slot)!);
       return assignmentView(slot, describeEnginePair(context.config.secretsDirectory, slot));
     },
   );
@@ -9014,14 +9006,12 @@ export async function registerGatewayRoutes(
       if (!requireOwner(request)) {
         return reply.code(401).send({ error: "Owner login required." });
       }
-      const schedule = request.params.slot.startsWith("schedule-") &&
-        scheduleSlots(context.database).includes(request.params.slot);
-      const slot = schedule ? "scheduled" : ENGINE_SLOTS.find(entry => entry === request.params.slot);
+      const slot = ENGINE_SLOTS.find(entry => entry === request.params.slot);
       if (!slot || slot === "chat" || requireOwner(request)?.modeId) {
         return reply.code(400).send({ error: "No such capability." });
       }
       const choice = request.body.choice;
-      const pair = schedule ? scheduledPair(context.database, request.params.slot) : readEnginePair(context.config.secretsDirectory, slot);
+      const pair = readEnginePair(context.config.secretsDirectory, slot);
       const which = request.body.which;
       if (!pair || (which === "primary" && !choice && (isTextJob(slot) || slot === "relaySubscription")) ||
         (slot === "relaySubscription" && which === "backup") || choice?.provider === FOLLOW_MAIN ||
@@ -9052,12 +9042,6 @@ export async function registerGatewayRoutes(
         }
       }
       try {
-        if (schedule) {
-          if (!scheduleSlots(context.database).includes(request.params.slot)) return reply.code(400).send({error:"Schedule no longer exists."});
-          const next = { ...scheduledPair(context.database, request.params.slot)!, [which]: choice };
-          saveSchedulePair(context.database, request.params.slot, next);
-          return assignmentView(request.params.slot, next);
-        }
         writeEngineChoice(
           context.config.secretsDirectory,
           slot,
@@ -16177,12 +16161,12 @@ export async function registerGatewayRoutes(
       const testSlot = request.body.slot;
       if (testSlot && (owner.modeId || !request.body.which ||
         (testSlot === "web" || testSlot === "reading" ||
-         (!isTextJob(testSlot) && testSlot !== "relaySubscription" && !scheduleSlots(context.database).includes(testSlot))) ||
-        !availableChoice(isTextJob(testSlot) || testSlot === "relaySubscription" ? testSlot : "scheduled",
+         (!isTextJob(testSlot) && testSlot !== "relaySubscription")) ||
+        !availableChoice(testSlot,
           { provider: providerId, ...(requestedModel ? {model: requestedModel} : {}) }))) {
         return reply.code(400).send({ error: "This assignment is unavailable." });
       }
-      if (testSlot && (testSlot.startsWith("schedule-") || testSlot === "scheduled" || testSlot === "manual" || testSlot === "survey")
+      if (testSlot && (testSlot === "manual" || testSlot === "survey")
         && (providerId === "codex" || providerId === "claude-sub")) {
         return reply.code(400).send({error:"Use the research search test for this assignment."});
       }

@@ -15,7 +15,6 @@ import type {
 import type { DatabaseHandle } from "../../db/database.js";
 import { runForgeReadOnly } from "../harness/codex.js";
 import { capabilityRefusedBy } from "./capabilities.js";
-import { freezeSchedules, scheduledPair } from "./schedule-assignments.js";
 import { getJobProvider, getModelRegistry } from "../models/registry.js";
 import {
   createAskVaenyxMessage,
@@ -865,7 +864,7 @@ export function createResearchTask(
     .filter(Boolean)
     .join("\n\n");
   void executeTaskRun(database, id, "manual", (signal, onTaskSearch) =>
-    researchProvider(database, modeId)
+    researchProvider(database, modeId, input.scheduledStart)
       .sendChat([{ content: request, role: "owner" }], context, {
         signal,
         allowWeb: !capabilityRefusedBy(database, "web", modeId),
@@ -1062,14 +1061,14 @@ function appendRunResultToConversation(
 // Detached Forge run. Writes the final result/status when done. Errors become a
 // "failed" task instead of a stuck "running" one. A DB-closed error (server
 // stopping) is swallowed; reconcileInterruptedTasks() cleans up on next start.
-function researchProvider(database: DatabaseHandle, modeId: string | null, schedule?: string) {
+function researchProvider(database: DatabaseHandle, modeId: string | null, scheduled = false) {
   if (modeId && database.sqlite.prepare("SELECT 1 FROM modes WHERE id=? AND local_only=1").get(modeId)) {
     const local = getModelRegistry().get("local");
     if (!local) throw new Error("MODE_LOCAL_ONLY_UNAVAILABLE");
     return local;
   }
-  if (schedule && !modeId) return getJobProvider("scheduled", scheduledPair(database, schedule), schedule);
-  return getJobProvider("manual");
+  // Resolve Main at run time, including for tasks with an old saved schedule override.
+  return getJobProvider(scheduled ? "text" : "manual");
 }
 
 function taskAnswer(reply: {answer: string; secondary?: boolean; model?: string}) {
@@ -1735,7 +1734,6 @@ export function setTaskSchedule(
       taskId,
     );
 
-  if (input.cadence) freezeSchedules(database, "schedule-" + taskId);
   const updated = listTasks(database, existing.mode_id).find(
     (task) => task.id === taskId,
   );
@@ -1878,7 +1876,7 @@ function runTaskById(
   const task = database.sqlite
     .prepare(
       `SELECT tasks.id, tasks.request, tasks.skill_id, tasks.project_id,
-              tasks.agent, tasks.mode_id, tasks.notify_on_change
+              tasks.agent, tasks.mode_id, tasks.notify_on_change, tasks.schedule_cadence
        FROM tasks
        WHERE tasks.id = ?
          AND tasks.harness = 'codex-harness'${scheduleFence}`,
@@ -1892,6 +1890,7 @@ function runTaskById(
         mode_id: string | null;
         agent: "Vaenyx" | "Forge";
         notify_on_change: number;
+        schedule_cadence: string | null;
       }
     | undefined;
   if (!task) return false;
@@ -1931,7 +1930,7 @@ function runTaskById(
       .filter(Boolean)
       .join("\n\n");
     run = (signal, onTaskSearch) =>
-      researchProvider(database, task.mode_id, trigger === "schedule" ? "schedule-" + taskId : undefined)
+      researchProvider(database, task.mode_id, trigger === "schedule" || !!task.schedule_cadence)
         .sendChat([{ content: task.request, role: "owner" }], context, {
           signal,
           allowWeb: !capabilityRefusedBy(database, "web", task.mode_id),

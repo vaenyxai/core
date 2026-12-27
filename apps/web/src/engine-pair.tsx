@@ -100,7 +100,7 @@ export function EnginePairPicker({
     providerOptions.find((p) => p.value === id)?.label.split(" · ")[0] ??
     ({ "qwen-local": "Qwen3-VL", "windows-ocr": "Windows OCR", "sd-local": "Stable Diffusion" } as Record<string, string>)[id] ?? id;
   const subscription = slot === "relaySubscription";
-  const text = isTextJob(slot) || slot.startsWith("schedule-") || subscription;
+  const text = isTextJob(slot) || subscription;
   const offAllowed = !text;
   const primary = pair.primary?.provider ?? "";
   const options = providerOptions.filter(

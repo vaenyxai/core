@@ -23,7 +23,6 @@ import { resolveClaudeSubscriptionAuth } from "./modules/models/claude-subscript
 import { seedLibraryIfEmpty } from "./modules/core/library-seed.js";
 import { setDrawingToolsDirectory } from "./modules/core/drawing-local.js";
 import { setVisionToolsDirectory } from "./modules/core/vision-local.js";
-import { freezeSchedules } from "./modules/core/schedule-assignments.js";
 import { materializeAssignments } from "./modules/models/engine-slots.js";
 import { bindAssignmentEvidence, initModelRegistry } from "./modules/models/registry.js";
 import { normalizeEngineConnections } from "./modules/models/provider-settings.js";
@@ -130,7 +129,6 @@ export async function buildApp(
 
   const database = createDatabase(config);
   bindAssignmentEvidence(database);
-  freezeSchedules(database);
   // H-007: Custom Modes still at "adds no restriction" get an explicit list,
   // once. A mode that lost something it was receiving gets a one-time notice
   // on its card, and the main conversation says so once.

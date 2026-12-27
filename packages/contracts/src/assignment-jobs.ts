@@ -4,7 +4,6 @@ export const TEXT_JOBS = [
   { id: "web", en: "Web Search", zh: "网页搜索" },
   { id: "reading", en: "Read Documents", zh: "文档阅读" },
   { id: "manual", en: "Research", zh: "研究" },
-  { id: "scheduled", en: "New Schedules", zh: "新定时任务" },
   { id: "intent", en: "Request Routing", zh: "识别请求" },
   { id: "routineDraft", en: "Create Routine", zh: "创建例程" },
   { id: "routineEdit", en: "Edit Routine", zh: "修改例程" },
@@ -31,7 +30,7 @@ export function isTextJob(slot: string): slot is TextJob {
 // Keep stored job IDs stable for upgrades, task history and existing clients.
 export function assignmentGroup(job: TextJob) {
   if (job === "survey" || job === "web") return "web";
-  if (job === "scheduled" || job === "manual") return "manual";
+  if (job === "manual") return "manual";
   return job === "reading" ? "reading" : "text";
 }
 
