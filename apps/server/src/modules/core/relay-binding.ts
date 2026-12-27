@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { DatabaseHandle } from "../../db/database.js";
 
 export type RelayBinding = {
+  pairVersion?: 2;
   origin: string;
   scope: string;
   networkUser: string;

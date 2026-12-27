@@ -1,3 +1,4 @@
+import { pairOnly } from "./relay-pair.js";
 import { ApiRelayError } from "../core/relay-api-wire.js";
 import { resolveAppRoute } from "../core/relay-routing.js";
 import {
@@ -6670,6 +6671,8 @@ export async function registerGatewayRoutes(
       }
 
       try {
+        if (request.body.kind === "relay" && pairOnly(context.database))
+          return reply.code(410).send({ error: "RELAY_PAIR_REQUIRED" });
         const created = createAppProfile(
           context.database,
           request.body,
@@ -6783,9 +6786,9 @@ export async function registerGatewayRoutes(
     return typeof login !== "string" || login.length === 0;
   }
 
-  registerRelayConnectRoutes(app, context, outsideTailnet);
   registerOwnerAnalysis(app, context);
   const appActions = createAppActions(context.database);
+  registerRelayConnectRoutes(app, context, outsideTailnet, id => appActions.invalidate(id));
   app.addHook("onClose", async () => { appActions.close(); });
   function actionError(reply: FastifyReply, error: unknown) {
     const codes: Record<string, number> = {

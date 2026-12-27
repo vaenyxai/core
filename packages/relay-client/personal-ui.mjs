@@ -45,7 +45,6 @@ export async function mountPersonalRelay(
     lang = "en",
     scan,
     job = "default",
-    submit = submitPersonalForm,
     beforeConnect,
   } = {},
 ) {
@@ -68,18 +67,14 @@ export async function mountPersonalRelay(
   }
   function report(e) {
     const messages = {
-      private_address_required: t(
-        "请填入 App Relay 显示的电脑号码或完整私网地址。",
-        "Enter the computer number or full address shown in App Relay.",
-      ),
-      private_access_unverified: t(
-        "这个地址没有返回可确认的 Vaenyx 响应。请核对电脑号码，并检查 Mini PC 上的 Vaenyx 是否已更新。",
-        "This address did not return a recognizable Vaenyx response. Check the computer number and the Vaenyx version on that computer.",
-      ),
-      invalid_computer_number: t(
-        "电脑号码有误。请核对数字，或粘贴完整地址。",
-        "Check the digits or paste the full address.",
-      ),
+      invalid_pair_code: t("请粘贴完整的 Vaenyx 连接码。", "Paste the full Vaenyx connection code."),
+      wrong_pair_app: t("这个码属于其他 App。请在 Vaenyx 选择当前网站。", "This code is for another app. Choose this site in Vaenyx."),
+      invalid_pair_response: t("无法确认连接，请重新生成连接码。", "Could not confirm the connection. Generate a new code."),
+      RELAY_PAIR_EXPIRED: t("码已用过或已失效，请在 Vaenyx 生成新码。", "Code used or expired. Generate a new code in Vaenyx."),
+      RELAY_PAIR_DENIED: t("请核对 App、当前账号和 Tailscale 身份。", "Check the website, account and Tailscale identity."),
+      RELAY_CONNECT_SETTINGS_CHANGED: t("订阅设置已变更，请生成新码。", "Subscription settings changed. Generate a new code."),
+      private_address_required: t("请使用新连接码。","Use a new connection code."),
+      private_access_unverified: t("请检查 Vaenyx 版本并重新生成连接码。","Check the Vaenyx version and generate a fresh code."),
       authority_unavailable: t(
         "暂时连不上这个 App 的账号服务，请稍后再试。",
         "This app couldn't verify your account. Try again shortly.",
@@ -175,7 +170,23 @@ export async function mountPersonalRelay(
     };
     return b;
   }
+  function pairForm(replace) {
+    const group = add(replace ? "details" : "div", "");
+    if (replace) group.append(add("summary", t("重新配对", "Pair Again")));
+    const active = () => !disposed && box.contains(group);
+    access.renderPrivateAccess({
+      add: (tag, text) => { const n = add(tag, text); group.append(n); return n; },
+      button: (label, fn) => { const b = button(label, fn); group.append(b); return b; },
+      t, scan, active, beforeConnect,
+      async connect(code) {
+        if (!active()) return;
+        await relay.pair(code, active);
+        if (active()) await render();
+      },
+    });
+  }
   function forget() {
+    pairForm(true);
     button(t("断开此账号", "Disconnect This Account"), async () => {
       await relay.disconnect();
       await render();
@@ -236,39 +247,7 @@ export async function mountPersonalRelay(
     }
     if (disposed) return;
     if (!s.connected) {
-      if (s.pending) {
-        add("p", t("上一次连接未完成。", "A connection is pending."));
-        button(t("取消并重新开始", "Cancel And Start Again"), async () => {
-          await relay.cancel();
-          await render();
-        });
-        return;
-      }
-      access.renderPrivateAccess({
-        add,
-        button,
-        t,
-        scan,
-        address: s.address,
-        active: () => !disposed,
-        beforeConnect,
-        async connect(address, phone) {
-          if (beforeConnect?.() === false) return;
-          const form = await relay.start(address);
-          if (phone) form.fields.approval = "phone";
-          try {
-            if (disposed || beforeConnect?.() === false) {
-              await relay.cancel();
-              return;
-            }
-            await submit(form, doc);
-          } catch (error) {
-            await relay.cancel();
-            throw error;
-          }
-          await render();
-        },
-      });
+      pairForm(false);
       return;
     }
     add("p", t("已连接到你的 Vaenyx", "Connected To Your Vaenyx"));

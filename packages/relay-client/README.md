@@ -29,7 +29,7 @@ the SDK source, manifests or synchronization process.
 
 ## Personal Connection In A Browser
 
-Sync client 1.9.0 with `scripts/Vaenyx-Sync-Relay-Client.mjs` into a pinned
+Sync client 2.0.0 with `scripts/Vaenyx-Sync-Relay-Client.mjs` into a pinned
 first-party module directory. Each household connects its own computer.
 Use a dedicated HTTPS settings page with `Referrer-Policy: strict-origin`.
 Allow the user's approved HTTPS Tailscale origin for form submission and
@@ -83,14 +83,12 @@ export function callback(request, origin) {
 }
 ```
 
-The helper checks the private address format. The browser matches the exact
-initiating PC, single-use state and current session before exchange. For QR
-support supply a scan function that returns the scanned address to the mount.
-The number field also accepts the address. Both are resolved locally.
-Never submit a number to a remote lookup service or treat it as authorization.
-The shared panel checks private access on Continue, without credentials or a
-new approval request. If the check fails, the input stays in the open panel
-for Check Again. The panel separates offline hints, a denied local-network
+The Owner selects the exact HTTPS app site and generates a code in App Relay.
+Paste it into the shared panel and press Connect Vaenyx. The code includes a
+private address and a one-use grant for that site, valid for five minutes.
+Never put it in logs, storage or URLs. A scan callback returns the same code.
+The panel checks private reachability before redeeming it from this browser.
+No callback or additional approval is needed. The panel separates offline hints, a denied local-network
 permission, a private-network refusal, and an unrecognized response. If a
 saved connection fails to load over the network, it can make one anonymous
 four-second check to that same PC. A user can compare after pausing another
@@ -99,12 +97,8 @@ Neither the check nor the comparison submits a job, edits network settings,
 or discards a grant. Ship the pinned modules together and refresh your app's
 asset cache when upgrading. No new permission or external service is needed.
 The check recognizes the existing private `/v1/relay/profile` response. Give
-the browser time to ask for local-network permission before starting approval.
-Apps can supply `beforeConnect` to stop navigation when they have unsaved edits.
-The optional phone button uses `approval=phone` on the personal start form.
-The phone confirms the request on the same private network. The app callback,
-PKCE exchange and encrypted grant stay in the requesting browser. An app with
-no previously trusted address first needs the computer number or address.
+the browser time to ask for local-network permission before pairing.
+Apps can supply beforeConnect to stop pairing when they have unsaved edits.
 Unmount and discard handles on account switches, and recreate for the
 current account. Call relay.disconnect() before explicit sign-out on a
 shared device. The user can also revoke the grant on the computer.

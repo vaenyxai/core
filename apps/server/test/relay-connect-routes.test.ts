@@ -1,3 +1,6 @@
+import { DatabaseSync } from "node:sqlite";
+import * as phone from "../src/modules/core/phone-access.js";
+import { networkUser } from "../src/modules/core/relay-binding.js";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -223,6 +226,52 @@ describe("relay connection HTTP boundary", () => {
     });
     expect(res.statusCode).toBe(200);
   }
+  it("exchanges one app-specific code once and requires proof before retirement",async()=>{
+    configureSubscription();
+    await enable();
+    vi.spyOn(phone,"privateRelayIdentity").mockResolvedValue(networkUser(tailnet["tailscale-user-login"]));
+    vi.spyOn(phone,"privateRelayStatus").mockResolvedValue({state:"ready",address:"https://pc.abc.ts.net"});
+    const owner={cookie,host:"127.0.0.1:3000",origin:"http://127.0.0.1:3000","sec-fetch-site":"same-origin","x-vaenyx-action":"1"};
+    const issue=(headers:Record<string,string>)=>app.inject({method:"POST",url:"/v1/app-profiles/pair",headers,payload:{origin}});
+    expect((await issue({...owner,cookie:""})).statusCode).toBe(401);
+    expect((await issue({...owner,"sec-fetch-site":"cross-site"})).statusCode).toBe(403);
+    const first=await issue(owner);
+    expect(first.statusCode).toBe(200);
+    const r=await issue(owner);
+    const parts=r.json().code.split(".");
+    expect(parts[0]).toBe("VX2");
+    expect(parts[2]).toBe(createHash("sha256").update(origin).digest("hex").slice(0,16));
+    const scope="a".repeat(64);
+    const pair=(headers:Record<string,string>,code=parts[3])=>app.inject({
+      method:"POST",url:"/v1/relay/pair",headers,payload:{version:2,code,account_scope:scope}});
+    expect((await pair({origin})).statusCode).toBe(403);
+    expect((await pair({origin,...tailnet},first.json().code.split(".")[3])).statusCode).toBe(410);
+    expect((await pair({origin:"https://wrong.example",...tailnet})).statusCode).toBe(410);
+    expect((await pair({origin,"tailscale-user-login":"different"})).statusCode).toBe(403);
+    const ok=await pair({origin,...tailnet});
+    expect(ok.statusCode).toBe(200);
+    expect(ok.headers["access-control-allow-origin"]).toBe(origin);
+    expect(ok.headers["cache-control"]).toBe("no-store");
+    const grant=ok.json();
+    expect(grant.account_scope).toBe(scope);
+    expect((await pair({origin,...tailnet})).statusCode).toBe(410);
+    const profile=(account:string)=>app.inject({url:"/v1/relay/profile",headers:{origin,...tailnet,
+      "x-vaenyx-account":account,authorization:"Bearer "+grant.token}});
+    expect((await profile(scope)).statusCode).toBe(200);
+    expect((await profile("b".repeat(64))).statusCode).not.toBe(200);
+    const remove=(legacy:string[])=>app.inject({method:"POST",url:"/v1/app-profiles/pair/retire",headers:owner,
+      payload:{tested:grant.profile_id,legacy}});
+    expect((await remove([profileId])).statusCode).toBe(409);
+    const db=new DatabaseSync(config.databasePath);
+    try {
+      db.prepare("INSERT INTO relay_calls (id,task,engine,capability,ms,ok,app_id) VALUES ('proof','summary','openai-cli','text_analysis',1,1,?)").run(grant.profile_id);
+    } finally {db.close();}
+    expect((await remove([grant.profile_id])).statusCode).toBe(409);
+    expect((await remove([profileId])).json()).toEqual({removed:1});
+    expect((await profile(scope)).statusCode).toBe(200);
+    expect((await app.inject({url:"/v1/relay/profile",headers:{origin,...tailnet,authorization:"Bearer "+token}})).statusCode).not.toBe(200);
+    expect((await start("")).statusCode).toBe(410);
+  });
   async function beginPersonal(scope: string, phone = false) {
     const r = await start(
       "&account_scope=" + scope + (phone ? "&approval=phone" : ""),

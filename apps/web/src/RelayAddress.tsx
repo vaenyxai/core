@@ -1,13 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { computerNumber } from "../../../packages/relay-client/computer-number.mjs";
-
-export function RelayAddress({
-  zh,
-  qr,
-}: {
-  zh: boolean;
-  qr: (address: string) => ReactNode;
-}) {
+import { useEffect, useState } from "react";
+export function RelayAddress({ zh }: { zh: boolean }) {
   const [address, setAddress] = useState<string | null>();
   const [setup, setSetup] = useState<{ state: string; local: boolean }>();
   function show(value: {
@@ -19,7 +11,6 @@ export function RelayAddress({
     setAddress(value.address || null);
   }
   async function enable() {
-    setCopy(null);
     setAddress(undefined);
     try {
       const result = await fetch("/v1/app-profiles/relay-address", {
@@ -35,7 +26,6 @@ export function RelayAddress({
       show({ address: null, state: "unavailable", local: false });
     }
   }
-  const [copy, setCopy] = useState<"done" | "manual" | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
@@ -58,110 +48,10 @@ export function RelayAddress({
       active = false;
     };
   }, [attempt]);
-  const number = address && computerNumber(address);
-  const [copiedNumber, setCopiedNumber] = useState(false);
-  const numberDetails = useRef<HTMLDetailsElement>(null);
-  async function copyAddress(asNumber = false) {
-    const value = asNumber ? number : address;
-    if (!value) return;
-    setCopiedNumber(asNumber);
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopy("done");
-    } catch {
-      if (asNumber && numberDetails.current) {
-        numberDetails.current.open = true;
-      }
-      setCopy("manual");
-    }
-  }
+  if (address) return null;
   return (
     <section className="ai-connect">
-      <h3>{zh ? "用电脑号码连接" : "Connect With A Computer Number"}</h3>
-      <ol>
-        <li>{zh ? "两台电脑用同一个 Tailscale 账号登录，复制下方号码。" : "Sign in to Tailscale on both computers with the same account. Copy the number below."}</li>
-        <li>{zh ? "在另一个 App 的 AI 设置里选「我的 Vaenyx」或「连接 Vaenyx」，粘贴号码，点「继续」。" : "In the other app’s AI settings, choose My Vaenyx or Connect Vaenyx. Paste the number and select Continue."}</li>
-        <li>{zh ? "核对网站和账号末八位，点「批准并返回 App」。已有连接直接在 App 里选型号。" : "Check the site and last eight account characters. Approve and return to the app. Already connected? Choose models there."}</li>
-      </ol>
-      {address ? (
-        <>
-          {number && (
-            <>
-              <div className="door-address">
-                <button
-                  className="primary-button"
-                  type="button"
-                  onClick={() => void copyAddress(true)}
-                >
-                  {copy === "done" && copiedNumber
-                    ? zh
-                      ? "电脑号码已复制"
-                      : "Computer Number Copied"
-                    : zh
-                      ? "复制电脑号码"
-                      : "Copy Computer Number"}
-                </button>
-              </div>
-              <details ref={numberDetails}>
-                <summary>{zh ? "显示电脑号码" : "Show Computer Number"}</summary>
-                <div className="door-address">
-                  <strong
-                    style={{
-                      overflowWrap: "anywhere",
-                      fontVariantNumeric: "tabular-nums",
-                    }}
-                  >
-                    {number.match(/.{1,4}/g)?.join(" ")}
-                  </strong>
-                </div>
-                <p>
-                  {zh
-                    ? "号码只代表地址，不是密码。请和地址一样妥善保管。"
-                    : "This number encodes your address. Keep it private. Access still requires approval."}
-                </p>
-              </details>
-            </>
-          )}
-          <details open={!number}>
-            <summary>{zh ? "显示地址二维码" : "Show Address QR Code"}</summary>
-            {qr(address)}
-            <p>
-              {zh
-                ? "请在支持扫码的 App 中扫此地址。若 App 显示请求码，请用手机相机扫码确认。"
-                : "Scan this address inside a compatible app. For a request QR on another screen, use your phone camera."}
-            </p>
-          </details>
-          <details className="ai-address"><summary>{zh ? "使用完整地址" : "Use Full Address"}</summary>
-          <div className="door-address">
-            <code style={{ overflowWrap: "anywhere" }}>{address}</code>
-            <button
-              className="door-copy"
-              type="button"
-              onClick={() => void copyAddress()}
-            >
-              {copy === "done" && !copiedNumber
-                ? zh
-                  ? "地址已复制"
-                  : "Address Copied"
-                : zh
-                  ? "复制地址"
-                  : "Copy Address"}
-            </button>
-          </div>
-          </details>
-          {copy === "manual" && (
-            <p role="status">
-              {copiedNumber
-                ? zh
-                  ? "请选中上面的电脑号码，手动复制。"
-                  : "Select the computer number above to copy it."
-                : zh
-                  ? "请选中上面的地址，手动复制。"
-                  : "Select the address above to copy it."}
-            </p>
-          )}
-        </>
-      ) : address === undefined ? (
+      {address === undefined ? (
         <p role="status">
           {zh ? "正在查找本机地址…" : "Finding This Computer…"}
         </p>
@@ -197,7 +87,6 @@ export function RelayAddress({
             type="button"
             className="door-copy"
             onClick={() => {
-              setCopy(null);
               setAddress(undefined);
               setAttempt((n) => n + 1);
             }}

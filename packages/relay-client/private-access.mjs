@@ -1,4 +1,4 @@
-import { connectionAddress } from "./personal.mjs";
+import { connectionAddress, parsePairCode } from "./personal.mjs";
 import { problem, requestJSON } from "./protocol.mjs";
 
 // The unauthenticated profile route answers only whether Tailnet is reachable.
@@ -135,41 +135,30 @@ export function renderPrivateAccess({
   add,
   button,
   t,
-  address,
   scan,
   active,
   beforeConnect,
   connect,
   check = checkPrivateAccess,
+  parse = parsePairCode,
 }) {
-  let input;
-  let approveOnPhone = false;
   const windows = /^Win/i.test(globalThis.navigator?.platform ?? "");
-  if (address) {
-    const label = add("p", address);
-    label.style.overflowWrap = "anywhere";
-  } else {
-    add(
-      "p",
-      t(
-        "在运行 Vaenyx 的电脑上，打开设置 → App Relay，复制电脑号码。",
-        "On your Vaenyx computer, open Settings → App Relay and copy the computer number.",
-      ),
-    );
-    input = add("input", "");
-    input.type = "text";
-    input.maxLength = 300;
-    input.spellcheck = false;
-    input.autocapitalize = "off";
-    input.autocomplete = "off";
-    input.placeholder = t(
-      "粘贴电脑号码或地址",
-      "Paste Computer Number Or Address",
-    );
-    input.setAttribute("aria-label", input.placeholder);
-  }
-
-  const proceed = button(t("继续", "Continue"), () => attempt(false));
+  add("p", t("在 Vaenyx 的「连接 App」选择这个网站，点「生成并复制连接码」。",
+    "In Vaenyx → App Relay, select this site and choose Generate And Copy Code."));
+  const input = add("input", "");
+  input.type = "password";
+  input.maxLength = 340;
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.autocapitalize = "off";
+  input.style.boxSizing = "border-box";
+  input.style.width = "100%";
+  input.style.minHeight = "48px";
+  input.placeholder = t("粘贴连接码", "Paste Connection Code");
+  input.setAttribute("aria-label", input.placeholder);
+  const proceed = button(t("连接 Vaenyx", "Connect Vaenyx"), attempt);
+  Object.assign(proceed.style, { width: "100%", minHeight: "48px", marginBlock: "10px",
+    backgroundColor: "#8de4c1", color: "#14261f", fontWeight: "650", borderRadius: "14px" });
   const help = add("section", "");
   help.hidden = true;
   const status = add("p", "");
@@ -188,9 +177,7 @@ export function renderPrivateAccess({
     : "https://tailscale.com/download";
   download.target = "_blank";
   download.rel = "noopener noreferrer";
-  const retry = button(t("重新检查", "Check Again"), () =>
-    attempt(approveOnPhone),
-  );
+  const retry = button(t("重新检查", "Check Again"), attempt);
   const permission = add(
     "p",
     t(
@@ -203,20 +190,13 @@ export function renderPrivateAccess({
   help.append(retry, comparison, instructions);
   retry.style.minHeight = "44px";
 
-  const options = add("details", "");
-  options.append(add("summary", t("其他连接方式", "Other Ways To Connect")));
-  if (scan && input)
-    options.append(
-      button(t("扫码", "Scan Code"), async () => {
-        const scanned = await scan();
-        if (!active()) return;
-        input.value = connectionAddress(scanned);
-        resetHelp();
-      }),
-    );
-  options.append(
-    button(t("用手机批准", "Approve On My Phone"), () => attempt(true)),
-  );
+  if (scan) button(t("扫码", "Scan Code"), async () => {
+    const value = await scan();
+    if (!active() || !value) return;
+    input.value = value;
+    resetHelp();
+    await attempt();
+  });
 
   function resetHelp() {
     help.hidden = true;
@@ -231,20 +211,25 @@ export function renderPrivateAccess({
     };
   }
 
-  async function attempt(phone) {
-    if (beforeConnect?.() === false) return;
-    const original = input?.value ?? address;
-    const target = connectionAddress(original);
-    const current = () => active() && (input?.value ?? address) === original;
-    approveOnPhone = phone;
-    let origin;
+  async function attempt() {
+    if (!active() || beforeConnect?.() === false) return;
+    const original = input.value;
+    const { address: target } = await parse(original);
+    const current = () => active() && input.value === original;
+    if (!current()) return;
     try {
-      origin = await check(target);
+      await check(target);
+      if (!current()) return;
+      await connect(original);
+      input.value = "";
     } catch (error) {
       if (!current()) return;
       const issue = await privateAccessIssue(error);
       if (!current()) return;
-      if (!issue) throw error;
+      if (!issue) {
+        resetHelp();
+        throw error;
+      }
       showIssue(status, issue, t);
       comparison.replaceChildren();
       if (issue === "network") {
@@ -258,6 +243,6 @@ export function renderPrivateAccess({
       proceed.hidden = true;
       return;
     }
-    if (current()) await connect(origin, phone);
+
   }
 }

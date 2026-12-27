@@ -101,6 +101,7 @@ export function provisionPersonal(
   entry: RelayConnectRequestView,
   confirmation: string,
   networkUser: string,
+  pairVersion?: 2,
 ) {
   const engine = checkOffer(context, entry, confirmation);
   const { database, config } = context;
@@ -126,6 +127,7 @@ export function provisionPersonal(
       scope,
       engine,
       networkUser,
+      pairVersion,
     });
     if (engine === "openai-cli") grantCodexLoginToProfile(id);
     else grantClaudeLoginToProfile(id);

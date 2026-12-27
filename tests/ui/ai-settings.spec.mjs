@@ -1,5 +1,4 @@
 import { test, expect } from "@playwright/test";
-import { computerAddress } from "../../packages/relay-client/computer-number.mjs";
 
 // A throwaway owner and synthetic providers. No catalogue, model or mailbox call.
 test("AI settings separate assignments, provider management and personal app access", async ({
@@ -180,13 +179,10 @@ test("AI settings separate assignments, provider management and personal app acc
   );
   expect(created.ok()).toBe(true);
   await button("App Relay").click();
-  await expect(button("Copy Computer Number")).toBeVisible();
-  await page.getByText("Show Computer Number").click();
-  expect(
-    computerAddress(
-      await page.locator(".ai-connect .door-address strong").innerText(),
-    ),
-  ).toBe(address);
+  await expect(button("Generate And Copy Code")).toBeVisible();
+  await expect(button("Copy Computer Number")).toHaveCount(0);
+  await page.getByPlaceholder("https://app.example").fill("https://app.example");
+  await expect(button("Generate And Copy Code")).toBeEnabled();
   await page.locator(".door-app-head").first().click();
   await button("Rename").click();
   await page.locator(".ai-label input").fill("Work Mail");
@@ -212,9 +208,8 @@ test("AI settings separate assignments, provider management and personal app acc
   ]);
   await button("Refresh Apps").click();
   await page.getByText("example.test · 12345678", { exact: true }).click();
-  await expect(page.locator(".door-app-head")).toContainText("Signed In");
-  await button("Manage Providers").click();
-  await expect(page.locator(".door-app select")).toContainText("Approved");
+  await expect(button("Disconnect")).toBeVisible();
+  await expect(button("Manage Providers")).toHaveCount(0);
   await expect(page.locator(".door-key-row")).toHaveCount(0);
   await page
     .locator(".ai-settings")
@@ -291,7 +286,21 @@ test("AI settings separate assignments, provider management and personal app acc
   await page.evaluate(() => localStorage.setItem("vaenyx.lang", "zh"));
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/?view=settings&ai=apps");
-  await expect(button("复制电脑号码")).toBeVisible();
+  await expect(button("生成并复制连接码")).toBeVisible();
+  await page.getByPlaceholder("https://app.example").fill("https://example.test");
+  await page.route("**/v1/app-profiles/pair", async route => {
+    if (route.request().method() !== "POST") return route.continue();
+    expect(route.request().postDataJSON()).toEqual({origin:"https://example.test"});
+    expect(route.request().headers()["x-vaenyx-action"]).toBe("1");
+    return route.fulfill({json:{code:"VX2.synthetic",expires:Date.now()+300000}});
+  });
+  await page.evaluate(()=>Object.defineProperty(navigator,"clipboard",{value:{writeText:async()=>{}}}));
+  await button("生成并复制连接码").click();
+  await expect(page.getByText("已复制，去 App 粘贴连接码。")).toBeVisible();
+  await button("显示二维码").click();
+  await expect(page.getByRole("img",{name:"连接码",exact:true})).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("VX2.synthetic");
+  await button("隐藏二维码").click();
   await expect(page.locator(".version-badge")).toBeHidden();
   await button("能力").click();
   await expect(row("text")).toContainText("reply-fixture");

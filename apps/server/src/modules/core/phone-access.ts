@@ -1,3 +1,4 @@
+import { networkUser } from "./relay-binding.js";
 // Phone access (onboarding Part 2 section 5): the server-side half of getting
 // Vaenyx onto the owner's phone. Vaenyx binds to 127.0.0.1 only, so a phone —
 // even on the same WiFi — reaches it through the owner's own Tailscale
@@ -299,6 +300,20 @@ export function unusedServeConfig(value: string) {
       Object.keys(cfg).length === 0);
   } catch { return false; }
 }
+export async function privateRelayIdentity() {
+  const command = findTailscaleCommand();
+  if (!command) return "";
+  const result = await run(command, ["status", "--json"], 4000);
+  if (!result.ok) return "";
+  try {
+    const info = JSON.parse(result.stdout);
+    return info.BackendState === "Running" && info.Self?.UserID
+      ? networkUser(info.User?.[String(info.Self.UserID)]?.LoginName) : "";
+  } catch {
+    return "";
+  }
+}
+
 export async function privateRelayStatus() {
   const command = findTailscaleCommand();
   if (!command) return {address:null, state:"install"};

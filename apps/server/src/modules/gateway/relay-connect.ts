@@ -1,3 +1,4 @@
+import { registerPairCodes, pairOnly } from "./relay-pair.js";
 import { Type } from "@sinclair/typebox";
 import { randomBytes } from "node:crypto";
 import { Value } from "@sinclair/typebox/value";
@@ -36,6 +37,7 @@ export function registerRelayConnectRoutes(
   app: FastifyInstance,
   context: { config: AppConfig; database: DatabaseHandle },
   outsideTailnet: (request: FastifyRequest) => boolean,
+  invalidate: (id: string) => void,
 ) {
   // Scoped parser: no changes to the application's existing JSON-only API routes.
   void app.register(async (scope) => {
@@ -95,6 +97,10 @@ export function registerRelayConnectRoutes(
         .header("access-control-max-age", "0");
       return true;
     };
+    scope.addHook("onRequest", async (request, reply) => {
+      if (request.routeOptions.url?.startsWith("/v1/relay/connect/") && pairOnly(context.database))
+        return safe(reply).code(410).send({ error: "RELAY_PAIR_REQUIRED" });
+    });
     scope.post<{ Body: string }>(
       "/v1/relay/connect/start",
       { bodyLimit: 8192, config: { cors: false } },
@@ -268,6 +274,7 @@ export function registerRelayConnectRoutes(
       }
       return owner;
     };
+    registerPairCodes(scope, context, ownerGate, outsideTailnet, invalidate);
     scope.get(
       "/v1/app-profiles/relay-address",
       { config: { cors: false } },

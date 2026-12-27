@@ -1,7 +1,7 @@
 import { createRelayConnection } from "./connect.mjs";
 import { relayJSON } from "./client.mjs";
 import { browserStore, createRelayVault } from "./vault.mjs";
-import { exactOrigin, problem } from "./protocol.mjs";
+import { exactOrigin, problem, digest, requestJSON } from "./protocol.mjs";
 import { assignments, checkProof, keyFor } from "./assignments.mjs";
 import { computerAddress } from "./computer-number.mjs";
 
@@ -28,6 +28,20 @@ export function privateAddress(value) {
   )
     throw problem("private_address_required");
   return exactOrigin(address);
+}
+
+// A locator plus a short-lived pre-authorization, never a permanent app key.
+export async function parsePairCode(raw, origin = globalThis.location?.origin) {
+  const match = /^VX2\.([a-zA-Z0-9_-]{1,260})\.([0-9a-f]{16})\.([a-zA-Z0-9_-]{43})$/.exec(String(raw).trim());
+  if (!match) throw problem("invalid_pair_code");
+  if (match[2] !== (await digest(exactOrigin(origin))).slice(0, 16))
+    throw problem("wrong_pair_app");
+  try {
+    const address = globalThis.atob(match[1].replaceAll("-", "+").replaceAll("_", "/"));
+    return { address: privateAddress(address), code: match[3] };
+  } catch {
+    throw problem("invalid_pair_code");
+  }
 }
 
 // One handle per signed-in account. The app's trusted server computes scope and
@@ -81,6 +95,40 @@ export async function createPersonalRelay({
     )
       throw problem("connection_changed");
     return current;
+  }
+  async function pair(raw, active = () => true) {
+    const { address, code } = await parsePairCode(raw, origin);
+    const context = await connection.authority({ operation: "connect", write: true, address });
+    if (context.relay_origin && context.relay_origin !== address) throw problem("connection_changed");
+    const before = await vault.read();
+    const current = async () => {
+      const next = await connection.authority({ operation: "connect", write: true });
+      if (!active() || context.session_binding !== next.session_binding ||
+          (next.relay_origin && next.relay_origin !== address)) throw problem("identity_changed");
+    };
+    if (!active()) throw problem("identity_changed");
+    const reply = await requestJSON(address + "/v1/relay/pair", {
+      method: "POST", credentials: "omit", referrerPolicy: "no-referrer",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ version: 2, code, account_scope: scope }),
+    }, { fetcher, timeoutMs: 20000, limit: 4096, secret: code });
+    if (reply?.version !== 1 || reply.account_scope !== scope ||
+        typeof reply.token !== "string" || !/^vaenyx_app_[a-zA-Z0-9_-]{43}$/.test(reply.token) ||
+        typeof reply.profile_id !== "string" || !reply.profile_id || reply.profile_id.length > 128 ||
+        typeof reply.profile_name !== "string" || !reply.profile_name || reply.profile_name.length > 160 ||
+        !Number.isSafeInteger(reply.key_version) || reply.key_version < 1)
+      throw problem("invalid_pair_response");
+    await current();
+    await vault.update(data => {
+      data.attempts = { ...data.attempts, ...data.connection?.attempts };
+      data.pending = null;
+      data.connection = {
+        token: reply.token, profile_id: reply.profile_id, profile_name: reply.profile_name,
+        key_version: reply.key_version, account_scope: scope, relay_origin: address,
+        saved_at: new Date().toISOString(), catalogue: null, tests: {}, attempts: {},
+        selection: null, used: [], paired: true,
+      };
+    }, before.epoch, before.revision);
   }
   async function send(snapshot, path, body, operation = "read") {
     const saved = snapshot.data.connection;
@@ -317,6 +365,7 @@ export async function createPersonalRelay({
   return {
     status,
     accessProbe,
+    pair,
     models,
     test,
     choose,

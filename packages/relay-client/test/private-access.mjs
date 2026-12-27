@@ -120,6 +120,7 @@ function panel(options) {
     button: (text, click) => Object.assign(add("button", text), { click }),
     t: (_, en) => en,
     active: () => true,
+    parse: async () => ({ address: origin }),
     ...options,
   });
   return {
@@ -130,7 +131,7 @@ function panel(options) {
   };
 }
 
-test("keeps the computer number on retries and starts approval only when reachable", async () => {
+test("keeps the code on retries and pairs only when reachable", async () => {
   const approvals = [];
   let reachable = false;
   const options = {
@@ -144,22 +145,23 @@ test("keeps the computer number on retries and starts approval only when reachab
   };
   const first = panel(options);
   first.input.value = computerNumber(origin);
-  await first.click("Continue");
+  await first.click("Connect Vaenyx");
   assert.equal(first.help.hidden, false);
   assert.equal(first.input.value, computerNumber(origin));
   assert.deepEqual(approvals, []);
   reachable = true;
   await first.click("Check Again");
   const second = panel({ ...options, address: origin });
-  await second.click("Continue");
+  second.input.value = computerNumber(origin);
+  await second.click("Connect Vaenyx");
   assert.equal(second.help.hidden, true);
   assert.deepEqual(approvals, [
-    [origin, false],
-    [origin, false],
+    [computerNumber(origin)],
+    [computerNumber(origin)],
   ]);
 });
 
-test("compare the same computer without pairing, and preserve phone approval for an explicit retry", async () => {
+test("compare the same computer without pairing, and preserve the code for an explicit retry", async () => {
   let reachable = false;
   const approvals = [], targets = [];
   const ui = panel({
@@ -171,7 +173,7 @@ test("compare the same computer without pairing, and preserve phone approval for
     async connect(...args) { approvals.push(args); },
   });
   ui.input.value = computerNumber(origin);
-  await ui.click("Approve On My Phone");
+  await ui.click("Connect Vaenyx");
   assert.match(ui.issue().textContent, /Another VPN may interfere/);
   await ui.click("Check After Pausing VPN");
   assert.match(ui.issue().textContent, /unconfirmed/);
@@ -184,7 +186,7 @@ test("compare the same computer without pairing, and preserve phone approval for
   assert.deepEqual(approvals, []);
   assert.deepEqual(targets, Array(4).fill(origin));
   await ui.click("Check Again");
-  assert.deepEqual(approvals, [[origin, true]]);
+  assert.deepEqual(approvals, [[computerNumber(origin)]]);
 });
 
 test("ignore a stale comparison after the user edits the address", async () => {
@@ -194,7 +196,7 @@ test("ignore a stale comparison after the user edits the address", async () => {
     async connect() { assert.fail("unexpected approval"); },
   });
   ui.input.value = origin;
-  await ui.click("Continue");
+  await ui.click("Connect Vaenyx");
   ui.input.value = "other";
   ui.input.oninput();
   await ui.click("Check After Pausing VPN");

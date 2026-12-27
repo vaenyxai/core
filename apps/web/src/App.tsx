@@ -1,14 +1,11 @@
+import { AppRelayPair } from "./AppRelayPair";
 import { silentRecording } from "./voice-silence";
-import {RelayModelRouting} from "./RelayModelRouting";
-import {RelayApiConnections} from "./RelayApiConnections";
 import { PersonalProviderApprovals } from "./PersonalProviderApprovals.js";
-import { RelayAddress } from "./RelayAddress.js";
 import { RelayConnectPanel } from "./RelayConnectPanel.js";
 import { ReportReplyMenu } from "./ReportReplyMenu.js";
 import { AiReportInbox } from "./AiReportInbox.js";
 import "./ai-report.css";
 import { AiAssignments, AssignmentSummary, CapabilityRow, useAssignments } from "./ai-assignments";
-import { RelayLabel } from "./RelayLabel";
 import { LocalFilesPanel } from "./LocalFilesPanel.js";
 import { HouseholdBoard } from "./household-board";
 import { HouseholdJournalContent } from "./household-result";
@@ -350,10 +347,6 @@ import {
   testRunMethod,
   updateAppProfile,
   updateAppProfileCapabilities,
-  fetchRelayLogins,
-  grantAppLogin,
-  probeRelayApp,
-  type RelayLogins,
   updateMemory,
   updateProject,
   updateProjectInstructions,
@@ -14178,7 +14171,7 @@ function claudeSignInError(message: string, zh: boolean): string {
   );
 }
 
-function SubscriptionDoorPanel() {
+function SubscriptionDoorPanel({advanced=false}:{advanced?:boolean}) {
   const { lang } = useI18n();
   const [panel, setPanel] = useState<RelayPanelData | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -14188,273 +14181,13 @@ function SubscriptionDoorPanel() {
   const retry = () => { setLoadFailed(false); setAppsFailed(false); setAttempt(n => n+1); };
   const [hostDraft, setHostDraft] = useState("");
   const [usage, setUsage] = useState<RelayUsageResponse | null>(null);
-  // THE APPS (2026-08-02): each app has its own relay key, listed and managed
-  // here and nowhere else — the Tokens screen filters this kind out, and this
-  // panel never shows a Method/Routine Token. One key pipeline underneath;
-  // two products on top, kept apart on both screens. In front of the user the
-  // relay key is called a Model Key (模型钥匙, 2026-08-06) — "Token" stays
-  // reserved for the Method/Routine kind, and the two names must never blur.
   const [apps, setApps] = useState<AppProfile[]>([]);
-  const [newAppName, setNewAppName] = useState("");
-  const [addBusy, setAddBusy] = useState(false);
-  // 🔴 A KEY IS RETRIEVABLE, NOT A ONE-TIME FLASH (Oskar, 2026-08-24: 需要
-  // 保留在那里…正常是隐藏的状态,可以显示,也可以直接 copy). The server has
-  // stored a recoverable cipher for every key since the vault existed, and
-  // the Tokens screen already reveals through it — the Door hiding the key
-  // forever was theatre that cost real keys a Rotate. Hidden by default;
-  // revealed or copied on demand, fetched from the vault each time it is
-  // first needed. profileId -> plaintext, only for keys the Owner asked for.
-  const [revealedKeys, setRevealedKeys] = useState<Record<string, string>>({});
-  const [shownKeys, setShownKeys] = useState<ReadonlySet<string>>(
-    () => new Set<string>(),
-  );
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [keyErrors, setKeyErrors] = useState<Record<string, string>>({});
-
-  /** The plaintext for one app's key: from this session's cache, else the
-   *  vault. Throws only when the key predates the vault (the 404 case). */
-  async function keyPlaintext(profileId: string): Promise<string> {
-    const cached = revealedKeys[profileId];
-    if (cached) return cached;
-    const result = await fetchAppProfileToken(profileId);
-    setRevealedKeys((current) => ({ ...current, [profileId]: result.token }));
-    return result.token;
-  }
-
-  async function toggleKeyShown(profileId: string): Promise<void> {
-    if (shownKeys.has(profileId)) {
-      setShownKeys((current) => {
-        const next = new Set(current);
-        next.delete(profileId);
-        return next;
-      });
-      return;
-    }
-    try {
-      await keyPlaintext(profileId);
-      setKeyErrors((current) => {
-        const next = { ...current };
-        delete next[profileId];
-        return next;
-      });
-      setShownKeys((current) => new Set(current).add(profileId));
-    } catch (error) {
-      setKeyErrors((current) => ({
-        ...current,
-        [profileId]:
-          error instanceof Error && error.message
-            ? error.message
-            : lang === "zh"
-              ? "这把钥匙取不出来。"
-              : "This key could not be retrieved.",
-      }));
-    }
-  }
-
-  async function copyKey(profileId: string): Promise<void> {
-    try {
-      const token = await keyPlaintext(profileId);
-      await navigator.clipboard.writeText(token);
-      setKeyErrors((current) => {
-        const next = { ...current };
-        delete next[profileId];
-        return next;
-      });
-      setCopiedKey(profileId);
-      window.setTimeout(
-        () =>
-          setCopiedKey((current) => (current === profileId ? null : current)),
-        2000,
-      );
-    } catch (error) {
-      setKeyErrors((current) => ({
-        ...current,
-        [profileId]:
-          error instanceof Error && error.message
-            ? error.message
-            : lang === "zh"
-              ? "这把钥匙取不出来。"
-              : "This key could not be retrieved.",
-      }));
-    }
-  }
-  const [appBusy, setAppBusy] = useState<string | null>(null);
-  const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
-  // What the Owner is typing into a Limits box, per field, until they leave
-  // it. Saving on every keystroke made "600" impossible: the server clamped
-  // "6" to 10 and the box snapped back mid-typing (Oskar, 2026-08-30: 等我
-  // 600 全部输入完了以后,鼠标点外面再保存).
   const [limitDrafts, setLimitDrafts] = useState<Record<string, string>>({});
-  // Which engines each key is signed into, and which the Owner can grant.
-  const [logins, setLogins] = useState<RelayLogins | null>(null);
-
   useEffect(() => {
-    void fetchRelayUsage()
-      .then(setUsage)
-      .catch(() => undefined);
-    void fetchAppProfiles()
-      .then((all) => setApps(all.filter((profile) => profile.kind === "relay")))
-      .catch(() => setAppsFailed(true));
-    void fetchRelayLogins()
-      .then(setLogins)
-      .catch(() => undefined);
-  }, [attempt]);
-
-  async function addApp() {
-    const name = newAppName.trim();
-    if (!name) return;
-    setAddBusy(true);
-    try {
-      const created = await createAppProfile({ name, kind: "relay" });
-      setApps((current) => [created.profile, ...current]);
-      // The fresh key lands in the same reveal row every key uses — shown
-      // right away, hideable after.
-      setRevealedKeys((current) => ({
-        ...current,
-        [created.profile.id]: created.token,
-      }));
-      setShownKeys((current) => new Set(current).add(created.profile.id));
-      setNewAppName("");
-    } catch (error) {
-      showErrorToast(
-        error instanceof Error ? error.message : "Could not add the app.",
-      );
-    } finally {
-      setAddBusy(false);
-    }
-  }
-
-  async function rotateApp(profileId: string) {
-    setAppBusy(profileId);
-    try {
-      const result = await regenerateAppProfileToken(profileId);
-      setApps((current) =>
-        current.map((entry) =>
-          entry.id === profileId ? { ...result.profile, displayName: entry.displayName } : entry,
-        ),
-      );
-      setRevealedKeys((current) => ({
-        ...current,
-        [profileId]: result.token,
-      }));
-      setShownKeys((current) => new Set(current).add(profileId));
-    } catch (error) {
-      showErrorToast(
-        error instanceof Error
-          ? error.message
-          : "Could not rotate the Model Key.",
-      );
-    } finally {
-      setAppBusy(null);
-    }
-  }
-
-  async function revokeApp(profileId: string) {
-    setAppBusy(profileId);
-    try {
-      await deleteAppProfile(profileId);
-      setApps((current) => current.filter((entry) => entry.id !== profileId));
-      setConfirmRevoke(null);
-      // The ledger keeps this app's spent months as "Removed app": money that
-      // went out stays answerable after the key is gone.
-    } catch (error) {
-      showErrorToast(
-        error instanceof Error
-          ? error.message
-          : "Could not revoke the Model Key.",
-      );
-    } finally {
-      setAppBusy(null);
-    }
-  }
-
-  // Copy the Owner's own engine login into this app's profile — one click in
-  // place of redoing an OAuth ritual that only works on this machine. The
-  // profile gets its OWN copy: revoking the app never touches the Owner's.
-  async function connectApp(profileId: string) {
-    setAppBusy(profileId);
-    try {
-      const engines = (["openai-cli", "claude-cli"] as const).filter(
-        (engine) => logins?.owner[engine],
-      );
-      if (engines.length === 0) {
-        throw new Error(
-          lang === "zh"
-            ? "你自己还没有登录 OpenAI 或 Claude Subscription。"
-            : "Sign in to an OpenAI or Claude subscription first.",
-        );
-      }
-      let status = {
-        "openai-cli": false,
-        "claude-cli": false,
-      };
-      for (const engine of engines) {
-        status = await grantAppLogin(profileId, engine);
-      }
-      setLogins((current) =>
-        current
-          ? {
-              ...current,
-              apps: [
-                ...current.apps.filter((entry) => entry.id !== profileId),
-                {
-                  id: profileId,
-                  ...status,
-                  capabilityStatus:
-                    current.apps.find((entry) => entry.id === profileId)
-                      ?.capabilityStatus ?? [],
-                },
-              ],
-            }
-          : current,
-      );
-    } catch (error) {
-      showErrorToast(
-        error instanceof Error
-          ? error.message
-          : lang === "zh"
-            ? "授予失败。"
-            : "Could not grant the login.",
-      );
-    } finally {
-      setAppBusy(null);
-    }
-  }
-
-  async function testAllCapabilities(profileId: string) {
-    setAppBusy(profileId);
-    try {
-      const status = await probeRelayApp(profileId);
-      setLogins((current) =>
-        current
-          ? {
-              ...current,
-              apps: current.apps.map((entry) =>
-                entry.id === profileId
-                  ? {
-                      ...entry,
-                      capabilityStatus: status.engines.flatMap(
-                        (engine) => engine.capability_status,
-                      ),
-                    }
-                  : entry,
-              ),
-            }
-          : current,
-      );
-    } catch (error) {
-      showErrorToast(
-        error instanceof Error
-          ? error.message
-          : lang === "zh"
-            ? "能力测试失败。"
-            : "Capability test failed.",
-      );
-    } finally {
-      setAppBusy(null);
-    }
-  }
-
+    if(!advanced) return;
+    void fetchRelayUsage().then(setUsage).catch(()=>undefined);
+    void fetchAppProfiles().then(all=>setApps(all.filter(p=>p.kind==="relay"&&p.personalEngine))).catch(()=>setAppsFailed(true));
+  }, [attempt,advanced]);
   useEffect(() => {
     void fetchRelay().then(setPanel).catch(() => setLoadFailed(true));
   }, [attempt]);
@@ -14477,7 +14210,7 @@ function SubscriptionDoorPanel() {
     (zh ? "正在读取…" : "Loading…")}</p>;
   const { settings, calls } = panel;
 
-  return (
+  if(!advanced) return (
     <section className="settings-card ai-apps">
       <div className="ai-relay-head">
         <h2>{zh ? "连接 App" : "App Relay"}</h2>
@@ -14488,237 +14221,17 @@ function SubscriptionDoorPanel() {
             role="switch" type="checkbox" />
         </label>
       </div>
-      {settings.enabled ?
-        <RelayAddress zh={zh} qr={address => <PhoneQrCode url={address} />} /> :
-        <p className="ai-alert">{zh ? "先打开右上角的开关。关闭期间，所有 App 的调用都会暂停。" :
-          "Turn on App Relay to connect. Calls from all apps are paused while it is off."}</p>}
-      <div className="ai-relay-head">
-        <h3 className="door-subhead">{zh ? "我的 App" : "My Apps"}</h3>
-        <button type="button" className="door-copy" disabled={!!appBusy || savingRelay || addBusy} onClick={retry}>
-          {zh ? "刷新列表" : "Refresh Apps"}
-        </button>
-      </div>
-      {appsFailed ? <p role="alert">{zh ? "无法读取授权列表。" : "Cannot read app permissions."} {retryButton}</p> :
-        !apps.length ? <p className="settings-card-copy">{zh ? "批准后，App 会自动出现在这里。" : "Apps appear here after approval."}</p> : null}
-      {[...apps].sort((a,b) => Number(Boolean(b.personalEngine))-Number(Boolean(a.personalEngine))).map((appProfile) => {
-        const appLogin = logins?.apps.find(
-          (entry) => entry.id === appProfile.id,
-        );
-        const engineRows = [
-          { engine: "openai-cli", name: "OpenAI (Codex)" },
-          { engine: "claude-cli", name: "Claude" },
-        ] as const;
-        const capabilityNames: Record<string, [string, string]> = {
-          text_analysis: ["文字", "Text"],
-          structured_output: ["结构化", "Structured"],
-          vision_analysis: ["图片", "Image"],
-          document_analysis: ["PDF", "PDF"],
-          web_search: ["搜索", "Web"],
-        };
-        return (
-          // One fold per app: the name and which logins it holds on the fold;
-          // inside, only the key, the actions, and what each engine proved.
-          <details className="door-app" key={appProfile.id}>
-            <summary className="door-app-head">
-              <strong>{appProfile.displayName || appProfile.name}</strong>
-              <span className="library-chip">{appProfile.personalEngine ? (zh ? "个人连接" : "Personal") : "App Key"}</span>
-              {!appProfile.enabled && <span className="ai-alert">{zh ? "已停用" : "Disabled"}</span>}
-              {engineRows.filter(row => !appProfile.personalEngine || row.engine === appProfile.personalEngine).map((row) => (
-                <span
-                  className={
-                    appLogin?.[row.engine] === true
-                      ? "library-chip chip-published"
-                      : "library-chip"
-                  }
-                  key={row.engine}
-                >
-                  {row.name} · {appLogin?.[row.engine] === true ? (zh ? "已登录" : "Signed In") : appLogin ? (zh ? "未登录" : "Signed Out") : (zh ? "未核实" : "Unknown")}
-                </span>
-              ))}
-              {appProfile.displayName && <small className="ai-original">{appProfile.name}</small>}
-            </summary>
-            {appProfile.enabled && <RelayLabel profile={appProfile} zh={zh} onChange={name =>
-              setApps(current => current.map(item => item.id === appProfile.id ?
-                {...item, displayName: name ?? undefined} : item))}/>}
-            {appProfile.personalEngine ? (
-              <>
-                <p>{lang === "zh" ? "在这里批准额外的 API 或本机模型。每项工作的型号在对应 App 里选。" : "Approve additional APIs or local models here. Choose a model for each task in the app."}</p>
-                <PersonalProviderApprovals profileId={appProfile.id} zh={lang === "zh"} />
-              </>
-            ) : <>
-            <div className="door-address door-key-row">
-              <code>
-                {shownKeys.has(appProfile.id) && revealedKeys[appProfile.id]
-                  ? revealedKeys[appProfile.id]
-                  : appProfile.tokenPrefix + "••••••••••••••••"}
-              </code>
-              <button
-                className="door-copy"
-                onClick={() => void toggleKeyShown(appProfile.id)}
-                type="button"
-              >
-                {shownKeys.has(appProfile.id)
-                  ? lang === "zh"
-                    ? "隐藏"
-                    : "Hide"
-                  : lang === "zh"
-                    ? "显示"
-                    : "Show"}
-              </button>
-              <button
-                className="door-copy"
-                onClick={() => void copyKey(appProfile.id)}
-                type="button"
-              >
-                {copiedKey === appProfile.id
-                  ? lang === "zh"
-                    ? "已复制 ✓"
-                    : "Copied ✓"
-                  : lang === "zh"
-                    ? "复制"
-                    : "Copy"}
-              </button>
-              <button
-                className="door-copy"
-                disabled={appBusy === appProfile.id}
-                onClick={() => void rotateApp(appProfile.id)}
-                type="button"
-              >
-                {lang === "zh" ? "换钥匙" : "Rotate"}
-              </button>
-            </div>
-            {keyErrors[appProfile.id] ? (
-              <p className="form-error">{keyErrors[appProfile.id]}</p>
-            ) : null}
-            </>}
-            <div className="door-app-actions">
-              {!appProfile.personalEngine && logins ? (
-                <>
-                  <button
-                    className="door-copy"
-                    disabled={appBusy === appProfile.id}
-                    onClick={() => void connectApp(appProfile.id)}
-                    type="button"
-                  >
-                    {lang === "zh" ? "连接" : "Connect"}
-                  </button>
-                  <button
-                    className="door-copy"
-                    disabled={appBusy === appProfile.id}
-                    onClick={() => void testAllCapabilities(appProfile.id)}
-                    type="button"
-                  >
-                    {appBusy === appProfile.id
-                      ? lang === "zh"
-                        ? "测试中…"
-                        : "Testing…"
-                      : lang === "zh"
-                        ? "测试全部能力"
-                        : "Test all capabilities"}
-                  </button>
-                </>
-              ) : null}
-              {confirmRevoke === appProfile.id ? (
-                <>
-                  <button
-                    className="door-copy danger"
-                    disabled={appBusy === appProfile.id}
-                    onClick={() => void revokeApp(appProfile.id)}
-                    type="button"
-                  >
-                    {lang === "zh" ? "确认吊销" : "Really revoke"}
-                  </button>
-                  <button
-                    className="door-copy"
-                    onClick={() => setConfirmRevoke(null)}
-                    type="button"
-                  >
-                    {lang === "zh" ? "算了" : "Keep it"}
-                  </button>
-                </>
-              ) : (
-                <button
-                  className="door-copy"
-                  disabled={appBusy === appProfile.id}
-                  onClick={() => setConfirmRevoke(appProfile.id)}
-                  type="button"
-                >
-                  {lang === "zh" ? "吊销" : "Revoke"}
-                </button>
-              )}
-            </div>
-            {!appProfile.personalEngine && <>
-            {logins ? (
-              <div className="door-app-engines">
-                {engineRows.map((row) => {
-                  const signedIn = appLogin?.[row.engine] === true;
-                  const statuses = (appLogin?.capabilityStatus ?? []).filter(
-                    (status) => status.engine === row.engine,
-                  );
-                  return (
-                    <div className="door-engine-line" key={row.engine}>
-                      <span>
-                        {row.name}
-                        {" — "}
-                        {signedIn
-                          ? lang === "zh"
-                            ? "已登录"
-                            : "signed in"
-                          : lang === "zh"
-                            ? "未登录"
-                            : "not signed in"}
-                      </span>
-                      {statuses.map((status) => (
-                        <span
-                          className={
-                            status.available ? "" : "capability-row-pending"
-                          }
-                          key={status.capability}
-                          title={status.unavailable_reason ?? undefined}
-                        >
-                          {status.available ? "✓" : "○"}{" "}
-                          {capabilityNames[status.capability]?.[
-                            lang === "zh" ? 0 : 1
-                          ] ?? status.capability}
-                          {status.model ? " · " + status.model : ""}
-                        </span>
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-            ) : null}
-            <RelayApiConnections profileId={appProfile.id} lang={lang}/>
-            <RelayModelRouting profileId={appProfile.id} lang={lang}/>
-            </>}
-          </details>
-        );
-      })}
-
-      <details className="ai-more">
-        <summary>{zh ? "手动创建 App Key（高级）" : "Create An App Key (Advanced)"}</summary>
-        <p className="settings-card-copy">{zh ? "仅供要求独立 Key 的 App 使用。用电脑号码连接时无需创建。" :
-          "Only for apps requesting a dedicated key. Skip this for computer number connections."}</p>
-      <div className="door-address">
-        <input
-          className="door-add-input"
-          onChange={(event) => setNewAppName(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") void addApp();
-          }}
-          placeholder={lang === "zh" ? "App 的名字" : "App name"}
-          value={newAppName}
-        />
-        <button
-          className="door-copy"
-          disabled={addBusy || newAppName.trim() === ""}
-          onClick={() => void addApp()}
-          type="button"
-        >
-          {lang === "zh" ? "添加 App" : "Add App"}
-        </button>
-      </div>
-      </details>
+      <AppRelayPair enabled={settings.enabled} zh={zh} qr={code=><PhoneQrCode url={code} label={zh?"连接码":"Connection Code"} />} />
+    </section>
+  );
+  return (
+    <details className="settings-card ai-more">
+      <summary>{zh?"App 权限与用量":"App Permissions And Usage"}</summary>
+      {appsFailed&&<p>{zh?"无法读取 App。":"Could not load apps."} {retryButton}</p>}
+      {apps.map(profile=><details className="door-app" key={profile.id}>
+        <summary>{profile.displayName||profile.name}</summary>
+        <PersonalProviderApprovals profileId={profile.id} zh={zh}/>
+      </details>)}
       <details className="ai-more">
         <summary>{zh ? "文件来源与调用限制" : "File Sources And Limits"}</summary>
       <h3 className="door-subhead">
@@ -14859,7 +14372,7 @@ function SubscriptionDoorPanel() {
                     : row.appName}
               </span>
               <span className="door-usage-engine">
-                {row.engine === "claude-cli" ? "Claude" : "OpenAI"}
+                {row.engine === "claude-cli" ? "Claude" : row.engine === "openai-cli" ? "OpenAI" : row.engine}
               </span>
               <span className="door-usage-calls">
                 {row.calls.toLocaleString()}
@@ -14904,7 +14417,7 @@ function SubscriptionDoorPanel() {
         written down.
       </p>
       </details>
-    </section>
+    </details>
   );
 }
 
@@ -18404,7 +17917,7 @@ function UpdatePanel() {
 // own encoder in qr.ts — the instance URL never touches an external QR or
 // short-link service.
 
-function PhoneQrCode({ url }: { url: string }) {
+function PhoneQrCode({ url, label }: { url: string; label?: string }) {
   const qr = useMemo(() => {
     try {
       return encodeQr(url);
@@ -18417,7 +17930,7 @@ function PhoneQrCode({ url }: { url: string }) {
   // the symbol stays dark-on-white in every theme — a scanner needs contrast.
   return (
     <svg
-      aria-label={url}
+      aria-label={label ?? url}
       className="phone-qr"
       role="img"
       shapeRendering="crispEdges"
@@ -19645,6 +19158,33 @@ function SettingsPanel({
           <p className="eyebrow">{lang === "zh" ? "设备" : "Devices"}</p>
           <h2>{lang === "zh" ? "手机访问" : "Phone Access"}</h2>
           <PhoneAccessPanel />
+          {!sessionMode && <details className="settings-card ai-more">
+            <summary>{lang === "zh" ? "这台 Vaenyx 的名称" : "This Vaenyx Computer"} · {settings.instanceName}</summary>
+            <form className="memory-form" onSubmit={(event) => {
+              event.preventDefault();
+              if (savingName || !instanceName.trim()) return;
+              setSavingName(true);
+              void updateSettings({ instanceName: instanceName.trim() }).then(updated => {
+                onUpdate(updated);
+                setInstanceName(updated.instanceName);
+                setInstanceSaved(true);
+              }).catch(() => {
+                setInstanceSaved(false);
+                showErrorToast(lang === "zh" ? "未能保存名称，请重试。" : "Could not save the name. Try again.");
+              }).finally(() => setSavingName(false));
+            }}>
+              <label>{lang === "zh" ? "本机名称" : "Instance Name"}
+                <input disabled={savingName} maxLength={100} onChange={event => {
+                  setInstanceName(event.target.value);
+                  setInstanceSaved(false);
+                }} required value={instanceName} />
+              </label>
+              <p className="settings-card-copy">{lang === "zh" ? "不改变 App 连接或权限。助手的名字在用户设置里改。" : "Your app connections and permissions stay the same. Change the assistant name in User Settings."}</p>
+              <button className="primary-button" disabled={savingName || !instanceName.trim()} type="submit">{lang === "zh" ? "保存" : "Save"}</button>
+              {instanceSaved && <p role="status">{lang === "zh" ? "已保存" : "Saved"}</p>}
+            </form>
+          </details>}
+
         </section>
       ) : null}
       {activeTab === "ai" && <>
@@ -19671,35 +19211,10 @@ function SettingsPanel({
             onConnectionsChanged={() => setModelsChanged((count) => count + 1)}
             onLocalTtsChanged={setLocalTts}
           />
+          <SubscriptionDoorPanel advanced />
         </div>}
         {visited.has("apps") && <div className="ai-pane" hidden={aiPage !== "apps"}>
           <SubscriptionDoorPanel />
-          {!sessionMode && <details className="settings-card ai-more">
-            <summary>{lang === "zh" ? "这台 Vaenyx 的名称" : "This Vaenyx Computer"} · {settings.instanceName}</summary>
-            <form className="memory-form" onSubmit={(event) => {
-              event.preventDefault();
-              if (savingName || !instanceName.trim()) return;
-              setSavingName(true);
-              void updateSettings({ instanceName: instanceName.trim() }).then(updated => {
-                onUpdate(updated);
-                setInstanceName(updated.instanceName);
-                setInstanceSaved(true);
-              }).catch(() => {
-                setInstanceSaved(false);
-                showErrorToast(lang === "zh" ? "未能保存名称，请重试。" : "Could not save the name. Try again.");
-              }).finally(() => setSavingName(false));
-            }}>
-              <label>{lang === "zh" ? "本机名称" : "Instance Name"}
-                <input disabled={savingName} maxLength={100} onChange={event => {
-                  setInstanceName(event.target.value);
-                  setInstanceSaved(false);
-                }} required value={instanceName} />
-              </label>
-              <p className="settings-card-copy">{lang === "zh" ? "不改变电脑号码或 App 权限。助手的名字在用户设置里改。" : "Your computer number and permissions stay the same. Change the assistant name in User Settings."}</p>
-              <button className="primary-button" disabled={savingName || !instanceName.trim()} type="submit">{lang === "zh" ? "保存" : "Save"}</button>
-              {instanceSaved && <p role="status">{lang === "zh" ? "已保存" : "Saved"}</p>}
-            </form>
-          </details>}
         </div>}
         <small className="ai-version">v{settings.version}</small>
       </>}

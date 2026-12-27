@@ -605,12 +605,7 @@ Read this inside the app: **Settings → Manual**.
 - **Models** groups subscriptions, APIs and local connections. Use **Manage Models**
   to see existing choices without a new search. **Find New Models** checks the
   catalogue. Adding a model leaves assignments unchanged.
-- **App Relay** connects other apps. Copy the computer number, paste it into
-  the other app's Vaenyx settings and approve the matching site and account.
-  Use **Refresh Apps** to see a new approval. Open an app and choose **Rename**
-  to give it a private label here. Its original name, key and permissions
-  stay intact. Use **Manage Providers** for additional access. Choose the
-  model for each task inside the connected personal app.
+- **App Relay** — Choose the app website, then **Generate And Copy Code**. Paste it into your app and choose **Connect Vaenyx**.
 - **Testing** uses the selected account. Voice backups cannot be tested
   separately. Local OCR, vision and drawing have no backup.
 - **The backup only stands in when the main model could not answer at all** —
@@ -625,7 +620,7 @@ Read this inside the app: **Settings → Manual**.
 - **Archive a model** — select an added model and click **Archive**. Its record stays under **Archived**, where **Test And Restore** makes it selectable again if it still works. Change any Vaenyx assignment that still uses the model before archiving. A personal app's existing assignment is left in place.
 - **Update Codex** — updates Vaenyx’s own Codex component to Codex 0.173.0 for this build, then refreshes the model picker. It keeps the login and selected model. Use this when an old component lists retired models or cannot use a new model. An update does not grant model access; Test still verifies your account.
 - **Update Claude** — installs the checked Claude subscription component alongside the original and refreshes the model list. Choose a versioned ID such as `claude-sonnet-5-6` to test it before adding. Existing Claude aliases keep using their original component. The Anthropic API Key connection is separate.
-- **App provider access** — open **Settings → AI Settings → App Relay**, expand a personal App and choose **Manage Providers**. Approve a configured API connection or a loopback local model for this App. API usage may be billed to that Key. The App still uses its existing connection and shows the updated catalogue when its model picker opens. Each job needs its own model test before assignment. Revoking a provider blocks it for this App. An API Key or local address change requires a fresh approval.
+- **App provider access** — open **Settings → AI Settings → Models → App Permissions And Usage**, expand a personal App and choose **Manage Providers**. Approve a configured API connection or a loopback local model for this App. API usage may be billed to that Key. The App still uses its existing connection and shows the updated catalogue when its model picker opens. Each job needs its own model test before assignment. Revoking a provider blocks it for this App. An API Key or local address change requires a fresh approval.
 - **Reconnect ChatGPT** — available even when Codex says Connected. Use it on the computer running Vaenyx; the button waits for this sign-in to finish, then new calls use the refreshed connection. It keeps your selected model.
 - **Test results belong to a selection** — changing the provider or model hides results for the old selection. Test is disabled while its choice is being saved.
 - **The main model is a preselection** — the first row of Capabilities. Every
@@ -822,43 +817,16 @@ Read this inside the app: **Settings → Manual**.
   Approve once to send that text to Codex and return the answer to that
   site. Cancel to decline. This uses your subscription and expires after
   three minutes. It needs no Tailscale and grants no ongoing access.
-  The remote Model Key interface still requires your private network.
+  Remote App Relay access still requires your private network.
 
 - **Local sessions** — check the HTTPS site, App profile and requested limits before approving. A session lasts up to 45 minutes while both windows are open. A timed session has no call count limit. A counted session allows up to 32 text requests. Stop prevents further calls. An active call may still finish. Each call uses your personal Codex without files, tools or paid fallback. No reusable key is shared.
 
-- **One fold per app** — the switch, address, limits and usage stay in
-  sight; each app's key, logins and test results open under its own name.
 - **What it is** — Settings → AI Settings → **App Relay**. Your other
   apps borrow your ChatGPT and Claude subscriptions through this computer.
 - **Why it exists** — those subscriptions can only be used by a machine running
   their command-line tools. Websites and cloud servers cannot.
 - **Switch it on** — the toggle. It starts closed.
-- **Give an app the address** — the top one (this page's own address). Copy
-  button beside it.
-- **Who gets in** — only an app holding a **Model Key** you issued here, calling
-  from a device on your private network. There is no address list to keep: the
-  key is the identity.
-- **What it can do** — a valid Model Key automatically gets every safe ability
-  that its selected Subscription engine has passed in a real test: text,
-  structured results, image/PDF input and auditable Web Search. There are no
-  per-ability switches on a Model Key. Voice, image creation, shell, arbitrary local
-  files, browser sessions, settings and account actions never come through
-  this door.
-- **Test all capabilities** — runs real Subscription calls and lists each
-  engine's current result. A failed or unbuilt ability stays grey with the
-  reason; it is never presented as a provider outage. Web Search is green only
-  when the CLI returns structured, verifiable source URLs. Image tests use a
-  real 256-pixel colour picture. PDF tests print a fresh code inside the file
-  and pass only when the selected engine reads that code.
-- **Apps choose a model per call** — an app can ask the door for the live
-  model list of your logins, test one model before assigning work to it, and
-  name that model on each call. Its choice never changes your own main model,
-  and one app's choice never changes another's.
-- **A Token is not a Model Key** — this door takes Model Keys only. A Method or
-  Routine Token from Library → Token knocking here is refused with its own
-  answer (`RELAY_KEY_WRONG_KIND`), so you always know which of the two an app
-  is holding. The two products never blur: Tokens live on the Tokens screen,
-  Model Keys live here.
+- **Who gets in** — Each connected website has a separate credential bound to the app account and your Tailscale identity. Library tokens cannot be used for pairing.
 - **Files** — apps send a short-lived download link, never the file. Vaenyx
   fetches it only from the hosts you listed, uses it, and deletes it. Claude
   reads a PDF directly. For OpenAI, Vaenyx privately turns up to 20 PDF pages
@@ -904,77 +872,13 @@ Read this inside the app: **Settings → Manual**.
   separate verification; an offline test is not proof of either.
 - **What is written down** — time, kind of job, which subscription, how long,
   worked or not. **Never** the prompt, the file, or the answer.
-- **This month** — the same card shows who spent what this month, per app and
-  per subscription: your apps, Vaenyx itself, and — for history — anything the
-  retired shared key spent, shown as "Door key". Call counts are always real;
-  token counts appear only where an engine truly reports them — never
-  estimated.
-- **Connect My Other Apps** — Set up the Owner once on the computer running
-  Vaenyx. Sign in to your Codex or Claude subscription, select it as your main
-  model and open **AI Settings → App Relay**. Use your own Tailscale login on
-  both devices. If needed, select **Enable Private Access** on the computer.
-  This uses an unused Serve configuration only. Keep existing phone access as is.
-- On the Vaenyx computer, select **Copy Computer Number**. If the browser
-  blocks copying, select the number shown and copy it manually. In a compatible
-  app, select **Connect Vaenyx** and paste the number. You can also paste the
-  computer address or select **Show Address QR Code** and scan in the app.
-  The number represents this
-  address and changes with it. Keep both private. No lookup service is involved.
-  On the web, select **Continue**. If the connection succeeds, proceed to approval.
-  If it fails, follow the advice and select **Check Again**. Your number or
-  existing connection stays in place. If the app suggests a possible VPN conflict,
-  keep Tailscale on. Only if safe, pause the other VPN briefly, select **Check
-  After Pausing VPN**, then resume it. This checks the same computer without
-  sending a task. A successful check suggests a possible conflict, but cannot
-  identify the VPN. Other apps on the same computer reuse
-  Tailscale and each ask for their own approval once.
-  Check the receiving website and the last
-  eight characters of your account reference. Approve on Vaenyx. No key to copy.
-  A work and a personal account can each connect to one Owner. Another person
-  connects their own computer. Revoke a connection by its reference in App Relay.
-- To try a model in a connected app, open its model picker again. A tested-and-added Codex model can appear even while the Codex catalogue catches up. Test it for that app’s specific job before assigning it. The existing connection and assignments stay in place.
-- **Approve On My Phone** lets you sign in to Vaenyx on the phone instead.
-  The app still needs your computer number or address on first use. Leave the
-  requesting screen open. Use your own Tailscale login on all three devices.
-  Scan the request with the phone camera, or in a compatible Vaenyx mobile
-  build use **Connection Settings → Scan To Approve An App** for the saved Full
-  computer. Check both screens and approve. The request expires in five minutes.
-  Only the initiating browser can finish. This is separate from connecting
-  the phone itself or using Lite.
-- **Follow Vaenyx** tracks your main model within the approved subscription.
-  In apps with **Choose Models By Task**, leave everything as is or change
-  one task. For example, keep summaries on the default and change replies.
-  Select **Change → Test → Assign To This Task**. Testing alone keeps the
-  current choice. Test other capabilities like PDF reading and search separately.
-  Select **Follow App Default** to reset a task or **Follow Vaenyx** to reset
-  the app default. Older apps may offer **Choose Model → Test And Use** for text.
-  Choices stay with that app account in this browser. Tests and calls use your
-  subscription allowance. Reconnect to approve a different provider.
-  This personal connection cannot use a paid API or a local model.
-- **Manual connection** — press **Add App**,
-  give it a name, and hand the key over. The key stays on the app's row —
-  hidden behind ••••, with Show and Copy beside it. The app then signs
-  in with its own ChatGPT or Claude subscription, from inside that app,
-  **before** it works: an engine it has not connected gets a clear "not
-  connected", never your account by accident. Each app's row here carries its
-  tested capability status, a Rotate and a Revoke.
-- **Connect once** — each app's row has one **Connect** button. It copies each
-  Subscription login currently available on your Owner side into that app's
-  profile. OpenAI and Claude stay independent, so one may work while the other
-  is signed out. The copies are independent:
-  revoking or disconnecting the app never touches your own login. Every
-  grant is written to the audit log, and the button greys out — saying why —
-  while your own side has no login to copy.
-- **The old shared key is retired.** Every app carries its own Model Key; a
-  call on the old shared one is simply refused.
-- **Existing profile handover** — an app implementing the
-  [connection handover](relay-connect.md) opens an Owner confirmation page.
-  Check the exact website and choose its existing Relay App before approving.
-  A short-lived, single-use exchange passes that App Key to the app, without
-  putting it in a URL or clipboard. This does not sign in a subscription, run
-  a model or grant extra capabilities. The app is responsible for safe local
-  storage and account isolation. This is the existing App Key, not a new
-  device-specific credential: rotating or revoking it affects all its copies.
+- **Usage And Recent Calls** is under Models → App Permissions And Usage, along with file sources and limits.
+- **Connect another app** — Sign in to your personal subscription, select it for chat and enable App Relay. Both computers need access to the same Tailscale network under your identity. The phone companion QR code is separate.
+- Choose a known website or enter the exact HTTPS origin shown by your app. Check the site and signed-in app account. **Generate And Copy Code** approves that site for your main subscription. Keep the code private. A replacement cancels the previous code for that site.
+- Paste the code into the app and press **Connect Vaenyx**. There is no approval redirect. The code works once within five minutes. A different browser or account needs its own code. If the connection fails, check Tailscale and browser local-network permission before retrying.
+- **Connected Apps** lists paired profiles and marks old connections. Rename changes the label only. Disconnect revokes the corresponding grant. After a new connection has successfully run a task, the local Owner can retire all previous connections together. Other devices must pair again.
+- The app follows the approved chat subscription by default. Open the app’s model picker to see newly available models. Test a model for a job before assigning it. Extra API and local provider access needs separate approval.
+
 - **Prerequisite** — the app's device must be on your private network, and now
   the door itself checks: a request from outside the tailnet is refused with a
   clear answer (RELAY_TAILNET_REQUIRED), **even with a correct key**. A leaked
@@ -1151,7 +1055,7 @@ Read this inside the app: **Settings → Manual**.
 - **Chat text size** — the same screen.
 - **Language** — Settings → Language. Switches the app immediately.
 - **Your assistant's name** — Settings → Personal. The instance's own name is
-  under AI Settings → App Relay → This Vaenyx Computer.
+  under User Settings → This Vaenyx Computer.
 
 ## 15. Privacy and legal
 
@@ -1257,13 +1161,13 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.48-dev** · last updated 2026-12-26.
+Manual for **v0.4.14.50-dev** · last updated 2026-12-27.
 Keep this file up to date whenever a feature changes.
 
 
 ## App Relay And Direct API
 
-- An App Key connection may use Vaenyx or its independent Direct API route. In Vaenyx, open Settings → AI Settings → App Relay → the App's connection and choose **Model For This App**. The choice can use its dedicated subscription login or one of its own API connections. Find Models reads the current catalogue; Test calls the selected model; Use saves it for the next task. Other Apps and other Vaenyx machines keep their choices.
+- For a paired app, choose the default and optional per-job models in that app. Give additional access separately under Models → App Permissions And Usage.
 - API keys are encrypted and isolated by App profile. A connected key is not a passed capability test. The App sends its task and output/tool/file requirements; incompatible requirements fail rather than silently switching models. Actual model and routing revision accompany the response.
 - Direct API remains independent when Vaenyx is offline. Automatic paid backup is off by default: it needs a separately selected compatible backup, advance paid authorization, an enforceable budget and atomic budget reservation. Unknown outcomes never automatically retry or switch.
 
