@@ -329,9 +329,13 @@ export function EnginePairPicker({
                     : "Secondary"}
               </strong>
               <span>
-                {choice ? describe(choice) : zh ? "未设置" : side === "primary" ? "Not Set" : "None"}
-                {pair.follows?.[side] && (
-                  <small>{zh ? " · 跟随主模型" : " · Follows Main"}</small>
+                {choice ? (choice.model || name(choice.provider)) : zh ? "未设置" : side === "primary" ? "Not Set" : "None"}
+                {choice?.effort && " · " + levelLabel(choice.effort)}
+                {(choice?.model || pair.follows?.[side]) && (
+                  <small className="assign-source">
+                    {[choice?.model && name(choice.provider), pair.follows?.[side] &&
+                      (zh ? "跟随主模型" : "Follows Main")].filter(Boolean).join(" · ")}
+                  </small>
                 )}
               </span>
               {!editing && (

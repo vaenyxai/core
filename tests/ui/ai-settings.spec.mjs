@@ -159,7 +159,7 @@ test("AI settings separate assignments, provider management and personal app acc
   await page
     .locator(".ai-settings")
     .screenshot({ path: info.outputPath("capabilities.png") });
-  await expect(page.locator(".cap-heading h3")).toHaveText(["1 · General","2 · Media","3 · Files"]);
+  await expect(page.locator(".cap-heading h3")).toHaveText(["1 General","2 Media","3 Files"]);
   expect(await page.locator(".cap-group").evaluateAll(groups => groups.map(group =>
     Array.from(group.querySelectorAll(".ai-row"), row => row.id.replace("capability-block-", ""))))).toEqual([
     ["chat","text","web"], ["hearing","speaking","vision","drawing","ocr"], ["reading","fetching"],
@@ -171,6 +171,21 @@ test("AI settings separate assignments, provider management and personal app acc
     await tabs.evaluate(el => el.scrollIntoView({block:"start", behavior:"instant"}));
   };
   await alignTabs();
+  // Measure layout after the pressed button returns to its resting scale.
+  const actionBounds = async locator => locator.evaluateAll(async nodes => {
+    await Promise.allSettled(nodes.flatMap(n => n.getAnimations().map(a => a.finished)));
+    return nodes.map(node => {
+      const {x, y, width, height, right, bottom} = node.getBoundingClientRect();
+      return {x, y, width, height, right, bottom};
+    });
+  });
+  const actions = await actionBounds(row("chat").locator(".assign-actions button"));
+  expect(actions).toHaveLength(4);
+  for (const box of actions) expect(box.height).toBeGreaterThanOrEqual(44);
+  for (const i of [0,1]) {
+    expect(actions[i+2].y-actions[i].bottom).toBeGreaterThanOrEqual(6);
+    expect(actions[i+2].x).toBe(actions[i].x);
+  }
   await page.screenshot({path:info.outputPath("cap-desktop.png"), scale:"css"});
   await page.locator("#engines").screenshot({path:info.outputPath("cap-panel.png"), scale:"css"});
   await expect(page.locator(".assign-line:visible")).toHaveCount(14);
@@ -254,6 +269,18 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(button("Test & Save")).toBeVisible();
   await alignTabs();
   await page.mouse.move(0,0);
+  const [saveAction,cancelAction] = await actionBounds(main.locator(".assign-editor .assign-actions button"));
+  expect(cancelAction.right).toBe(actions[1].right);
+  expect(cancelAction.width).toBe(actions[1].width);
+  expect(saveAction.right).toBe(actions[0].right);
+  const controls = await actionBounds(path.locator("button"));
+  expect(controls).toHaveLength(4);
+  for (const control of controls) {
+    expect(control.y).toBe(controls[0].y);
+    expect(control.height).toBe(controls[0].height);
+  }
+  // Fractional grid tracks round to 1/64 CSS px in Chromium.
+  expect(Math.abs(controls.at(-1).right - cancelAction.right)).toBeLessThan(0.05);
   await page.screenshot({path:info.outputPath("finder-desktop.png"),scale:"css"});
   await model.press("Enter");
   expect((await page.getByRole("option").allTextContents()).slice(0,4)).toEqual([
@@ -283,6 +310,7 @@ test("AI settings separate assignments, provider management and personal app acc
   for(const width of [320,390]) {
     await page.setViewportSize({width,height:820});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect(await main.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
     await model.click();
     await expect(fresh).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -574,10 +602,17 @@ test("AI settings separate assignments, provider management and personal app acc
   await page.mouse.move(0,0);
   await page.locator(".ai-tabs").evaluate(el=>el.scrollIntoView({block:"start"}));
   await page.screenshot({path:info.outputPath("assign-desktop.png"),scale:"css"});
+  await page.emulateMedia({colorScheme:"light"});
+  await expect(save).toBeVisible();
   for(const width of [320,390]){
     await page.setViewportSize({width,height:820});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
+  await alignTabs();
+  await expect.poll(() => page.locator(".sidebar").evaluate(el =>
+    el.getBoundingClientRect().right)).toBeLessThanOrEqual(0);
+  await page.screenshot({path:info.outputPath("compact-mobile.png"),scale:"css",animations:"disabled"});
+  await page.emulateMedia({colorScheme:"dark"});
   await page.setViewportSize({width:1440,height:960});
   expect(textChoice).toBeUndefined();
   await page.route("**/v1/settings/chat-test",r=>r.fulfill({json:{status:"failed",message:"Sample failure"}}),{times:1});

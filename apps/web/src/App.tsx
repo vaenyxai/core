@@ -15778,13 +15778,13 @@ function CapabilitiesPanel({
         </p>
       ) : null}
       {[
-        { title: zh ? "1 · 日常" : "1 · General", ids: ["web"] },
-        { title: zh ? "2 · 多媒体" : "2 · Media", ids: ["hearing", "speaking", "vision", "drawing", "ocr"] },
-        { title: zh ? "3 · 文件" : "3 · Files", ids: ["reading", "fetching"] },
+        { title: zh ? "日常" : "General", ids: ["web"] },
+        { title: zh ? "多媒体" : "Media", ids: ["hearing", "speaking", "vision", "drawing", "ocr"] },
+        { title: zh ? "文件" : "Files", ids: ["reading", "fetching"] },
       ].map((group, index) => (
-        <section key={group.title.slice(0, 1)} className="cap-group">
+        <section key={group.ids[0]} className="cap-group">
           <div className="cap-heading">
-            <h3>{group.title}</h3>
+            <h3><span>{index + 1}</span> {group.title}</h3>
           </div>
           <div className="ai-rows">
         {index === 0 && (["chat", "text"] as const).map(slot => (
