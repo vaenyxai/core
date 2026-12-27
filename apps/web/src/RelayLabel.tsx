@@ -10,11 +10,13 @@ export function RelayLabel({
   disabled,
   confirming,
   disconnect,
+  usage,
 }: {
   profile: AppProfile;
   disabled: boolean;
   confirming: boolean;
   disconnect: ReactNode;
+  usage: ReactNode;
   zh: boolean;
   onChange: (value: string | null) => void;
 }) {
@@ -64,6 +66,7 @@ export function RelayLabel({
           {label}
         </span>
         <div className="pair-tools">
+          {!confirming && usage}
           {!confirming && (
             <button
               ref={rename}

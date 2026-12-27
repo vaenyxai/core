@@ -2684,7 +2684,7 @@ export async function registerGatewayRoutes(
       if (!target) {
         return reply.code(400).send({
           error:
-            "That backend is not connected yet — connect it under Models first.",
+            "That backend is not connected yet — connect it under Connection first.",
         });
       }
       const startedAt = Date.now();
@@ -7771,19 +7771,30 @@ export async function registerGatewayRoutes(
 
   // This month's spend, per app × engine — the Owner's page, not the apps'.
   // The promise it keeps: a nod that keeps costing money keeps being visible.
-  app.get(
+  app.get<{ Querystring: { appId?: string } }>(
     "/v1/relay/usage",
     {
       schema: {
-        response: { 200: RelayUsageResponseSchema, 401: ErrorResponseSchema },
+        querystring: Type.Object({
+          appId: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
+        }),
+        response: { 200: RelayUsageResponseSchema, 401: ErrorResponseSchema, 404: ErrorResponseSchema },
       },
     },
     async (request, reply) => {
       const owner = requireOwner(request);
-      if (!owner) {
-        return reply.code(401).send({ error: "Owner login required." });
-      }
-      return { month: usageMonth(), rows: listMonthUsage(context.database) };
+      if (!owner) return reply.code(401).send({ error: "Owner login required." });
+      const db = context.database;
+      const { appId } = request.query;
+      reply.header("Cache-Control", "no-store");
+      if (appId === undefined) return { month: usageMonth(), rows: listMonthUsage(db) };
+      if (!listAppProfiles(db).some(p => p.kind === "relay" && p.id === appId))
+        return reply.code(404).send({ error: "APP_PROFILE_NOT_FOUND" });
+      return {
+        month: usageMonth(),
+        rows: listMonthUsage(db).filter(row => row.appId === appId),
+        calls: listRelayCalls(db, appId),
+      };
     },
   );
 
@@ -8931,7 +8942,7 @@ export async function registerGatewayRoutes(
           if (!isLocalTtsInstalled(context.config.dataDirectory)) {
             return reply.code(400).send({
               error:
-                "The voice on this machine is not installed yet — install it under Models first.",
+                "The voice on this machine is not installed yet — install it under Connection first.",
             });
           }
         } else if (choice.provider !== "browser") {
@@ -8949,7 +8960,7 @@ export async function registerGatewayRoutes(
           if (!known?.connected) {
             return reply.code(400).send({
               error:
-                "That backend is not connected yet — connect it under Models first, then pick it here.",
+                "That backend is not connected yet — connect it under Connection first, then pick it here.",
             });
           }
         }
@@ -9421,7 +9432,7 @@ export async function registerGatewayRoutes(
   );
 
   // Pin the vision engine (or "auto") — same sticky-override pattern as the
-  // voice engines. A pin needs a usable key under Models (or the borrowed
+  // voice engines. A pin needs a usable key under Connection (or the borrowed
   // Gemini voice key); otherwise the Owner is pointed there.
   app.post<{ Body: ConnectVisionRequest }>(
     "/v1/vision/engine",
@@ -9449,7 +9460,7 @@ export async function registerGatewayRoutes(
         if (error instanceof Error && error.message === "VISION_NO_KEY") {
           return reply.code(400).send({
             error:
-              "That model has no key yet — connect it under Models first, then pick it here.",
+              "That model has no key yet — connect it under Connection first, then pick it here.",
           });
         }
         throw error;
@@ -9538,7 +9549,7 @@ export async function registerGatewayRoutes(
         if (error instanceof Error && error.message === "IMAGE_NO_KEY") {
           return reply.code(400).send({
             error:
-              "That model has no key yet — connect it under Models first, then pick it here.",
+              "That model has no key yet — connect it under Connection first, then pick it here.",
           });
         }
         throw error;
@@ -9677,7 +9688,7 @@ export async function registerGatewayRoutes(
         if (message === "VISION_NOT_CONNECTED") {
           return reply.code(400).send({
             error:
-              "No vision-capable model connected — connect Gemini or Zhipu BigModel under Models first.",
+              "No vision-capable model connected — connect Gemini or Zhipu BigModel under Connection first.",
           });
         }
         if (message === "VISION_NO_KEY") {
@@ -9754,7 +9765,7 @@ export async function registerGatewayRoutes(
         if (error instanceof Error && error.message === "VOICE_NO_KEY") {
           return reply.code(400).send({
             error:
-              "That model has no key yet — connect it under Models first, then pick it here.",
+              "That model has no key yet — connect it under Connection first, then pick it here.",
           });
         }
         throw error;
@@ -9901,7 +9912,7 @@ export async function registerGatewayRoutes(
         if (error instanceof Error && error.message === "VOICE_NO_KEY") {
           return reply.code(400).send({
             error:
-              "Gemini has no key yet — connect it under Models first, then pick it here.",
+              "Gemini has no key yet — connect it under Connection first, then pick it here.",
           });
         }
         if (
@@ -9912,7 +9923,7 @@ export async function registerGatewayRoutes(
           // is no longer in the drawer this row's chooser sits above.
           return reply.code(400).send({
             error:
-              "Local voice is not installed yet — download it under Models first.",
+              "Local voice is not installed yet — download it under Connection first.",
           });
         }
         throw error;
@@ -10082,7 +10093,7 @@ export async function registerGatewayRoutes(
           return reply.code(400).send({ error: "Voice selection changed. Refresh and retry." });
         }
         if (probe && message === "VOICE_OUTPUT_NOT_CONNECTED") {
-          return reply.code(400).send({ error: "Selected voice unavailable. Check its connection in Models." });
+          return reply.code(400).send({ error: "Selected voice unavailable. Check its connection in AI Settings → Connection." });
         }
         if (message === "VOICE_OUTPUT_NOT_CONNECTED") {
           // Two different situations wore the same sentence, and one of them
@@ -10101,8 +10112,8 @@ export async function registerGatewayRoutes(
             !chosen[engine]?.apiKey;
           return reply.code(400).send({
             error: staleKey
-              ? `Speaking is set to ${engine}, but ${engine} has no key on this machine any more — connect it again under Models, or switch this row to the voice on this machine.`
-              : "Voice output has no speech engine — pick one on the Speaking row, or install the voice on this machine under Models.",
+              ? `Speaking is set to ${engine}, but ${engine} has no key on this machine any more — connect it again under Connection, or switch this row to the voice on this machine.`
+              : "Voice output has no speech engine — pick one on the Speaking row, or install the voice on this machine under Connection.",
           });
         }
         // Cloudflare's voice is an English one. Saying so beats reading a
@@ -10110,7 +10121,7 @@ export async function registerGatewayRoutes(
         if (message === "VOICE_TTS_ENGLISH_ONLY") {
           return reply.code(400).send({
             error:
-              "The Cloudflare voice speaks English only. For Chinese, set Speaking to Gemini, or install the voice on this machine under Models — it speaks both.",
+              "The Cloudflare voice speaks English only. For Chinese, set Speaking to Gemini, or install the voice on this machine under Connection — it speaks both.",
           });
         }
         // A free-tier refusal is a RATE limit, not an exhausted allowance:
@@ -10124,7 +10135,7 @@ export async function registerGatewayRoutes(
             ? `Try again in about ${seconds} seconds.`
             : "Try again in a moment.";
           return reply.code(429).send({
-            error: `Gemini's free tier allows three spoken replies a minute. ${wait} The voice on this machine has no such limit — install it under Models.`,
+            error: `Gemini's free tier allows three spoken replies a minute. ${wait} The voice on this machine has no such limit — install it under Connection.`,
           });
         }
         if (message.startsWith("VOICE_TTS_FAILED:")) {
@@ -10466,7 +10477,7 @@ export async function registerGatewayRoutes(
           return reply.code(503).send({
             error: zhq
               ? "「图转文」开着,但还没有连上它的引擎 —— 到 Models 里给 Mistral 贴上 key。"
-              : "OCR is on, but its engine is not connected yet — paste a Mistral key under Models.",
+              : "OCR is on, but its engine is not connected yet — paste a Mistral key under Connection.",
           });
         }
       }

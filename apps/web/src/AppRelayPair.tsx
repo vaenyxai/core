@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { useRelayApps, owner, type Code } from "./useRelayApps";
 import { showSavedToast } from "./toast.js";
 import { deleteAppProfile } from "./api";
+import { RelayUsage } from "./RelayUsage";
 import { RelayLabel } from "./RelayLabel";
 import "./app-relay-pair.css";
 
@@ -27,6 +28,7 @@ export function AppRelayPair({
     status,
     loading,
   } = useRelayApps(zh, enabled);
+  const [usageId, setUsageId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [action, setAction] = useState<
     "generate" | "copy" | "disconnect" | null
@@ -76,8 +78,8 @@ export function AppRelayPair({
             )
           : ["subscription_required", "sign_in"].includes(reason)
             ? t(
-                "请先在「模型」登录订阅，并选为聊天主模型。",
-                "Sign in under Models and select a subscription for chat.",
+                "请先在「连接」登录订阅，并选为聊天主模型。",
+                "Sign in under Connection and select a subscription for chat.",
               )
             : t(
                 "生成失败。请在运行 Vaenyx 的电脑上重试。",
@@ -284,6 +286,11 @@ export function AppRelayPair({
               zh={zh}
               profile={p}
               confirming={confirm === p.id}
+              usage={<button type="button" className="door-copy pair-usage" disabled={busy}
+                aria-expanded={usageId === p.id}
+                onClick={() => setUsageId(old => old === p.id ? null : p.id)}>
+                {t("用量", "Usage")}
+              </button>}
               disconnect={disconnect(p.id, t("断开连接", "Disconnect"))}
               onChange={(name) =>
                 setApps((rows) =>
@@ -295,6 +302,7 @@ export function AppRelayPair({
                 )
               }
             />
+            {usageId === p.id && <RelayUsage profile={p} zh={zh} />}
           </div>
         ))}
       </div>

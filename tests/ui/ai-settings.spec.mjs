@@ -142,6 +142,9 @@ test("AI settings separate assignments, provider management and personal app acc
   await page.getByRole("button", { name: /Start Using Vaenyx/ }).click();
   await page.locator(".sidebar-settings-button").click();
   await button("AI Settings").click();
+  await expect(page.locator(".ai-tabs button")).toHaveText(["Connection", "Assign", "App Relay"]);
+  await expect(button("Connection")).toHaveAttribute("aria-pressed","true");
+  await button("Assign").click();
   await expect(page.locator(".ai-row")).toHaveCount(10);
   const row = (id) => page.locator("#capability-block-" + id);
   await expect(row("chat")).toContainText("gpt-6.2-sol");
@@ -172,7 +175,7 @@ test("AI settings separate assignments, provider management and personal app acc
   await speaking.click();
   await expect(speaking).toBeChecked();
   await expect(row("speaking")).toContainText("Not Set");
-  await button("Models").click();
+  await button("Connection").click();
   await expect(page.getByText("Explore Free Options", {exact:true})).toBeVisible();
   await expect(page.getByText("App Permissions And Usage", {exact:true})).not.toBeVisible();
   await expect(page.locator("#ai-diagnostics")).toHaveCount(0);
@@ -214,7 +217,7 @@ test("AI settings separate assignments, provider management and personal app acc
   await page
     .locator(".ai-settings")
     .screenshot({ path: info.outputPath("models-expanded.png") });
-  await button("Capabilities").click();
+  await button("Assign").click();
   await expect(button("chat primary model")).toBeVisible();
   const created = await page.request.post(
     new URL("/v1/app-profiles", page.url()).href,
@@ -232,7 +235,7 @@ test("AI settings separate assignments, provider management and personal app acc
   const url = page.url();
   await expect(name).toHaveText("Sample Mail");
   await expect(panel.locator("summary")).toHaveCount(0);
-  await expect(panel.getByRole("button")).toHaveCount(2);
+  await expect(panel.getByRole("button")).toHaveCount(3);
   const tools = page.locator(".pair-tools");
   await expect(tools).not.toContainText("Registered Name");
   const rename = button("Rename");
@@ -276,7 +279,7 @@ test("AI settings separate assignments, provider management and personal app acc
   await refresh.click();
   await expect(button("Refreshed")).toBeVisible();
   await expect(page.getByText("Could not refresh apps. Try again.")).toHaveCount(0);
-  await button("Capabilities").click();
+  await button("Assign").click();
   await button("App Relay").click();
   await expect(editor).toHaveValue("Work Mail");
   await button("Save").click();
@@ -310,7 +313,7 @@ test("AI settings separate assignments, provider management and personal app acc
   ]);
   await button("Refresh Apps").click();
   await expect(name.first()).toHaveText("example.test · 12345678");
-  await expect(panel.getByRole("button")).toHaveCount(6);
+  await expect(panel.getByRole("button")).toHaveCount(9);
   await expect(panel).not.toContainText("Previous");
   await expect(panel.getByRole("img", {name:/Legacy connection/})).toHaveCount(1);
   await expect(panel.getByRole("img", {name:/Paired connection/})).toHaveCount(2);
@@ -327,13 +330,47 @@ test("AI settings separate assignments, provider management and personal app acc
   await button("Cancel").click();
   await expect(name.first()).toHaveText("example.test · 12345678");
   await expect(button("Manage Providers")).toHaveCount(0);
-  const permissions = page.getByText("App Permissions And Usage", {exact:true});
-  await permissions.click();
-  await page.locator(".door-app > summary").filter({hasText:"example.test"}).click();
+  await expect(page.getByText("App Permissions And Usage",{exact:true})).toHaveCount(0);
+  const usage = button("Usage");
+  const report = panel.locator(".relay-report");
+  const usageRow = { appId:"fictional", appName:"Sample Mail", engine:"openai-cli", calls:12, inputTokens:null, outputTokens:null };
+  const sampleCall = {task:"Classification",engine:"openai-cli",capability:"text_analysis",ms:2100,ok:true,failure:null,createdAt:"2026-12-26 03:32:00"};
+  await json("relay/usage", {month:"2026-12",rows:[{...usageRow,appId:"core",calls:60},{...usageRow,appId:"old",appName:"Removed app",calls:10}]});
+  await json("relay/usage?appId=fictional", {month:"2026-12",rows:[usageRow,{...usageRow,engine:"api-local",calls:4},{...usageRow,engine:"api-openai",calls:1}],calls:[
+    sampleCall, {...sampleCall, task:"Draft Reply",ms:3400,createdAt:"2026-12-26 03:30:00"},
+    {...sampleCall, ms:7800,ok:false,failure:"RELAY_TIMEOUT",createdAt:"2026-12-26 03:15:00"}]});
+  await json("relay/usage?appId=calendar", {month:"2026-12",rows:[],calls:[]});
+  await json("relay/usage?appId=notes", {month:"2026-12",rows:[usageRow],calls:[sampleCall]});
+  await usage.first().click();
+  await expect(report).toContainText("12 calls");
+  await expect(report).toContainText("Local");
+  await expect(report).toContainText("OpenAI API");
+  await expect(report).not.toContainText("tokens");
+  await expect(report).toContainText("Draft Reply");
+  await page.mouse.move(0,0);
+  await page.locator(".ai-settings").screenshot({path:info.outputPath("relay-usage.png")});
+  await page.screenshot({path:info.outputPath("usage-desktop.png"),scale:"css"});
+  await report.getByText("Failed",{exact:true}).click();
+  await expect(report.getByText("RELAY_TIMEOUT")).toBeVisible();
   await button("Manage Providers").click();
-  await expect(page.locator(".door-app select")).toContainText("Local · Approved");
-  await page.locator(".ai-settings").screenshot({path:info.outputPath("app-permissions.png"),scale:"css"});
-  await permissions.click();
+  await expect(report.locator("select")).toContainText("Local · Approved");
+  await usage.nth(1).click();
+  await expect(report).toHaveCount(1);
+  await expect(report).toContainText("No calls this month");
+  await expect(report).not.toContainText("Draft Reply");
+  await expect(button("Manage Providers")).toHaveCount(0);
+  await usage.nth(2).click();
+  await expect(report).toContainText("Usage unavailable.");
+  await expect(report).not.toContainText("Classification");
+  await usage.nth(2).click();
+  const advanced = page.locator(".relay-advanced > summary");
+  await advanced.click();
+  await page.getByText("Monthly Usage Including Removed Apps",{exact:true}).click();
+  await expect(page.locator(".relay-advanced")).toContainText("60 calls");
+  await expect(page.locator(".relay-advanced")).toContainText("Removed App");
+  await page.getByText("File Sources And Limits",{exact:true}).click();
+  await expect(page.getByText("These settings apply to all apps.")).toBeVisible();
+  await advanced.click();
   await expect(page.locator(".door-key-row")).toHaveCount(0);
   await page
     .locator(".ai-settings")
@@ -341,15 +378,27 @@ test("AI settings separate assignments, provider management and personal app acc
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await button("App Relay").click();
+    await usage.first().click();
+    await expect(report).toContainText("12 calls");
+    expect(await panel.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
+    await report.getByText("Failed",{exact:true}).click();
+    await expect(report.getByText("RELAY_TIMEOUT")).toBeVisible();
+    const lastCall = page.locator(".relay-recent li:last-child");
+    await expect(lastCall).toContainText("Classification");
+    const provider = await lastCall.getByText("OpenAI",{exact:true}).boundingBox();
+    const elapsed = await lastCall.getByText("7.8s",{exact:true}).boundingBox();
+    expect(Math.abs(provider.y-elapsed.y)).toBeLessThan(2);
+    await page.locator(".ai-apps").screenshot({path:info.outputPath("usage-"+width+".png"),scale:"css"});
+    await usage.first().click();
     const mobileHeight = (await panel.boundingBox()).height;
     await rename.first().click();
     await expect(editor).toBeVisible();
     expect((await panel.boundingBox()).height).toBe(mobileHeight);
     expect(await panel.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
     await button("Cancel").click();
-    for (const tab of ["App Relay", "Models", "Capabilities"]) {
+    for (const tab of ["App Relay", "Connection", "Assign"]) {
       await button(tab).click();
-      if (tab === "Capabilities")
+      if (tab === "Assign")
         await row("hearing").locator(".ai-row-open").click();
       await expect
         .poll(() =>
@@ -538,7 +587,7 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(page.locator("body")).not.toContainText("VX2.synthetic");
   await button("隐藏二维码").click();
   await expect(page.locator(".version-badge")).toBeHidden();
-  await button("能力").click();
+  await button("分配").click();
   await expect(row("text")).toContainText("claude-sonnet");
   await page
     .locator(".ai-settings")

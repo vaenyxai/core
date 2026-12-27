@@ -1,6 +1,6 @@
 import { AppRelayPair } from "./AppRelayPair";
 import { silentRecording } from "./voice-silence";
-import { PersonalProviderApprovals } from "./PersonalProviderApprovals.js";
+import { RelayUsage } from "./RelayUsage.js";
 import { RelayConnectPanel } from "./RelayConnectPanel.js";
 import { ReportReplyMenu } from "./ReportReplyMenu.js";
 import { AiReportInbox } from "./AiReportInbox.js";
@@ -267,8 +267,6 @@ import {
   localDrawingStatus,
   VaenyxRequestError,
   fetchRelay,
-  fetchRelayUsage,
-  type RelayUsageResponse,
   updateRelaySettings,
   fetchManual,
   type FreePicksState,
@@ -1384,7 +1382,7 @@ function CameraButton({
           onText(text);
         } else {
           throw new Error(
-            "No vision model is connected, so Vaenyx could not read that photo. Connect one under Settings → AI Setting → Models.",
+            "No vision model is connected, so Vaenyx could not read that photo. Connect one under Settings → AI Settings → Connection.",
           );
         }
       }
@@ -1820,8 +1818,8 @@ function SpeakButton({
         // Sending somebody inside a mode to a screen that refuses them is worse
         // than saying nothing, so the sentence names both doors.
         lang === "zh"
-          ? "「念」现在是关的,所以 Vaenyx 没有念出来。在 AI Settings → Capabilities 把这一行打开;如果你正在某个模式里,要先退出那个模式。"
-          : "Speaking is off, so Vaenyx did not read that out. Turn the Speaking row back on under AI Settings → Capabilities — and if you are inside a mode, leave the mode first.",
+          ? "「念」现在是关的,所以 Vaenyx 没有念出来。在 AI Settings → Assign 把这一行打开;如果你正在某个模式里,要先退出那个模式。"
+          : "Speaking is off, so Vaenyx did not read that out. Turn the Speaking row back on under AI Settings → Assign — and if you are inside a mode, leave the mode first.",
       );
       return;
     }
@@ -2723,7 +2721,7 @@ const GEMINI_TTS_VOICES = [
 // The Tools page (its own settings tab, Oskar 2026-07-29): what Vaenyx can do
 // beyond chat — built-in tools that are always on, and what may come next.
 // Hearing, speaking and pictures are switched on and set up on their own rows
-// in AI Settings → Capabilities; this page is the map, the suggestion channel,
+// in AI Settings → Assign; this page is the map, the suggestion channel,
 // and the safety line: tools ship only from Vaenyx, and community content can
 // only NAME tools from this list, never bring its own.
 // THE TOOLS PAGE IS A CATALOG AND A SAFETY BOUNDARY, NOT A CONTROL PANEL
@@ -2817,8 +2815,8 @@ function ToolsPanel() {
           on the rows whose behavior actually supports the claim. */}
       <p className="settings-card-copy">
         {zh
-          ? "聊天之外 Vaenyx 会做的事。每个 Tool 都由 Vaenyx 自己构建和审查,随产品一起装好 —— 不用装、不用卸、也没有开关。听、说、看图这些能力在 AI Settings → Capabilities 里各自设置。"
-          : "What Vaenyx can do beyond chat. Every Tool is built and reviewed by Vaenyx and ships with the product — nothing to install, uninstall or switch. Hearing, speaking and pictures are set up on their own rows under AI Settings → Capabilities."}
+          ? "聊天之外 Vaenyx 会做的事。每个 Tool 都由 Vaenyx 自己构建和审查,随产品一起装好 —— 不用装、不用卸、也没有开关。听、说、看图这些能力在 AI Settings → Assign 里各自设置。"
+          : "What Vaenyx can do beyond chat. Every Tool is built and reviewed by Vaenyx and ships with the product — nothing to install, uninstall or switch. Hearing, speaking and pictures are set up on their own rows under AI Settings → Assign."}
       </p>
 
       <section className="engine-section">
@@ -7123,7 +7121,7 @@ function AskVaenyxPanel({
   const [chatProviders, setChatProviders] = useState<ModelProviderInfo[]>([]);
   // What a conversation uses when it pins nothing: the Text row (the main
   // model unless the Owner pointed Text elsewhere), and the models each
-  // backend has been tested and adopted with under Models (Oskar,
+  // backend has been tested and adopted with under Connection (Oskar,
   // 2026-09-05). A pin under the chat box stays with that conversation.
   const [textDefault, setTextDefault] = useState<EngineChoiceValue | null>(
     null,
@@ -14129,8 +14127,8 @@ function codexSignInError(code: string, zh: boolean): string {
     // minutes, and it does not involve installing anything.
     return (
       (zh
-        ? "ChatGPT 登录组件没装上。检查网络后再点一次,它会重新安装。装不上也没关系:在 Models 里连一个免费的 Gemini 或 Groq key,Vaenyx 一样能用,而且不需要装任何东西。"
-        : "The ChatGPT sign-in component could not be installed. Check the internet connection and press the button again — it retries. If it still will not install, you are not stuck: connect a free Gemini or Groq key under Models instead. Nothing to install, and Vaenyx works the same.") +
+        ? "ChatGPT 登录组件没装上。检查网络后再点一次,它会重新安装。装不上也没关系:在「连接」里连一个免费的 Gemini 或 Groq key,Vaenyx 一样能用,而且不需要装任何东西。"
+        : "The ChatGPT sign-in component could not be installed. Check the internet connection and press the button again — it retries. If it still will not install, you are not stuck: connect a free Gemini or Groq key under Connection instead. Nothing to install, and Vaenyx works the same.") +
       reference
     );
   }
@@ -14159,8 +14157,8 @@ function claudeSignInError(message: string, zh: boolean): string {
   if (code === "CLAUDE_COMPONENT_FAILED") {
     return (
       (zh
-        ? "Claude 订阅组件没装上(约 250 MB,第一次连接时下载)。检查网络后再点一次,它会重新下载。装不上也不影响别的:Vaenyx 其余功能照常,也可以在 Models 里连一个免费的 Gemini 或 Groq key。"
-        : "The Claude subscription component could not be installed (about 250 MB, downloaded the first time you connect). Check the internet connection and press the button again — it retries. Nothing else is affected: the rest of Vaenyx works as normal, and a free Gemini or Groq key under Models is always an option.") +
+        ? "Claude 订阅组件没装上(约 250 MB,第一次连接时下载)。检查网络后再点一次,它会重新下载。装不上也不影响别的:Vaenyx 其余功能照常,也可以在「连接」里连一个免费的 Gemini 或 Groq key。"
+        : "The Claude subscription component could not be installed (about 250 MB, downloaded the first time you connect). Check the internet connection and press the button again — it retries. Nothing else is affected: the rest of Vaenyx works as normal, and a free Gemini or Groq key under Connection is always an option.") +
       reference
     );
   }
@@ -14176,30 +14174,12 @@ function SubscriptionDoorPanel() {
   const { lang } = useI18n();
   const [panel, setPanel] = useState<RelayPanelData | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const [usageFailed, setUsageFailed] = useState(false);
-  const [appsFailed, setAppsFailed] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [savingRelay, setSavingRelay] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const retry = () => { setLoadFailed(false); setAppsFailed(false); setAttempt(n => n+1); };
+  const retry = () => { setLoadFailed(false); setAttempt(n => n+1); };
   const [hostDraft, setHostDraft] = useState("");
-  const [usage, setUsage] = useState<RelayUsageResponse | null>(null);
-  const [apps, setApps] = useState<AppProfile[]>([]);
   const [limitDrafts, setLimitDrafts] = useState<Record<string, string>>({});
-  useEffect(() => {
-    if (!expanded) return;
-    let active = true;
-    setUsageFailed(false);
-    setAppsFailed(false);
-    setApps([]);
-    setUsage(null);
-    void fetchRelayUsage().then(value => { if (active) setUsage(value); })
-      .catch(() => { if (active) setUsageFailed(true); });
-    void fetchAppProfiles().then(all => {
-      if (active) setApps(all.filter(p => p.kind === "relay" && p.personalEngine));
-    }).catch(() => { if (active) setAppsFailed(true); });
-    return () => { active = false; };
-  }, [attempt, expanded]);
   useEffect(() => {
     let active = true;
     void fetchRelay().then(value => { if (active) setPanel(value); })
@@ -14223,9 +14203,9 @@ function SubscriptionDoorPanel() {
   if (!panel) return <p role="status">{loadFailed ?
     <>{zh ? "无法读取连接设置。" : "Cannot read App Relay settings."} {retryButton}</> :
     (zh ? "正在读取…" : "Loading…")}</p>;
-  const { settings, calls } = panel;
+  const { settings } = panel;
 
-  return (<>
+  return (
     <section className="settings-card ai-apps">
       <div className="ai-relay-head">
         <h2>{zh ? "连接 App" : "App Relay"}</h2>
@@ -14237,16 +14217,11 @@ function SubscriptionDoorPanel() {
         </label>
       </div>
       <AppRelayPair enabled={settings.enabled} zh={zh} qr={code=><PhoneQrCode url={code} label={zh?"连接码":"Connection Code"} />} />
-    </section>
-    <details className="settings-card ai-more" onToggle={e => setExpanded(e.currentTarget.open)}>
-      <summary>{zh?"App 权限与用量":"App Permissions And Usage"}</summary>
-      {appsFailed&&<p>{zh?"无法读取 App。":"Could not load apps."} {retryButton}</p>}
-      {apps.map(profile=><details className="door-app" key={profile.id}>
-        <summary>{profile.displayName||profile.name}</summary>
-        <PersonalProviderApprovals profileId={profile.id} zh={zh}/>
-      </details>)}
+      <details className="relay-advanced">
+        <summary>{zh ? "高级" : "Advanced"}</summary>
       <details className="ai-more">
         <summary>{zh ? "文件来源与调用限制" : "File Sources And Limits"}</summary>
+      <p>{zh ? "以下设置对所有 App 生效。" : "These settings apply to all apps."}</p>
       <h3 className="door-subhead">
         {lang === "zh" ? "文件可以来自" : "Files may come from"}
       </h3>
@@ -14271,7 +14246,7 @@ function SubscriptionDoorPanel() {
         />
       </div>
 
-      <h3 className="door-subhead">Limits</h3>
+      <h3 className="door-subhead">{zh ? "调用限制" : "Limits"}</h3>
       {/* Typed freely, saved when the box loses focus (or on Enter) — never
           per keystroke, or the server's clamp rewrites the box mid-number. */}
       <div className="door-limits">
@@ -14279,7 +14254,7 @@ function SubscriptionDoorPanel() {
           [
             {
               key: "maxFiles",
-              label: "Files per call",
+              label: zh ? "单次文件数" : "Files per call",
               min: 0,
               max: 20,
               current: settings.maxFiles,
@@ -14287,7 +14262,7 @@ function SubscriptionDoorPanel() {
             },
             {
               key: "maxFileBytes",
-              label: "Largest file (MB)",
+              label: zh ? "单个文件 (MB)" : "Largest file (MB)",
               min: 0,
               max: undefined,
               current: Math.round(settings.maxFileBytes / 1024 / 1024),
@@ -14295,7 +14270,7 @@ function SubscriptionDoorPanel() {
             },
             {
               key: "maxTotalBytes",
-              label: "All files together (MB)",
+              label: zh ? "文件总量 (MB)" : "All files together (MB)",
               min: 0,
               max: undefined,
               current: Math.round(settings.maxTotalBytes / 1024 / 1024),
@@ -14303,7 +14278,7 @@ function SubscriptionDoorPanel() {
             },
             {
               key: "timeoutSeconds",
-              label: "Timeout (seconds)",
+              label: zh ? "超时（秒）" : "Timeout (seconds)",
               min: 10,
               max: 600,
               current: settings.timeoutSeconds,
@@ -14311,7 +14286,7 @@ function SubscriptionDoorPanel() {
             },
             {
               key: "maxCallsPerMinute",
-              label: "Calls per minute",
+              label: zh ? "每分钟调用次数" : "Calls per minute",
               min: 1,
               max: 600,
               current: settings.maxCallsPerMinute,
@@ -14356,83 +14331,14 @@ function SubscriptionDoorPanel() {
         ))}
       </div>
 
-      {/* Who spent what, this month (Oskar asked for exactly this page): a nod
-          that keeps costing money must keep being visible, or the Owner only
-          sees a bill that grew and cannot say which app grew it. Token counts
-          appear only when an engine really reported them — the Claude SDK
-          does, the Codex CLI does not — never estimated. */}
       </details>
-      <details className="ai-more">
-        <summary>{zh ? "本月用量与最近调用" : "Usage And Recent Calls"}</summary>
-      <h3 className="door-subhead">This month</h3>
-      {usageFailed ? <p role="alert">{zh ? "无法读取用量。" : "Usage unavailable."} {retryButton}</p> :
-        !usage ? <p role="status">{zh ? "读取中…" : "Loading…"}</p> : usage.rows.length === 0 ? (
-        <p className="door-legend">
-          {lang === "zh" ? "这个月还没有调用。" : "No calls yet this month."}
-        </p>
-      ) : (
-        <ul className="door-usage">
-          {usage.rows.map((row) => (
-            <li key={`${row.appId}-${row.engine}`}>
-              <span className="door-usage-app">
-                {row.appId === "core"
-                  ? lang === "zh"
-                    ? "Vaenyx 自己"
-                    : "Vaenyx itself"
-                  : row.appId === "door"
-                    ? lang === "zh"
-                      ? "门钥匙"
-                      : "Door key"
-                    : row.appName}
-              </span>
-              <span className="door-usage-engine">
-                {row.engine === "claude-cli" ? "Claude" : row.engine === "openai-cli" ? "OpenAI" : row.engine}
-              </span>
-              <span className="door-usage-calls">
-                {row.calls.toLocaleString()}
-                {lang === "zh" ? " 次" : row.calls === 1 ? " call" : " calls"}
-              </span>
-              {typeof row.outputTokens === "number" ? (
-                <span className="door-usage-tokens">
-                  {((row.inputTokens ?? 0) + row.outputTokens).toLocaleString()}{" "}
-                  tokens
-                </span>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <h3 className="door-subhead">Recent calls</h3>
-      {calls.length === 0 ? (
-        <p className="door-legend">Nothing yet.</p>
-      ) : (
-        <ul className="door-calls">
-          {calls.map((call, index) => (
-            <li key={index}>
-              <span className="door-call-when">
-                {new Date(call.createdAt).toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </span>
-              <span className="door-call-task">{call.task}</span>
-              <span>{call.engine}</span>
-              <span>{(call.ms / 1000).toFixed(1)}s</span>
-              <span className={call.ok ? "ok" : "failed"}>
-                {call.ok ? "✓" : `✗ ${call.failure ?? ""}`}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="door-legend">
-        What happened, never what was in it: no prompt, no file, no answer is
-        written down.
-      </p>
+      <details className="ai-more" onToggle={e => setHistoryOpen(e.currentTarget.open)}>
+        <summary>{zh ? "本月总览与历史连接" : "Monthly Usage Including Removed Apps"}</summary>
+        {historyOpen && <RelayUsage zh={zh} />}
       </details>
-    </details>
-  </>);
+      </details>
+    </section>
+  );
 }
 
 // One editable list of short strings — addresses, origins, hosts. Adding or
@@ -15930,8 +15836,8 @@ function CapabilitiesPanel({
           </div>
         </section>
       ))}
-      <p className="ai-hint">{zh ? "关闭某项能力也会限制方法、模式和 App。添加或管理账号请打开「模型」。" :
-        "Switches also limit methods, modes and apps. Open Models to manage accounts."}</p>
+      <p className="ai-hint">{zh ? "关闭某项能力也会限制方法、模式和 App。添加或管理账号请打开「连接」。" :
+        "Switches also limit methods, modes and apps. Open Connection to manage accounts."}</p>
     </section>
   );
 }
@@ -17096,8 +17002,8 @@ function ModelsPanel({
       {error && <p className="form-error" role="alert">{error}</p>}
       <section>
         <h3 className="ai-group">{zh ? "1 · 订阅" : "1 · Subscription"}</h3>
-        <p className="ai-hint">{zh ? "使用已有的付费订阅。每项工作的型号在「能力」里选。" :
-          "Use your paid plan. Choose models for each task in Capabilities."}</p>
+        <p className="ai-hint">{zh ? "使用已有的付费订阅。每项工作的型号在「分配」里选。" :
+          "Use your paid plan. Choose models for each task in Assign."}</p>
         <div className="model-cards">{subscriptions.map(renderProvider)}</div>
       </section>
       <section>
@@ -18291,15 +18197,13 @@ function SettingsPanel({
   // switching to another Settings tab keeps it running. Leaving Settings stops
   // it, and the next visit re-reads the status and picks a download back up.
   const [localTts, setLocalTts] = useState<LocalTtsStatus | null>(null);
-  // Regrouped 2026-07-22 (Oskar): User Settings = Appearance + Account;
-  // AI Settings = Identity + Connection + Models; Notifications its own tab;
-  // Manual second-to-last.
+  // Preserve existing URLs and setup intents when changing the tab order.
   type AiPage = "capabilities" | "models" | "apps";
   const [aiPage, setAiPage] = useState<AiPage>(() => {
     if (localStorage.getItem(CONNECT_MODEL_INTENT)) return "models";
     if (localStorage.getItem("vaenyx.toolsIntent")) return "capabilities";
     const value = new URLSearchParams(window.location.search).get("ai");
-    return value === "models" || value === "apps" ? value : "capabilities";
+    return value === "capabilities" || value === "apps" ? value : "models";
   });
   const [visited, setVisited] = useState<Set<AiPage>>(() => new Set([aiPage]));
   function visit(page: AiPage) {
@@ -18879,9 +18783,9 @@ function SettingsPanel({
       ) : null}
       {activeTab === "ai" && <>
         <nav className="ai-tabs" aria-label={lang === "zh" ? "AI 设置" : "AI Settings"}>
-          {(["capabilities", "models", "apps"] as const).map((page, i) => (
+          {(["models", "capabilities", "apps"] as const).map((page, i) => (
             <button key={page} type="button" aria-pressed={page === aiPage} onClick={()=>visit(page)}>
-              {(lang === "zh" ? ["能力", "模型", "连接 App"] : ["Capabilities", "Models", "App Relay"])[i]}
+              {(lang === "zh" ? ["连接", "分配", "连接 App"] : ["Connection", "Assign", "App Relay"])[i]}
             </button>
           ))}
         </nav>
@@ -30245,8 +30149,8 @@ function ModelConnectStep({ onDone }: { onDone: () => void }) {
         </button>
         <p className="acceptance-fine">
           {zh
-            ? "跳过也能逛遍界面。设置 → AI Settings → Models 里随时能连。"
-            : "Skipping is fine — you can look around, and connect later in Settings → AI Settings → Models."}
+            ? "跳过也能逛遍界面。设置 → AI Settings → Connection 里随时能连。"
+            : "Skipping is fine — you can look around, and connect later in Settings → AI Settings → Connection."}
         </p>
       </div>
     </main>

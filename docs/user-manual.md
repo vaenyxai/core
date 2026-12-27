@@ -163,10 +163,10 @@ Read this inside the app: **Settings → Manual**.
   visibly skipped and is never treated as approval. Any action that normally
   needs confirmation still needs that confirmation.
 - **Speak instead of typing** — the microphone button. Needs the **Hearing** row
-  switched on with an engine (Settings → AI Settings → Capabilities).
+  switched on with an engine (Settings → AI Settings → Assign).
 - **Hear the answer** — tap **Listen** under the reply. It reads
   a summary, not the punctuation. Vaenyx speaks back on its own only when you
-  spoke to it. With **Speaking** switched off (AI Settings → Capabilities) the
+  spoke to it. With **Speaking** switched off (AI Settings → Assign) the
   button is not there at all — replaying a voice message you recorded yourself
   still works, because that is your voice, not Vaenyx speaking.
 - **"Do it like this from now on"** — after Vaenyx has done a job in a
@@ -232,7 +232,7 @@ Read this inside the app: **Settings → Manual**.
     conversation are removed from this machine when the conversation is
     deleted (kept if another chat still uses them), and any leftover no chat
     references is cleaned up in the background within a day.
-  - With **Reading** switched off (AI Settings → Capabilities) the file is
+  - With **Reading** switched off (AI Settings → Assign) the file is
     refused at the door, and Vaenyx names what stopped it: the switch on that
     row, or the mode you are in, which is not a switch and not one you can
     reach from inside.
@@ -281,13 +281,13 @@ Read this inside the app: **Settings → Manual**.
   model you are on. Only the ChatGPT (Codex CLI) and Claude subscriptions search
   the web today; every other model answers from what it memorised when it was
   trained, and sounds just as certain when that is out of date. The **Web**
-  switch (AI Settings → Capabilities) ships **on**, and switching it off does not
+  switch (AI Settings → Assign) ships **on**, and switching it off does not
   stop those two searching in an ordinary chat — it stops Methods and app keys.
   Both of those are said on the card itself; _AI Settings_ below has the whole
   of it.
 - **Files on your computer** — Vaenyx reads nothing on this computer unless you
   switch **Fetching** on _and_ name the folders it may look in (AI Settings →
-  Capabilities → Fetching). Both are needed: the switch on its own, with no
+  Assign → Local Files). Both are needed: the switch on its own, with no
   folder named, still reads nothing at all. Once you have named folders, only
   what is inside them can be opened, text files only — nothing else on the
   machine is offered to a model. It ships switched off with the list empty.
@@ -597,20 +597,20 @@ Read this inside the app: **Settings → Manual**.
   Only** then assigns offline speech and clears the Speaking backup. It has
   no per-use charge.
 
-- **Capabilities** opens first in **Settings → AI Settings**. The three groups
+- **Connection** opens first in **Settings → AI Settings**. It has three groups. Open **1 · Subscription → Account** for ChatGPT or Claude. Under **2 · API**, choose **Add API Provider** or **Manage Key**. Under **3 · Local Model**, connect a local server or download a voice. Use **Manage Models**
+  to see existing choices without a new search. **Find New Models** checks the
+  catalogue. Adding a model leaves assignments unchanged.
+- **Assign** is the second tab. The three groups
   are **General**, **Media** and **Files**. Open a row to choose a provider
   and model for **Primary** or **Secondary**. Choices marked **Follows Main**
   update with Main. Other assignments stay in place. Turning on an empty row
   does not select a model. Web search and document reading follow Main and
   have their own tool checks. Manage folder access under Local Files.
-- **Models** keeps connections in three groups. Open **1 · Subscription → Account** for ChatGPT or Claude. Under **2 · API**, choose **Add API Provider** or **Manage Key**. Under **3 · Local Model**, connect a local server or download a voice. Use **Manage Models**
-  to see existing choices without a new search. **Find New Models** checks the
-  catalogue. Adding a model leaves assignments unchanged.
 - **App Relay** — Press **Generate And Copy Code**. Paste it into your app and choose **Connect Vaenyx**.
 - **Test** uses just the selected side, including for voice input and output.
   A failed test does not call the other side. Windows OCR, Qwen3-VL and local
   Stable Diffusion have no secondary option.
-- **Models → Explore Free Options** lists possible providers. For the main model
+- **Connection → Explore Free Options** lists possible providers. For the main model
   quick test and the Forge check, open **Advanced Tools → Connection Diagnostics**.
 - **The backup only stands in when the main model could not answer at all** —
   out of free quota, key rejected, model retired, provider down, unreachable.
@@ -620,14 +620,14 @@ Read this inside the app: **Settings → Manual**.
   quiet swap you meet later as "why does this answer look different".
 - **Text model consistency** — Dinner, other Methods and quick text processing use the model selected on the Text row (or the main model it follows). A per-call test uses the model named on that test. An unavailable model fails; it is never silently replaced.
 - **A refused model is named** — the error identifies the requested model and the model Codex refused, with directions to AI Settings. Retrying does not silently select a different model.
-- **Add a new model** — open **AI Settings → Models → Find New Models**, select a candidate, then click **Test And Add**. Only a successful test adds it to the model pickers. If the catalogue is behind, use **Enter Model ID** with the provider’s exact ID. No work is reassigned when you add a model.
+- **Add a new model** — open **AI Settings → Connection → Find New Models**, select a candidate, then click **Test And Add**. Only a successful test adds it to the model pickers. If the catalogue is behind, use **Enter Model ID** with the provider’s exact ID. No work is reassigned when you add a model.
 - **Archive a model** — select an added model and click **Archive**. Its record stays under **Archived**, where **Test And Restore** makes it selectable again if it still works. Change any Vaenyx assignment that still uses the model before archiving. A personal app's existing assignment is left in place.
 - **Update Codex** — updates Vaenyx’s own Codex component to Codex 0.173.0 for this build, then refreshes the model picker. It keeps the login and selected model. Use this when an old component lists retired models or cannot use a new model. An update does not grant model access; Test still verifies your account.
 - **Update Claude** — installs the checked Claude subscription component alongside the original and refreshes the model list. Choose a versioned ID such as `claude-sonnet-5-6` to test it before adding. Existing Claude aliases keep using their original component. The Anthropic API Key connection is separate.
-- **App provider access** — open **Settings → AI Settings → App Relay → App Permissions And Usage**, expand a personal App and choose **Manage Providers**. Approve a configured API connection or a loopback local model for this App. API usage may be billed to that Key. The App still uses its existing connection and shows the updated catalogue when its model picker opens. Each job needs its own model test before assignment. Revoking a provider blocks it for this App. An API Key or local address change requires a fresh approval.
+- **App provider access** — open **Settings → AI Settings → App Relay**, select **Usage** beside a personal app and choose **Manage Providers**. Approve a configured API connection or a loopback local model for this App. API usage may be billed to that Key. The App still uses its existing connection and shows the updated catalogue when its model picker opens. Each job needs its own model test before assignment. Revoking a provider blocks it for this App. An API Key or local address change requires a fresh approval.
 - **Reconnect ChatGPT** — available even when Codex says Connected. Use it on the computer running Vaenyx; the button waits for this sign-in to finish, then new calls use the refreshed connection. It keeps your selected model.
 - **Test results belong to a selection** — changing the provider or model hides results for the old selection. Test is disabled while its choice is being saved.
-- **The main model is a preselection** — the first row of Capabilities. Every
+- **The main model is a preselection** — the first row of Assign. Every
   other row may **follow the main model** instead of naming a backend: it then
   uses the main model's account and model, and the main model's backup too, so
   changing the main model changes every follower at once. **Text** — chat,
@@ -657,7 +657,7 @@ Read this inside the app: **Settings → Manual**.
   confidence. Check the provider's own site before relying on it.
 - **Two groups, never mixed**
   - _Use a subscription you already have_ — ChatGPT (Codex CLI) and Claude.
-    They lead the Models card, OpenAI first and Anthropic second, connected or
+    They lead the Connection card, OpenAI first and Anthropic second, connected or
     not — each with its sign-in right on the card. Sign in once, inside the
     app. These are **not** free credit; they are your own paid subscriptions. Both need a component that is **not** included in the
     download, so the first time you press either sign-in button it fetches one
@@ -668,7 +668,7 @@ Read this inside the app: **Settings → Manual**.
     it says so and retries on the next press; nothing else in Vaenyx is
     affected.
   - _Free API allowance_ — pick a provider and paste its key.
-- **The Capabilities table is the whole picture** — one row per capability, and
+- **The Assign table is the whole picture** — one row per capability, and
   the row carries both halves: which model does that job, and whether Vaenyx may
   do it at all. Hearing, Speaking, Vision and Drawing each choose their own
   model; Reading, Fetching and Web ride the main model and say so on the row.
@@ -759,7 +759,7 @@ Read this inside the app: **Settings → Manual**.
 - **A connected model that cannot do a job is greyed out, not hidden** — so you
   can see it is there and that it is not the tool for this.
 - **The main model is chosen once**, on its own row at the top of
-  Capabilities (or with **Set As Default** on a Models card). Every row that
+  Assign (or with **Set As Default** on a Connection card). Every row that
   follows it re-labels itself to whatever you picked.
 - **If an engine stops working** — Vaenyx does not quietly switch to another
   model. It tells you which one failed and why, and you change it here. That is
@@ -772,12 +772,12 @@ Read this inside the app: **Settings → Manual**.
   drawings, tables and layout never reach it; a model that cannot see a photo is
   handed another model's description of it. Both are useful, and neither is the
   real thing — so neither is allowed to pass as it.
-- **A model is added in one place** — the **Models** card below, and nowhere
+- **A model is added in one place** — the **Connection** tab, and nowhere
   else. A key belongs to the model, not to the job you bought it for, so it
   joins one shared pool: connect a provider once and every row that provider
   can serve may choose it. A capability row only ever chooses.
 - **Cloudflare Workers AI (free pictures)** — pick **Workers AI (Cloudflare)**
-  from **Models → 2 · API → Add API Provider**. It asks for two things, because a
+  from **Connection → 2 · API → Add API Provider**. It asks for two things, because a
   token made from Cloudflare's Workers AI template cannot say which account it
   belongs to: the **token** (Cloudflare dashboard → My Profile → API Tokens →
   Create Token → Workers AI template) and the **Account ID**, which is in the
@@ -788,7 +788,7 @@ Read this inside the app: **Settings → Manual**.
   whatever the Drawing row says, and only an empty row fills itself. Once it is
   connected you can re-save either field on its own — correcting an Account ID
   does not mean fetching the token again.
-- **A voice on this machine (free, offline)** — the bottom of the **Models**
+- **A voice on this machine (free, offline)** — the bottom of the **Connection**
   card, **Download Local Voice**. It is about 150 MB, once, and it puts a
   neural voice on this computer: no key, no per-use cost, works with no
   internet. Chinese and English voices are both included. Watch the progress
@@ -807,7 +807,7 @@ Read this inside the app: **Settings → Manual**.
   The one worth knowing cold: the two easiest free options (Gemini's free
   tier, Mistral's free tier) **both train on what you send them by default**.
 
-- **Find New Models → Test And Add** — the account supplies the model list. Testing sends one short sample to the model you select and shows the response, time and model evidence. Added models appear in the Capabilities rows and the chat model picker. Archive an unused model to hide it from new choices; test it again to restore it. Claude reports its model on
+- **Find New Models → Test And Add** — the account supplies the model list. Testing sends one short sample to the model you select and shows the response, time and model evidence. Added models appear in the Assign rows and the chat model picker. Archive an unused model to hide it from new choices; test it again to restore it. Claude reports its model on
   every answer; Codex echoes the model the thread was set to and refuses one
   your plan does not allow; a key backend reports nothing, so its test shows
   the model as requested. The **Main model quick test** under **Advanced Tools → Connection Diagnostics**
@@ -876,7 +876,8 @@ Read this inside the app: **Settings → Manual**.
   separate verification; an offline test is not proof of either.
 - **What is written down** — time, kind of job, which subscription, how long,
   worked or not. **Never** the prompt, the file, or the answer.
-- **Usage And Recent Calls** is under App Relay → App Permissions And Usage, along with file sources and limits.
+- Choose **Usage** next to an app to see its monthly calls by engine and its latest results. Select **Failed** for the reported reason. The month uses UTC. Times are local. Up to 20 entries for this connection are shown from the last 50 calls across all apps. Reconnecting creates a separate connection.
+- **Advanced** holds **File Sources And Limits** shared by all apps, and the monthly overview including Vaenyx and removed connections. Disconnecting an app revokes access and leaves usage totals intact.
 - **Connect another app** — Sign in to your personal subscription, select it for chat and enable App Relay. Both computers need access to the same Tailscale network under your identity. The phone companion QR code is separate.
 - Click **Generate And Copy Code**. No app selection is needed. Only paste into a trusted app. The first successful redemption grants the signed-in account access to your main subscription and binds the website. A new code replaces the previous unused code.
 - Paste the code into the app and press **Connect Vaenyx**. There is no approval redirect. The code works once within five minutes. A different browser or account needs its own code. If the connection fails, check Tailscale and browser local-network permission before retrying.
@@ -1024,7 +1025,7 @@ Read this inside the app: **Settings → Manual**.
   buzzes that mode's devices, and your own devices hear nothing of it — and
   the other way round. A device bound to no mode counts as yours (User Mode).
 - **A mode has its own list of capabilities.** Switching a capability on for
-  yourself (Settings → AI → Capabilities) never hands it to a Custom Mode: a
+  yourself (Settings → AI → Assign) never hands it to a Custom Mode: a
   new mode starts from the capabilities that ship on, and you widen a mode
   only on its own card (**What It May Do**). Switching a capability off for
   yourself still turns it off in every mode. Modes made before this change got
@@ -1098,9 +1099,9 @@ the message first.
 | "Not signed in" on a subscription                      | Settings → AI Settings → sign in to that one again.                                                                                                    |
 | An engine fails and nothing else happens               | By design. Read which one failed, then pick another engine on that row.                                                                                |
 | An error shows `VX-…` and a diagnostic number          | Follow the action in the message. If it repeats, note both values; redacted local detail is in `userdata/logs/owner-errors.log`.                       |
-| Voice button does nothing                              | The Hearing row has no engine, or Hearing is switched off. Settings → AI Settings → Capabilities → Hearing.                                            |
-| The ▶ button is missing from replies                   | Speaking is switched off. Settings → AI Settings → Capabilities → Speaking.                                                                            |
-| "You have that switched off"                           | You did, on that capability's row. Settings → AI Settings → Capabilities, and turn the row back on.                                                    |
+| Voice button does nothing                              | The Hearing row has no engine, or Hearing is switched off. Settings → AI Settings → Assign → Hearing.                                            |
+| The ▶ button is missing from replies                   | Speaking is switched off. Settings → AI Settings → Assign → Speaking.                                                                            |
+| "You have that switched off"                           | You did, on that capability's row. Settings → AI Settings → Assign, and turn the row back on.                                                    |
 | "the mode you are in does not allow it"                | That mode was narrowed, and nothing inside it can widen it. Leave the mode (the badge at the top), then Settings → Modes → that mode → What It May Do. |
 | "this app key was not given that"                      | The app knocked with its own Token. Library → Token → that key → What It May Do, and tick it.                                                          |
 | "no app key can ever be given that"                    | Fetching, and no key can hold it — not a setting, a rule. Do that job from a chat instead.                                                             |
@@ -1165,13 +1166,13 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.55-dev** · last updated 2026-12-27.
+Manual for **v0.4.14.56-dev** · last updated 2026-12-27.
 Keep this file up to date whenever a feature changes.
 
 
 ## App Relay And Direct API
 
-- For a paired app, choose the default and optional per-job models in that app. Give additional access separately under App Relay → App Permissions And Usage.
+- For a paired app, choose the default and optional per-job models in that app. Give additional access separately under App Relay → Usage → Manage Providers.
 - API keys are encrypted and isolated by App profile. A connected key is not a passed capability test. The App sends its task and output/tool/file requirements; incompatible requirements fail rather than silently switching models. Actual model and routing revision accompany the response.
 - Direct API remains independent when Vaenyx is offline. Automatic paid backup is off by default: it needs a separately selected compatible backup, advance paid authorization, an enforceable budget and atomic budget reservation. Unknown outcomes never automatically retry or switch.
 

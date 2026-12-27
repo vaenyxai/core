@@ -4072,6 +4072,8 @@ export const RelayRotateKeyResponseSchema = Type.Object(
 export const RelayUsageResponseSchema = Type.Object(
   {
     month: Type.String(),
+    // Only present when the owner asks about one relay profile.
+    calls: Type.Optional(Type.Array(RelayCallSchema)),
     rows: Type.Array(
       Type.Object(
         {

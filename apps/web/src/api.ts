@@ -2442,8 +2442,9 @@ export function runCapabilityTest(
 // each subscription is signed in, and what it has been asked to do lately.
 // This month's spend, per app and engine — the page that answers "which app
 // grew the bill". Owner-only.
-export function fetchRelayUsage(): Promise<RelayUsageResponse> {
-  return requestJson<RelayUsageResponse>("/v1/relay/usage");
+export function fetchRelayUsage(appId?: string): Promise<RelayUsageResponse> {
+  const query = appId === undefined ? "" : "?appId=" + encodeURIComponent(appId);
+  return requestJson<RelayUsageResponse>("/v1/relay/usage" + query, { cache: "no-store" });
 }
 
 export function fetchRelay(): Promise<RelayPanel> {

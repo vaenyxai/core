@@ -581,6 +581,34 @@ describe("relay profiles", () => {
     expect(coreRow?.inputTokens).toBe(110);
     expect(coreRow?.outputTokens).toBe(45);
 
+    const { recordRelayCall } = await import("../src/modules/core/relay.js");
+    const other = await makeProfile("other-usage");
+    const db = createDatabase(config);
+    const call = { engine: "openai-cli", capability: "text_analysis", ms: 50, ok: true, failure: null };
+    try {
+      recordRelayCall(db, { ...call, appId: profile.id, task: "classification" });
+      recordRelayCall(db, { ...call, appId: profile.id, task: "reply", ok: false, failure: "TIMEOUT" });
+      recordEngineUsage(db, other.id, "claude-cli");
+      for (let i = 0; i < 21; i++) recordRelayCall(db, { ...call, appId: other.id, task: "other" });
+    } finally {
+      db.close();
+    }
+    const scoped = "/v1/relay/usage?appId=" + encodeURIComponent(profile.id);
+    const byApp = await app.inject({ method: "GET", url: scoped, headers: { cookie } });
+    expect(byApp.statusCode).toBe(200);
+    expect(byApp.headers["cache-control"]).toBe("no-store");
+    expect(byApp.json().rows).toEqual([appRow]);
+    expect(byApp.json().calls).toEqual([
+      expect.objectContaining({ task: "reply", failure: "TIMEOUT", ok: false }),
+      expect.objectContaining({ task: "classification", ok: true }),
+    ]);
+    expect(usage.json()).not.toHaveProperty("calls");
+    expect((await app.inject({ method: "GET", url: scoped })).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: scoped, headers: {
+      authorization: "Bearer " + profile.token, "tailscale-user-login": "owner@example.com",
+    }})).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: "/v1/relay/usage?appId=core", headers: { cookie } })).statusCode).toBe(404);
+
     // App keys cannot read the Owner's usage page.
     const viaApp = await app.inject({
       method: "GET",

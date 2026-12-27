@@ -211,8 +211,8 @@ export function DinnerPhotos({
             ? "最多 5 张，自动压缩。点照片放大、查看标注。"
             : "Up to 5 compressed photos. Tap a photo to enlarge and see its labels."
           : zh
-            ? "照片识别未就绪。可以直接输入食材；在 Models 中设置 Vision。"
-            : "Photo reading is not ready. Type ingredients, or connect Vision in Models."}
+            ? "照片识别未就绪。可以直接输入食材；在「分配」中设置看图。"
+            : "Photo reading is not ready. Type ingredients, or set up Vision in Assign."}
       </small>
       <p role="status" aria-live="polite">
         {status}

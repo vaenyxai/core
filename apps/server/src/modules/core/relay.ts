@@ -1766,7 +1766,7 @@ export function recordRelayCall(
     .run();
 }
 
-export function listRelayCalls(database: DatabaseHandle): {
+export function listRelayCalls(database: DatabaseHandle, appId?: string): {
   task: string;
   engine: string;
   capability: string;
@@ -1778,9 +1778,10 @@ export function listRelayCalls(database: DatabaseHandle): {
   const rows = database.sqlite
     .prepare(
       `SELECT task, engine, capability, ms, ok, failure, created_at AS createdAt
-       FROM relay_calls ORDER BY created_at DESC, rowid DESC LIMIT 20`,
+       FROM relay_calls ${appId === undefined ? "" : "WHERE app_id = ?"}
+       ORDER BY created_at DESC, rowid DESC LIMIT 20`,
     )
-    .all() as {
+    .all(...(appId === undefined ? [] : [appId])) as {
     task: string;
     engine: string;
     capability: string;
