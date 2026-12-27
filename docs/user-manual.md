@@ -602,7 +602,7 @@ Read this inside the app: **Settings → Manual**.
   any backup and the switches at a glance. A row marked **Follows Main**
   changes with Main. Other assignments stay in place. Turning on an empty row
   does not pick a model for you.
-- **Models** groups subscriptions, APIs and local connections. Use **Manage Models**
+- **Models** keeps connections in three groups. Open **1 · Subscription → Account** for ChatGPT or Claude. Under **2 · API**, choose **Add API Provider** or **Manage Key**. Under **3 · Local Model**, connect a local server or download a voice. Use **Manage Models**
   to see existing choices without a new search. **Find New Models** checks the
   catalogue. Adding a model leaves assignments unchanged.
 - **App Relay** — Press **Generate And Copy Code**. Paste it into your app and choose **Connect Vaenyx**.
@@ -773,7 +773,7 @@ Read this inside the app: **Settings → Manual**.
   joins one shared pool: connect a provider once and every row that provider
   can serve may choose it. A capability row only ever chooses.
 - **Cloudflare Workers AI (free pictures)** — pick **Workers AI (Cloudflare)**
-  from **Add a Model** in the Models card. It asks for two things, because a
+  from **Models → 2 · API → Add API Provider**. It asks for two things, because a
   token made from Cloudflare's Workers AI template cannot say which account it
   belongs to: the **token** (Cloudflare dashboard → My Profile → API Tokens →
   Create Token → Workers AI template) and the **Account ID**, which is in the
@@ -1161,7 +1161,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.53-dev** · last updated 2026-12-27.
+Manual for **v0.4.14.54-dev** · last updated 2026-12-27.
 Keep this file up to date whenever a feature changes.
 
 

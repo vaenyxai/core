@@ -33,7 +33,7 @@ test("AI settings separate assignments, provider management and personal app acc
     {
       id: "claude-sub",
       name: "Claude",
-      kind: "subscription",
+      kind: "api-key", needsKey: true,
       capabilities: ["chat", "vision"],
     },
     {
@@ -42,8 +42,9 @@ test("AI settings separate assignments, provider management and personal app acc
       kind: "api-key",
       capabilities: ["chat", "voice-in"],
     },
-    { id: "local", name: "Local", kind: "local", capabilities: ["chat"] },
+    { id: "local", name: "Local model", kind: "openai-compatible", needsBaseUrl: true, capabilities: ["chat"] },
   ].map((p) => ({ ...p, connected: true, healthy: true }));
+  providers.push({ id: "gemini", name: "Gemini", kind: "api-key", needsKey: true, connected: false, healthy: false, capabilities: ["chat"] });
   const address = "https://mini-pc.tail12345.ts.net";
   const json = (path, value) =>
     page.route("**/v1/" + path, (r) => r.fulfill({ json: value }));
@@ -164,7 +165,36 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(speaking).toBeChecked();
   await expect(row("speaking")).toContainText("Not Set");
   await button("Models").click();
-  await expect(page.getByText("Subscriptions", { exact: true })).toBeVisible();
+  const models = page.locator(".ai-models");
+  await expect(models.locator(".ai-group")).toHaveText([
+    "1 · Subscription", "2 · API", "3 · Local Model",
+  ]);
+  const codex = models.locator("#model-card-codex");
+  const local = models.locator("#model-card-local");
+  await expect(codex).toContainText("Connected");
+  await expect(models.getByText("Main", { exact: true })).toHaveCount(0);
+  await expect(models.getByText("Local Voice", {exact:true})).toBeVisible();
+  await expect(local).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("models-desktop.png") });
+  await models.screenshot({ path: info.outputPath("models.png") });
+  await button("Add API Provider").click();
+  await expect(page.getByRole("option", { name: /Local|Claude|Codex/ })).toHaveCount(0);
+  await page.getByRole("option", {name: /^Gemini/}).click();
+  const gemini = models.locator("#model-card-gemini");
+  await expect(gemini.getByPlaceholder("Gemini API Key")).toHaveAttribute("type", "password");
+  await expect(gemini).toContainText("free tier trains");
+  await gemini.getByRole("button", { name: "Cancel" }).click();
+  await expect(gemini).toHaveCount(0);
+  await local.getByRole("button", { name: "Address" }).click();
+  await expect(local.getByPlaceholder(/Base URL/)).toBeVisible();
+  await expect(local.locator("input[type=password]")).toHaveCount(0);
+  await local.getByRole("button", {name:"Disconnect"}).click();
+  await local.getByRole("button", {name:"Keep"}).click();
+  await local.getByRole("button", {name:"Cancel"}).click();
+  await codex.getByRole("button", {name:"Account"}).click();
+  await expect(codex.getByRole("button", {name:"Reconnect ChatGPT"})).toBeVisible();
+  await expect(codex.locator(".context-disclaimer")).toBeVisible();
+  await codex.getByRole("button", {name:"Close"}).click();
   await page
     .locator("#model-card-codex")
     .getByRole("button", { name: /Manage Models/ })
@@ -172,7 +202,7 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(page.locator("#model-card-codex")).toContainText("chat-fixture");
   await page
     .locator(".ai-settings")
-    .screenshot({ path: info.outputPath("models.png") });
+    .screenshot({ path: info.outputPath("models-expanded.png") });
   await button("Capabilities").click();
   await expect(button("chat primary model")).toBeVisible();
   const created = await page.request.post(
@@ -364,10 +394,63 @@ test("AI settings separate assignments, provider management and personal app acc
     .poll(() => calls.filter((p) => p.startsWith("/v1/engines/")))
     .toEqual(["/v1/engines/text", "/v1/engines/text"]);
 
+  // Start with no connections. All provider writes stay in this fixture.
+  const beforeSetup = calls.length;
+  let fixture = providers.map((p) => ({ ...p, connected: false, healthy: false }));
+  await page.route("**/v1/models/providers", (r) => r.fulfill({ json: { providers: fixture } }));
+  const saves = [];
+  await page.route("**/v1/models/providers/*", (r) => {
+    const id = r.request().url().split("/").pop();
+    saves.push([id, r.request().method(), r.request().postDataJSON()]);
+    fixture = fixture.map((p) => p.id === id ? { ...p, connected: true, healthy: true } : p);
+    return r.fulfill({ json: { providers: fixture } });
+  });
+  await page.setViewportSize({width: 1440, height: 960});
+  await page.goto("/?view=settings&ai=models");
+  await expect(models.locator(".ai-group")).toHaveCount(3);
+  await expect(models.getByText("Not Connected")).toHaveCount(3);
+  await codex.getByRole("button", {name:"Connect", exact:true}).click();
+  await expect(button("Sign In With ChatGPT")).toBeVisible();
+  await expect(codex.locator("input")).toHaveCount(0);
+  await models.locator("#model-card-claude-sub").getByRole("button", { name:"Connect", exact:true }).click();
+  await expect(button("Sign In With Claude")).toBeVisible();
+  await expect(button("Sign In With ChatGPT")).toHaveCount(0);
+  await button("Add API Provider").click();
+  await page.getByRole("option", {name:/^Gemini/}).click();
+  await gemini.getByPlaceholder("Gemini API Key").fill("discard");
+  await gemini.getByRole("button", {name:"Cancel"}).click();
+  await button("Add API Provider").click();
+  await page.getByRole("option", {name:/^Gemini/}).click();
+  await expect(gemini.getByPlaceholder("Gemini API Key")).toHaveValue("");
+  await gemini.getByPlaceholder("Gemini API Key").fill("sample");
+  await gemini.getByRole("button", {name:"Connect", exact:true}).click();
+  await expect(gemini.getByText("Connected", {exact:true})).toBeVisible();
+  await local.getByRole("button", {name:"Connect", exact:true}).click();
+  await local.getByPlaceholder(/Base URL/).fill("http://127.0.0.1:11434/v1");
+  await local.getByRole("button", {name:"Connect", exact:true}).click();
+  await expect(local.getByText("Connected", {exact:true})).toBeVisible();
+  await local.getByRole("button", {name:"Address"}).click();
+  await local.getByPlaceholder(/Base URL/).fill("http://localhost:11434/v1");
+  await local.getByRole("button", {name:"Save"}).click();
+  await expect(local.getByRole("button", {name:"Address"})).toBeVisible();
+  expect(saves).toEqual([
+    ["gemini","POST",{apiKey:"sample"}],
+    ["local","POST",{baseUrl:"http://127.0.0.1:11434/v1"}],
+    ["local","POST",{baseUrl:"http://localhost:11434/v1"}],
+  ]);
+  await page.reload();
+  await expect(models.getByText("Connected", {exact:true})).toHaveCount(2);
+  expect(calls.slice(beforeSetup)).toEqual(saves.map(([id]) => "/v1/models/providers/" + id));
+  await page.unroute("**/v1/models/providers/*");
+  await page.unroute("**/v1/models/providers");
+  await json("models/providers", {providers});
+
   // Walk a Chinese personal approval with a synthetic identity and intercept
   // the exact callback before the browser can contact any other website.
   await page.evaluate(() => localStorage.setItem("vaenyx.lang", "zh"));
   await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/?view=settings&ai=models");
+  await expect(models.locator(".ai-group")).toHaveText(["1 · 订阅", "2 · API", "3 · 本机模型"]);
   await page.goto("/?view=settings&ai=apps");
   await expect(button("生成并复制连接码")).toBeVisible();
   await expect(page.getByPlaceholder("https://app.example")).toHaveCount(0);

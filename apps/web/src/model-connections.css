@@ -1,0 +1,73 @@
+.ai-settings .ai-models {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ai-models .ai-group { margin: 0; }
+.ai-models .ai-hint { margin: 4px 0 0; }
+.ai-models .model-cards {
+  margin-top: 8px;
+  gap: 0;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+.ai-settings .ai-models .model-card {
+  gap: 2px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 5px 12px;
+}
+.ai-settings .ai-models .model-cards > * + * { border-top: 1px solid var(--border); }
+.ai-models .model-cards > .picker { padding: 8px 12px; min-width: 0; }
+.ai-models .model-cards > .picker .picker-button { width: 100%; }
+.ai-models :is(.model-line, .model-identity, .model-tools) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-width: 0;
+}
+.ai-models .model-line { justify-content: space-between; }
+.ai-models .model-identity { padding: 5px 0; line-height: 1.5; }
+.ai-models .model-identity strong { font-size: var(--fs-md); }
+.ai-models .model-identity span, .ai-models .model-tools {
+  color: var(--text-muted);
+  font-size: var(--fs-label);
+}
+.ai-models .model-identity span.model-ready { color: var(--success, #49b99b); }
+.ai-models .model-identity span.model-warning { color: var(--accent); }
+.ai-models .model-tools { gap: 0 2px; }
+.ai-models .model-tools button {
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-sm);
+  font: inherit;
+  color: var(--text);
+  padding: 0 8px;
+  max-width: 100%;
+}
+.ai-models .model-tools button:is(:hover, [aria-expanded="true"]):not(:disabled) {
+  background: var(--border);
+}
+.ai-models .model-tools button.danger,
+.ai-models .model-tools button[aria-expanded="true"] { color: var(--accent); }
+.ai-models .model-tools button:disabled { opacity: .6; }
+.ai-models .model-data-facts { margin: 0 0 4px; }
+.ai-models .model-inline {
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.ai-models .model-inline :is(input, button, .picker) {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+}
+.ai-models .model-inline .context-disclaimer { margin: 4px 0 8px; }
+.ai-models .model-inline .model-connect-form { gap: 8px; }
+@media (max-width: 540px) {
+  .ai-settings .ai-models .model-card { padding: 6px 9px; }
+  .ai-models .model-tools { margin-inline: -4px; }
+  .ai-models .model-tools button { padding: 0 5px; }
+}

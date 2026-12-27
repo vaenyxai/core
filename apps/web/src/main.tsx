@@ -7,6 +7,7 @@ import { LanguageProvider } from "./i18n.js";
 import "./styles.css";
 import "./phone-workspace.css";
 import "./ai-settings.css";
+import "./model-connections.css";
 
 if (navigator.userAgent.includes("VaenyxWorkspace/1")) {
   document.documentElement.classList.add("phone-workspace");

@@ -16009,6 +16009,10 @@ function CapabilitiesPanel({
   );
 }
 
+function isSubscription(id: string) {
+  return id === "codex" || id === "claude-sub";
+}
+
 function ModelsPanel({
   // The voice download, held by the Settings page above both cards — this one
   // starts the 150 MB engine install, the Speaking row starts an extra voice,
@@ -16025,6 +16029,7 @@ function ModelsPanel({
   onLocalTtsChanged: (next: LocalTtsStatus) => void;
 }) {
   const { lang, t } = useI18n();
+  const zh = lang === "zh";
   const [providers, setProviders] = useState<ModelProviderInfo[]>([]);
   useEffect(() => {
     window.addEventListener(MODEL_DEFAULT_CHANGED, reload);
@@ -16035,8 +16040,7 @@ function ModelsPanel({
   >({});
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Compact layout (Oskar, dev.127): connected backends are small cards; the
-  // rest live behind one "Add a Model" dropdown whose pick expands its form.
+  // Only unconnected API providers go in the add picker.
   const [addTargetId, setAddTargetId] = useState("");
   // FIND → TEST → USE (Oskar, 2026-09-05). Per backend: the live list it
   // answered with, which model is being tested, plus the adopted lists with
@@ -16325,7 +16329,8 @@ function ModelsPanel({
         {verdict}
       </p>
     );
-  }  const [editingId, setEditingId] = useState<string | null>(null);
+  }
+  const [editingId, setEditingId] = useState<string | null>(null);
   // Disconnecting drops a stored key — ask first (Oskar, dev.171).
   const [confirmDisconnect, setConfirmDisconnect] = useState<string | null>(
     null,
@@ -16400,6 +16405,7 @@ function ModelsPanel({
   }
   // A sign-in-page model button parked a connect intent: open that provider's
   // add form once, then clear the intent so later visits open normally.
+  const intentOpened = useRef(false);
   const [connectTarget] = useState<string | null>(() =>
     localStorage.getItem(CONNECT_MODEL_INTENT),
   );
@@ -16407,20 +16413,22 @@ function ModelsPanel({
     localStorage.removeItem(CONNECT_MODEL_INTENT);
   }, []);
   useEffect(() => {
-    if (!connectTarget || providers.length === 0) return;
+    if (!connectTarget || providers.length === 0 || intentOpened.current) return;
+    intentOpened.current = true;
     const target = providers.find(
       (provider) => provider.id === connectTarget && !provider.connected,
     );
-    if (target) setAddTargetId(target.id);
-    document
-      .getElementById(`model-card-${connectTarget}`)
-      ?.scrollIntoView({ block: "center" });
+    if (target) {
+      if (isSubscription(target.id) || target.id === "local") setEditingId(target.id);
+      else setAddTargetId(target.id);
+    }
+    requestAnimationFrame(() => document.getElementById("model-card-" + connectTarget)?.scrollIntoView({ block: "center" }));
   }, [connectTarget, providers]);
 
   function reload() {
     fetchModelProviders()
       .then((result) => setProviders(result.providers))
-      .catch(() => setError("Could not load model providers."));
+      .catch(() => setError(zh ? "无法加载服务商。" : "Could not load model providers."));
   }
   useEffect(() => {
     reload();
@@ -16454,7 +16462,7 @@ function ModelsPanel({
       setAddTargetId("");
       setEditingId(null);
     } catch {
-      setError(`Could not connect ${provider.name}.`);
+      setError(zh ? "无法连接 " + provider.name : `Could not connect ${provider.name}.`);
     } finally {
       setBusy(null);
     }
@@ -16466,8 +16474,9 @@ function ModelsPanel({
     try {
       const result = await disconnectModelProvider(provider.id);
       applyProviders(result.providers);
+      closeConnection();
     } catch {
-      setError(`Could not disconnect ${provider.name}.`);
+      setError(zh ? "无法断开 " + provider.name : `Could not disconnect ${provider.name}.`);
     } finally {
       setBusy(null);
     }
@@ -16514,7 +16523,7 @@ function ModelsPanel({
     // A remote viewer's sign-in cannot complete (the flow returns to
     // localhost on the SERVER) — say so instead of starting a dead flow.
     if (!viewerIsOnServerMachine()) {
-      setError(codexRemoteViewerNote(false));
+      setError(codexRemoteViewerNote(zh));
       return;
     }
     setCodexWaiting(true);
@@ -16523,7 +16532,7 @@ function ModelsPanel({
     try {
       const { url, detail, cliWindowVisible, attemptId } = await startCodexLogin();
       if (detail) {
-        setError(codexSignInError(detail, false));
+        setError(codexSignInError(detail, zh));
         return;
       }
       if (url) {
@@ -16544,6 +16553,7 @@ function ModelsPanel({
         setProviders(result.providers);
         if (result.providers.find((p) => p.id === "codex")?.healthy) {
           setCodexLoginUrl(null);
+          setEditingId(null);
           // Only the attempt that succeeded is worth telling the other card
           // about; the forty that were still waiting changed nothing.
           onConnectionsChanged();
@@ -16603,6 +16613,7 @@ function ModelsPanel({
   }
 
   async function startLocalDownload() {
+    setVoiceBusy(true);
     setVoiceError(null);
     try {
       onLocalTtsChanged(await installLocalTts());
@@ -16610,6 +16621,8 @@ function ModelsPanel({
       setVoiceError(
         lang === "zh" ? "下载没能开始。" : "Could not start the download.",
       );
+    } finally {
+      setVoiceBusy(false);
     }
   }
 
@@ -16631,6 +16644,26 @@ function ModelsPanel({
     }
   }
 
+  function closeConnection() {
+    if (editingId || addTargetId) {
+      const id = editingId || addTargetId;
+      setDrafts((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+    }
+    setClaudeLoginCode("");
+    setClaudeLoginUrl(null);
+    setCloudflareToken("");
+    setCfAccountId("");
+    setCfError(null);
+    setConfirmDisconnect(null);
+    setError(null);
+    setEditingId(null);
+    setAddTargetId("");
+  }
+
   function renderConnectForm(provider: ModelProviderInfo) {
     // Claude subscription: one click. The server drives the OFFICIAL claude
     // binary's own login; the Owner just signs in on the page that opens and
@@ -16640,7 +16673,7 @@ function ModelsPanel({
       return (
         <div className="model-connect-form">
           <p className="library-note">
-            Uses your own Claude plan, subject to that plan's limits.
+            {zh ? "使用你的 Claude 订阅额度。" : "Uses your Claude plan allowance."}
           </p>
           {claudeLoginUrl ? (
             <>
@@ -16650,11 +16683,10 @@ function ModelsPanel({
                 rel="noreferrer"
                 target="_blank"
               >
-                Open Claude Sign-In ↗
+                {zh ? "打开 Claude 登录页 ↗" : "Open Claude Sign-In ↗"}
               </a>
               <p className="settings-card-copy text-faint">
-                The sign-in page opened in a new tab (button above reopens it).
-                Sign in, copy the code the page shows, paste it here:
+                {zh ? "登录后，把新标签页的验证码粘贴到这里。" : "Sign in on the new tab and paste the code here."}
               </p>
               <input
                 autoCapitalize="off"
@@ -16662,9 +16694,9 @@ function ModelsPanel({
                 autoFocus
                 className="method-rename-input key-input"
                 onChange={(event) => setClaudeLoginCode(event.target.value)}
-                placeholder="Code from the sign-in page"
+                placeholder={zh ? "登录页显示的验证码" : "Code from the sign-in page"}
                 spellCheck={false}
-                type="text"
+                type="password"
                 value={claudeLoginCode}
               />
             </>
@@ -16678,8 +16710,7 @@ function ModelsPanel({
             // before anything opens. Said here rather than discovered as a
             // button that appears to have done nothing for ten minutes.
             <p className="settings-card-copy text-faint">
-              First time only: this downloads a 250 MB component before the
-              sign-in page opens. Nothing else in Vaenyx needs it.
+              {zh ? "首次登录前会下载约 250 MB 的组件。" : "First sign-in downloads a component of about 250 MB."}
             </p>
           ) : null}
           <div className="model-card-actions">
@@ -16690,7 +16721,7 @@ function ModelsPanel({
                 onClick={() => void finishClaudeLogin()}
                 type="button"
               >
-                {busy === provider.id ? "Connecting…" : "Finish Sign-In"}
+                {busy === provider.id ? (zh ? "连接中…" : "Connecting…") : (zh ? "完成登录" : "Finish Sign-In")}
               </button>
             ) : (
               <button
@@ -16699,26 +16730,21 @@ function ModelsPanel({
                 onClick={() => void beginClaudeLogin()}
                 type="button"
               >
-                {busy === provider.id ? "Preparing…" : "Sign In With Claude"}
+                {busy === provider.id ? (zh ? "准备中…" : "Preparing…") : (zh ? "登录 Claude" : "Sign In With Claude")}
               </button>
             )}
             <button
               className="text-button"
-              onClick={() => {
-                setClaudeLoginUrl(null);
-                setClaudeLoginCode("");
-                setEditingId(null);
-                setAddTargetId("");
-              }}
+              disabled={busy !== null} onClick={closeConnection}
               type="button"
             >
-              Cancel
+              {zh ? "取消" : "Cancel"}
             </button>
           </div>
           {!claudeLoginUrl ? (
             <details className="claude-token-fallback">
               <summary className="text-faint">
-                Have a setup token? Paste it instead
+                {zh ? "已有设置令牌？" : "Use A Setup Token"}
               </summary>
               <input
                 autoCapitalize="off"
@@ -16729,7 +16755,7 @@ function ModelsPanel({
                 }
                 placeholder="Setup token (from: claude setup-token)"
                 spellCheck={false}
-                type="text"
+                type="password"
                 value={draftFor(provider.id).apiKey}
               />
               <button
@@ -16740,7 +16766,7 @@ function ModelsPanel({
                 onClick={() => void connect(provider)}
                 type="button"
               >
-                Connect With Token
+                {zh ? "用令牌连接" : "Connect With Token"}
               </button>
             </details>
           ) : null}
@@ -16759,11 +16785,6 @@ function ModelsPanel({
     if (provider.id === "workersai") {
       return (
         <div className="model-connect-form">
-          <p className="library-note">
-            {lang === "zh"
-              ? "免费额度:每天 10,000 Neurons —— 大约 170 张图。同一个令牌也能用来聊天。"
-              : "Free tier: 10,000 Neurons a day — about 170 pictures. The same token can answer chats too."}
-          </p>
           <a
             className="model-key-link"
             href="https://dash.cloudflare.com/profile/api-tokens"
@@ -16788,7 +16809,7 @@ function ModelsPanel({
                   : "Paste the token from Cloudflare"
               }
               spellCheck={false}
-              type="text"
+              type="password"
               value={cloudflareToken}
             />
           </div>
@@ -16861,11 +16882,7 @@ function ModelsPanel({
             </button>
             <button
               className="secondary-button"
-              onClick={() => {
-                setAddTargetId("");
-                setEditingId(null);
-                setCfError(null);
-              }}
+              disabled={busy !== null} onClick={closeConnection}
               type="button"
             >
               {lang === "zh" ? "取消" : "Cancel"}
@@ -16877,10 +16894,8 @@ function ModelsPanel({
     const keyUrl = CONNECTABLE_MODELS.find(
       (model) => model.id === provider.id,
     )?.keyUrl;
-    const freeNote = MODEL_FREE_TIER_NOTES[provider.id];
     return (
       <div className="model-connect-form">
-        {freeNote ? <p className="library-note">{freeNote}</p> : null}
         {keyUrl ? (
           <a
             className="model-key-link"
@@ -16888,7 +16903,7 @@ function ModelsPanel({
             rel="noreferrer"
             target="_blank"
           >
-            Get an API key ↗
+            {zh ? "获取 API 密钥 ↗" : "Get An API Key ↗"}
           </a>
         ) : null}
         {provider.needsKey ? (
@@ -16897,12 +16912,8 @@ function ModelsPanel({
             autoComplete="off"
             className="method-rename-input key-input"
             spellCheck={false}
-            type="text"
-            placeholder={
-              provider.id === "claude-sub"
-                ? "Setup token (from: claude setup-token)"
-                : "API key"
-            }
+            type="password"
+            placeholder={provider.name + (zh ? " API 密钥" : " API Key")}
             value={draftFor(provider.id).apiKey}
             onChange={(event) =>
               patchDraft(provider.id, { apiKey: event.target.value })
@@ -16912,31 +16923,12 @@ function ModelsPanel({
         {provider.needsBaseUrl ? (
           <input
             className="method-rename-input"
-            placeholder={
-              provider.id === "workersai"
-                ? "https://api.cloudflare.com/client/v4/accounts/<account-id>/ai/v1"
-                : "Base URL (e.g. http://127.0.0.1:11434/v1)"
-            }
+            placeholder={zh ? "服务地址，例如 http://127.0.0.1:11434/v1" : "Base URL (e.g. http://127.0.0.1:11434/v1)"}
             value={draftFor(provider.id).baseUrl}
             onChange={(event) =>
               patchDraft(provider.id, { baseUrl: event.target.value })
             }
           />
-        ) : null}
-        {/* 🔴 NO MODEL PICKER HERE (Oskar, 2026-08-16: "model地方就不要做型号
-            的选择了"). This card is the ACCOUNT: the key, and nothing else.
-            Which model does which job is asked once per job in Capabilities,
-            where the answer can differ — the reason the single model on this
-            card was wrong is that it made one choice serve chat, photos and
-            drawing at once, and a chat model chosen for quality then put every
-            photo on its tightest free bucket. The current model still shows,
-            because "connected to what" is worth seeing. */}
-        {provider.model ? (
-          <small className="text-faint">
-            {lang === "zh"
-              ? `现在用:${provider.model} —— 在“能力”里改`
-              : `Now using ${provider.model} — change it under Capabilities`}
-          </small>
         ) : null}
         <p className="context-disclaimer">
           {provider.kind === "openai-compatible"
@@ -16946,455 +16938,242 @@ function ModelsPanel({
         <div className="model-card-actions">
           <button
             className="primary-button"
-            disabled={busy === provider.id}
+            disabled={busy !== null || (provider.needsKey && !draftFor(provider.id).apiKey.trim())
+              || (provider.needsBaseUrl && !draftFor(provider.id).baseUrl.trim())}
             onClick={() => void connect(provider)}
             type="button"
           >
-            {provider.connected ? "Update" : "Connect"}
+            {busy === provider.id ? (zh ? "保存中…" : "Saving…") : provider.connected ? (zh ? "保存" : "Save") : (zh ? "连接" : "Connect")}
           </button>
           <button
             className="secondary-button"
-            onClick={() => {
-              setAddTargetId("");
-              setEditingId(null);
-            }}
+            disabled={busy !== null} onClick={closeConnection}
             type="button"
           >
-            Cancel
+            {zh ? "取消" : "Cancel"}
           </button>
         </div>
       </div>
     );
   }
 
-  // The two subscription channels are the front door (Oskar, 2026-08-11):
-  // always on the page, connected or signed out alike, OpenAI first and
-  // Anthropic second — a fresh install opens on exactly the two things a
-  // household most likely already pays for, each one click from working.
-  // Everything else earns its card by being connected, or waits in Add a
-  // Model.
-  const FEATURED = ["codex", "claude-sub"];
-  const rankOf = (provider: ModelProviderInfo) => {
-    const index = FEATURED.indexOf(provider.id);
-    return index === -1 ? FEATURED.length : index;
-  };
-  const cardProviders = providers
-    .filter((provider) => provider.connected || FEATURED.includes(provider.id))
-    .sort((left, right) => rankOf(left) - rankOf(right));
-  // A featured channel that is not signed in keeps its sign-in in sight
-  // instead of behind the expander tap.
-  const bodyOpen = (provider: ModelProviderInfo) =>
-    editingId === provider.id ||
-    (FEATURED.includes(provider.id) && !provider.healthy);
-  const availableProviders = providers.filter(
-    (provider) => !provider.connected && !FEATURED.includes(provider.id),
-  );
-  const addTarget =
-    availableProviders.find((provider) => provider.id === addTargetId) ?? null;
+  const subscriptions = providers
+    .filter((p) => isSubscription(p.id))
+    .sort((a, b) => Number(b.id === "codex") - Number(a.id === "codex"));
+  const apiProviders = providers.filter((p) => !isSubscription(p.id) && p.id !== "local");
+  const available = apiProviders.filter((p) => !p.connected);
+  const local = providers.find((p) => p.id === "local");
 
-  return (
-    <section className="settings-card ai-models">
-      <h2>{lang === "zh" ? "2 · 连接 AI" : "2 · Connect AI"}</h2>
-      <p className="ai-hint">{lang === "zh" ? "连接账号 → 找新型号 → 测试并加入。加入后，在「能力」里选择使用。" :
-        "Connect an account, find models, then test and add. Assign them in Capabilities."}</p>
-      {/* Three lines became one. The rest was true and rarely needed, so it
-          moved behind the same expander pattern the rows use. */}
-      <p className="settings-card-copy">
-        {lang === "zh"
-          ? "API 可能收费。请到官网确认额度和数据政策，未核实的服务可能保留内容用于训练。"
-          : "APIs may charge. Check limits and privacy terms with each provider. Unverified services may retain data for training."}
-      </p>
-      <details className="settings-help">
-        <summary>{lang === "zh" ? "怎么选" : "How to choose"}</summary>
-        <p className="settings-card-copy">
-          {lang === "zh"
-            ? "连一个或几个模型后端。每一个下面写着:免费还是付费、能干什么、以及这家拿你的内容做什么。ChatGPT(Codex)用它自己的登录,不需要 key。"
-            : "Connect one or more model backends. Each one says whether it is free or paid, what it can do, and what that provider does with your content. ChatGPT (Codex) uses its own login and needs no key."}
-        </p>
-      </details>
-      {error ? <p className="form-error">{error}</p> : null}
-      {(["subscription", "api", "local"] as const).map(group => {
-        const members = cardProviders.filter(provider => (FEATURED.includes(provider.id) ? "subscription" : provider.id === "local" ? "local" : "api") === group);
-        return !members.length ? null : <section key={group}>
-        <h3 className="ai-group">{group === "subscription" ? (lang === "zh" ? "订阅" : "Subscriptions") :
-          group === "local" ? (lang === "zh" ? "本机模型" : "Local Models") : "API Key"}</h3>
-        <div className="model-cards">
-        {members.map((provider) => (
-          <div
-            className={
-              connectTarget === provider.id
-                ? "model-card connect-target"
-                : "model-card"
-            }
-            id={`model-card-${provider.id}`}
-            key={provider.id}
-          >
-            <div className="model-card-head">
-              <strong>{provider.name}</strong>
-              <span
-                className={
-                  provider.healthy
-                    ? "library-chip chip-published"
-                    : "library-chip"
-                }
-              >
-                {provider.healthy
-                  ? (lang === "zh" ? "已连接" : "Connected")
-                  : provider.connected
-                    ? (lang === "zh" ? "需检查" : "Needs Attention")
-                    : (lang === "zh" ? "未连接" : "Not Connected")}
-              </span>
-              {provider.isDefault ? (
-                <span className="library-chip chip-installed">{lang === "zh" ? "主模型" : "Main"}</span>
-              ) : null}
-              {/* Free or paid, first glance, before any of the detail. */}
-              <span className="library-chip">{group === "api" ?
-                (lang === "zh" ? "可能收费" : "May Charge") : costBadge(provider.id, lang)}</span>
+  function renderProvider(provider: ModelProviderInfo) {
+    const { id, connected, healthy } = provider;
+    const subscription = isSubscription(id);
+    const api = !subscription && id !== "local";
+    const adding = api && !connected;
+    const editing = adding || editingId === id;
+    const finder = finderState(id);
+    const facts = PROVIDER_DATA_FACTS[id];
+    const label = id === "codex" ? "ChatGPT (Codex)" : id === "claude-sub" ? "Claude"
+      : id === "local" ? (zh ? "本机服务" : "Local Server") : provider.name;
+    const working = busy !== null || codexWaiting || codexUpdating || claudeUpdating;
+    const name = !connected ? (zh ? "连接" : "Connect")
+      : !healthy ? (zh ? "检查连接" : "Check Connection")
+      : subscription ? (zh ? "账号" : "Account")
+      : api ? (zh ? "管理密钥" : "Manage Key") : (zh ? "地址" : "Address");
+
+    return (
+      <div key={id} id={"model-card-" + id}
+        className={"model-card" + (connectTarget === id ? " connect-target" : "")}>
+        <div className="model-line">
+          <div className="model-identity">
+            <strong>{label}</strong>
+            <span className={healthy ? "model-ready" : connected ? "model-warning" : ""}>
+              {healthy ? (zh ? "已连接" : "Connected")
+                : connected ? (zh ? "需检查" : "Needs Attention") : (zh ? "未连接" : "Not Connected")}
+            </span>
+          </div>
+          {!adding && (
+            <div className="model-tools">
+              {connected && <>
+                <button type="button" aria-expanded={finder.open}
+                  onClick={() => patchFinder(id, { open: !finder.open })}>
+                  {zh ? "管理型号" : "Manage Models"} · {adopted?.adopted[id]?.length ?? 0}
+                </button>
+                <button type="button"
+                  disabled={working || finder.loading || finder.testing !== null || finder.archiving}
+                  onClick={() => void findModels(provider)}>
+                  {finder.loading ? (zh ? "查找中…" : "Checking…") : (zh ? "找新型号" : "Find New Models")}
+                </button>
+              </>}
+              <button type="button" aria-expanded={editing} disabled={working}
+                onClick={() => {
+                  closeConnection();
+                  setEditingId(editing ? null : id);
+                }}>
+                {editing ? (zh ? "收起" : "Close") : name}
+              </button>
             </div>
-            {(() => {
-              // The provider's data terms in a few words with the dated
-              // source — the one line the rules keep (Oskar, 2026-09-05:
-              // 非常非常短的一句话).
-              const facts = PROVIDER_DATA_FACTS[provider.id];
-              if (!facts) return null;
-              return (
-                <small className="model-data-facts">
-                  {dataFactsBadge(provider.id, lang) ??
-                    (lang === "zh" ? "请核对当前账号的数据政策" : "Check terms for this account")}
-                  {" · "}
-                  <a href={facts.sourceUrl} rel="noreferrer" target="_blank">
-                    {lang === "zh" ? "来源" : "source"}, {facts.checkedAt}
-                  </a>
-                </small>
-              );
-            })()}
-            {provider.connected && !provider.healthy ? (
-              <small className="model-card-model">{provider.detail}</small>
-            ) : null}
-            {!provider.connected ? (
-              renderConnectForm(provider)
-            ) : (
+          )}
+        </div>
+        {api && facts && (
+          <small className="model-data-facts">
+            {dataFactsBadge(id, lang) ?? (zh ? "请核对当前账号的数据政策" : "Check terms for this account")}
+            {" · "}
+            <a href={facts.sourceUrl} rel="noreferrer" target="_blank">
+              {zh ? "来源" : "Source"} {facts.checkedAt}
+            </a>
+          </small>
+        )}
+        {connected && !healthy && <small className="model-card-model">{provider.detail}</small>}
+        {connected && finder.open && (
+          <div className="model-inline">
+            <div className="model-card-actions">{finderControls(provider)}</div>
+            {finderStatus(provider)}
+          </div>
+        )}
+        {editing && (
+          <div className="model-inline">
+            {id === "codex" ? (
               <>
-                {/* Every action in one row — find models, sign in, main, key,
-                    disconnect. Test and Use sit on each found model below. */}
+                <p className="context-disclaimer">{t("legal.notice.modelConnect.cloud")}</p>
                 <div className="model-card-actions">
-                  <button
-                    className="capability-row-test"
-                    disabled={finderState(provider.id).loading || finderState(provider.id).testing !== null
-                      || finderState(provider.id).archiving || (provider.id === "codex" && codexUpdating)
-                      || (provider.id === "claude-sub" && claudeUpdating)}
-                    onClick={() => void findModels(provider)}
-                    type="button"
-                  >
-                    {finderState(provider.id).loading
-                      ? (lang === "zh" ? "查找中…" : "Checking…")
-                      : (lang === "zh" ? "找新型号" : "Find New Models")}
+                  <button className="capability-row-test" disabled={working}
+                    onClick={() => void signInCodex()} type="button">
+                    {codexWaiting
+                      ? codexLoginUrl ? (zh ? "等待登录…" : "Waiting For Sign-In…") : (zh ? "正在准备登录…" : "Preparing Sign-In…")
+                      : healthy ? (zh ? "重新登录 ChatGPT" : "Reconnect ChatGPT") : (zh ? "登录 ChatGPT" : "Sign In With ChatGPT")}
                   </button>
                   <button className="capability-row-test" type="button"
-                    aria-expanded={finderState(provider.id).open}
-                    onClick={()=>patchFinder(provider.id, { open: !finderState(provider.id).open })}>
-                    {lang === "zh" ? "管理型号" : "Manage Models"} · {adopted?.adopted[provider.id]?.length ?? 0}
+                    disabled={working || finder.loading || finder.testing !== null || finder.archiving}
+                    onClick={() => void updateCodex(provider)}>
+                    {codexUpdating ? (zh ? "正在更新 Codex…" : "Updating Codex…") : (zh ? "更新 Codex" : "Update Codex")}
                   </button>
-                  <details className="ai-manage">
-                    <summary>{lang === "zh" ? "连接管理" : "Manage Connection"}</summary>
-                    <div className="model-card-actions">
-                  {provider.kind === "cli-login" && (<>
-                    <button
-                      className="capability-row-test"
-                      disabled={codexWaiting || codexUpdating}
-                      onClick={() => void signInCodex()}
-                      type="button"
-                    >
-                      {codexWaiting
-                        ? codexLoginUrl
-                          ? "Waiting For Sign-In..."
-                          : "Preparing The ChatGPT Sign-In (About A Minute)..."
-                        : provider.healthy
-                          ? lang === "zh" ? "重新登录 ChatGPT" : "Reconnect ChatGPT"
-                          : lang === "zh" ? "登录 ChatGPT" : "Sign In With ChatGPT"}
-                    </button>
-                    <button className="capability-row-test" type="button"
-                      disabled={codexWaiting || codexUpdating}
-                      onClick={() => void updateCodex(provider)}>
-                      {codexUpdating ? (lang === "zh" ? "正在更新 Codex…" : "Updating Codex…") : (lang === "zh" ? "更新 Codex" : "Update Codex")}
-                    </button>
-                    </>
+                  {codexLoginUrl && (
+                    <a className="model-key-link" href={codexLoginUrl} rel="noreferrer" target="_blank">
+                      {zh ? "打开登录页 ↗" : "Open Sign-In Page ↗"}
+                    </a>
                   )}
-                  {provider.id === "claude-sub" && (
-                    <button
-                      className="capability-row-test"
-                      type="button"
-                      disabled={busy === provider.id || claudeUpdating || finderState(provider.id).loading
-                        || finderState(provider.id).testing !== null || finderState(provider.id).archiving}
-                      onClick={() => void updateClaude(provider)}
-                    >
-                      {claudeUpdating
-                        ? (lang === "zh" ? "正在更新 Claude…" : "Updating Claude…")
-                        : (lang === "zh" ? "更新 Claude" : "Update Claude")}
-                    </button>
-                  )}
-                  {provider.kind !== "cli-login" ? (
-                    <>
-                      <button
-                        className="capability-row-test"
-                        onClick={() =>
-                          setEditingId((current) =>
-                            current === provider.id ? null : provider.id,
-                          )
-                        }
-                        type="button"
-                      >
-                        {bodyOpen(provider)
-                          ? lang === "zh"
-                            ? "收起 key"
-                            : "Hide key"
-                          : lang === "zh"
-                            ? "改 key"
-                            : "Update key"}
-                      </button>
-                      {confirmDisconnect === provider.id ? (
-                        <>
-                          <button
-                            className="capability-row-test danger"
-                            disabled={busy === provider.id}
-                            onClick={() => {
-                              setConfirmDisconnect(null);
-                              void disconnect(provider);
-                            }}
-                            type="button"
-                          >
-                            Really Disconnect
-                          </button>
-                          <button
-                            className="capability-row-test"
-                            onClick={() => setConfirmDisconnect(null)}
-                            type="button"
-                          >
-                            Keep
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          className="capability-row-test"
-                          disabled={busy === provider.id}
-                          onClick={() => setConfirmDisconnect(provider.id)}
-                          type="button"
-                        >
-                          Disconnect
-                        </button>
-                      )}
-                    </>
-                  ) : null}
-                   </div>
-                  </details>
                 </div>
-                {finderState(provider.id).open && <div className="model-card-actions">{finderControls(provider)}</div>}
-                {provider.kind === "cli-login" ? (
-                  <>
-                    {/* F1 (copy pack): a cloud-provider connect surface carries
-                        the third-party notice. This sign-in IS the Codex
-                        channel's connect surface. */}
-                    <p className="context-disclaimer">
-                      {t("legal.notice.modelConnect.cloud")}
-                    </p>
-                    {codexLoginUrl ? (
-                      <a
-                        className="model-key-link"
-                        href={codexLoginUrl}
-                        rel="noreferrer"
-                        target="_blank"
-                      >
-                        No window? Open the sign-in page ↗
-                      </a>
-                    ) : null}
-                    {codexWaiting ? (
-                      <p className="library-note">
-                        Finish the ChatGPT sign-in — in the window that opened,
-                        or through the link above if none did. This card
-                        updates by itself.
-                      </p>
-                    ) : null}
-                  </>
-                ) : null}
-                {finderStatus(provider)}
-                {bodyOpen(provider) && provider.kind !== "cli-login"
-                  ? renderConnectForm(provider)
-                  : null}
+                {codexWaiting && <p className="library-note">
+                  {zh ? "完成 ChatGPT 登录后，这里会自动更新。" : "Finish signing in to ChatGPT. This row updates automatically."}
+                </p>}
+              </>
+            ) : (
+              <>
+                {renderConnectForm(provider)}
+                {connected && <div className="model-card-actions">
+                  {id === "claude-sub" && (
+                    <button className="capability-row-test" type="button"
+                      disabled={working || finder.loading || finder.testing !== null || finder.archiving}
+                      onClick={() => void updateClaude(provider)}>
+                      {claudeUpdating ? (zh ? "正在更新 Claude…" : "Updating Claude…") : (zh ? "更新 Claude" : "Update Claude")}
+                    </button>
+                  )}
+                  {confirmDisconnect === id ? (
+                    <>
+                      <button className="text-button danger" disabled={working} type="button"
+                        onClick={() => { setConfirmDisconnect(null); void disconnect(provider); }}>
+                        {zh ? "确认断开" : "Really Disconnect"}
+                      </button>
+                      <button className="text-button" onClick={() => setConfirmDisconnect(null)} type="button">
+                        {zh ? "保留" : "Keep"}
+                      </button>
+                    </>
+                  ) : (
+                    <button className="text-button danger" disabled={working} type="button"
+                      onClick={() => setConfirmDisconnect(id)}>
+                      {busy === id ? (zh ? "处理中…" : "Working…") : (zh ? "断开连接" : "Disconnect")}
+                    </button>
+                  )}
+                </div>}
               </>
             )}
           </div>
-        ))}
-      </div></section>;
-      })}
-      {availableProviders.length > 0 ? (
-        <>
-          <div className="settings-card-divider" />
-          <h3 className="settings-subhead">
-            {lang === "zh" ? "添加模型" : "Add a Model"}
-          </h3>
-          {/* Our own drop-down, not the browser's. This is now the ONLY way to
-              connect a model — the Cloudflare token moved here off the Drawing
-              row — so the one control every household has to get through was
-              also the one still painting a white popup on a dark page
-              (picker.tsx). */}
-          <Picker
-            ariaLabel={lang === "zh" ? "添加模型" : "Add a model"}
-            onChange={setAddTargetId}
-            options={[
-              {
-                label: lang === "zh" ? "选一个提供方…" : "Choose a provider…",
-                value: "",
-              },
-              ...availableProviders.map((provider) => {
-                // One badge from one table, so the dropdown and the connected
-                // cards can never disagree about what a provider costs.
-                const badge = provider.id === "local" ? costBadge(provider.id, lang) : (lang === "zh" ? "API 可能收费" : "API May Charge");
-                return {
-                  label: badge ? `${provider.name} — ${badge}` : provider.name,
-                  value: provider.id,
-                };
-              }),
-            ]}
-            value={addTargetId}
-          />
-          {addTarget ? (
-            <div
-              className={
-                connectTarget === addTarget.id
-                  ? "model-card connect-target"
-                  : "model-card"
-              }
-              id={`model-card-${addTarget.id}`}
-            >
-              <div className="model-card-head">
-                <strong>{addTarget.name}</strong>
-                <span className="library-chip">Not Connected</span>
-              </div>
-              {renderConnectForm(addTarget)}
-            </div>
-          ) : null}
-        </>
-      ) : null}
-      {/* The one model you do not sign in to — you download it. It moved off
-          the Speaking row (Oskar, 2026-08-01: 所有添加模型都應該在模型那邊添加,
-          然後 capability 這邊只是選擇模型), and it sits outside the "Add a Model"
-          block on purpose: that block disappears once every provider is
-          connected, and a 150 MB download in progress must never disappear
-          with it. WHICH of its voices reads a reply stays on the Speaking row,
-          because that is how the job behaves rather than what is installed.
+        )}
+      </div>
+    );
+  }
 
-          Nothing shows until the status has been read: offering a 150 MB
-          download to someone who already has it, for the half-second before
-          the answer lands, is worse than showing nothing for that half-second. */}
-      {localTts ? (
-        <>
-          <div className="settings-card-divider" />
-          <h3 className="settings-subhead">
-            {lang === "zh" ? "本机语音" : "A Voice On This Machine"}
-          </h3>
-          {localTts.installed ? (
+  return (
+    <section className="settings-card ai-models">
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <section>
+        <h3 className="ai-group">{zh ? "1 · 订阅" : "1 · Subscription"}</h3>
+        <p className="ai-hint">{zh ? "使用已有的付费订阅。每项工作的型号在「能力」里选。" :
+          "Use your paid plan. Choose models for each task in Capabilities."}</p>
+        <div className="model-cards">{subscriptions.map(renderProvider)}</div>
+      </section>
+      <section>
+        <h3 className="ai-group">2 · API</h3>
+        <p className="ai-hint">{zh ? "API 可能收费，也可能保留内容用于训练。请到官网核对额度和条款。" :
+          "APIs may charge and use data for training. Check your provider’s limits and terms."}</p>
+        <div className="model-cards">
+          {apiProviders.filter((p) => p.connected).map(renderProvider)}
+          {available.length > 0 && (
+            <Picker
+              ariaLabel={zh ? "添加 API 服务商" : "Add API Provider"}
+              disabled={busy !== null || codexWaiting}
+              options={[
+                { label: zh ? "添加 API 服务商…" : "Add API Provider…", value: "" },
+                ...available.map((p) => ({
+                  label: [p.name, dataFactsBadge(p.id, lang)].filter(Boolean).join(" · "),
+                  value: p.id,
+                })),
+              ]}
+              value={addTargetId}
+              onChange={(id) => {
+                closeConnection();
+                setAddTargetId(id);
+              }}
+            />
+          )}
+          {available.filter((p) => p.id === addTargetId).map(renderProvider)}
+        </div>
+      </section>
+      <section>
+        <h3 className="ai-group">{zh ? "3 · 本机模型" : "3 · Local Model"}</h3>
+        <div className="model-cards">
+          {local && renderProvider(local)}
+          {localTts && (
             <div className="model-card">
-              <div className="model-card-head">
-                <strong>{lang === "zh" ? "本机语音" : "Local Voice"}</strong>
-                <span className="library-chip chip-published">
-                  {lang === "zh" ? "已安装" : "Installed"}
-                </span>
+              <div className="model-line">
+                <div className="model-identity">
+                  <strong>{zh ? "本机语音" : "Local Voice"}</strong>
+                  <span className={localTts.installed ? "model-ready" : ""}>
+                    {localTts.installed ? (zh ? "已安装" : "Installed") : (zh ? "未安装" : "Not Installed")}
+                  </span>
+                </div>
+                <div className="model-tools">
+                  {localTts.status === "downloading" ? (
+                    <span>{zh ? "下载中 " : "Downloading "}{localTts.progress}%</span>
+                  ) : localTts.installed ? (
+                    confirmRemoveLocal ? <>
+                      <button className="danger" disabled={voiceBusy} type="button"
+                        onClick={() => { setConfirmRemoveLocal(false); void removeLocalVoice(); }}>
+                        {zh ? "确认删除" : "Really Remove"}
+                      </button>
+                      <button type="button" onClick={() => setConfirmRemoveLocal(false)}>{zh ? "保留" : "Keep"}</button>
+                    </> : <button disabled={voiceBusy} type="button" onClick={() => setConfirmRemoveLocal(true)}>
+                      {voiceBusy ? (zh ? "删除中…" : "Removing…") : (zh ? "删除下载" : "Remove Download")}
+                    </button>
+                  ) : (
+                    <button type="button" disabled={voiceBusy} onClick={() => void startLocalDownload()}>
+                      {voiceBusy ? (zh ? "准备中…" : "Starting…") : (zh ? "下载 (150 MB)" : "Download (150 MB)")}
+                    </button>
+                  )}
+                </div>
               </div>
-              <p className="settings-card-copy">
-                {lang === "zh"
-                  ? "语音在这台电脑上生成 —— 什么都不出去,也没有每次的费用。中文和英文音色都在里面;念哪个音色,在上面 Capabilities 的「念」那一行选。"
-                  : "Speech is generated on this computer — nothing leaves it and there is no per-use cost. Chinese and English voices are both included; which one reads a reply is chosen on the Speaking row above."}
-              </p>
-              {/* Installed and still downloading can only mean an EXTRA voice,
-                  and that one was started on the Speaking row. A second bar for
-                  one download is a look-alike control; a sentence saying what is
-                  happening and where to watch it is not — and it is why Remove
-                  is greyed out while it runs. */}
               {localTts.status === "downloading" ? (
-                <p className="settings-card-copy">
-                  {lang === "zh"
-                    ? "正在下载另一个音色 —— 进度在上面 Capabilities 的「念」那一行。"
-                    : "Another voice is downloading — the progress is on the Speaking row above."}
-                </p>
-              ) : null}
-              <div className="model-card-actions">
-                {confirmRemoveLocal ? (
-                  <>
-                    <button
-                      className="text-button danger"
-                      disabled={voiceBusy}
-                      onClick={() => {
-                        setConfirmRemoveLocal(false);
-                        void removeLocalVoice();
-                      }}
-                      type="button"
-                    >
-                      {lang === "zh"
-                        ? "确认删除(150 MB)"
-                        : "Really Remove (150 MB)"}
-                    </button>
-                    <button
-                      className="text-button"
-                      onClick={() => setConfirmRemoveLocal(false)}
-                      type="button"
-                    >
-                      {lang === "zh" ? "留着" : "Keep"}
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    className="text-button"
-                    disabled={voiceBusy}
-                    onClick={() => setConfirmRemoveLocal(true)}
-                    type="button"
-                  >
-                    {lang === "zh" ? "删除下载" : "Remove Download"}
-                  </button>
-                )}
-              </div>
-            </div>
-          ) : localTts.status === "downloading" ? (
-            <div className="model-card">
-              <p className="settings-card-copy">
-                {lang === "zh"
-                  ? "正在下载语音引擎和两个音色(约 150 MB)—— 只下载这一次。 "
-                  : "Downloading the speech engine and two voices (about 150 MB) — this happens once. "}
-                {localTts.progress}%
-                {localTts.detail ? ` · ${localTts.detail}` : ""}
-              </p>
-              <progress
-                className="local-tts-progress"
-                max={100}
-                value={localTts.progress}
-              />
-            </div>
-          ) : (
-            <div className="model-card">
-              <p className="settings-card-copy">
-                {lang === "zh"
-                  ? "下载一次(约 150 MB),这台电脑上就有了一个神经网络语音:完全离线,永久免费,不用 key。中文和英文音色都在里面,按回复的语言自动选。下好了,「念」那一行会自己用上它。"
-                  : "A one-time download (about 150 MB) puts a neural voice on this computer: fully offline, free forever, no key. Chinese and English voices are included, picked per reply by its language. When it lands, the Speaking row switches over by itself."}
-              </p>
-              {localTts.status === "error" && localTts.detail ? (
-                <p className="form-error">{localTts.detail}</p>
-              ) : null}
-              <div className="model-card-actions">
-                <button
-                  className="primary-button"
-                  disabled={voiceBusy}
-                  onClick={() => void startLocalDownload()}
-                  type="button"
-                >
-                  {lang === "zh"
-                    ? "下载本机语音(150 MB)"
-                    : "Download Local Voice (150 MB)"}
-                </button>
-              </div>
+                <>
+                  <progress className="local-tts-progress" max={100} value={localTts.progress} />
+                  {localTts.detail && <small>{localTts.detail}</small>}
+                </>
+              ) : <small className="model-data-facts">{zh ? "中英文离线朗读，无按次费用。" : "Offline English and Chinese speech with no per-use fees."}</small>}
+              {localTts.status === "error" && localTts.detail && <p className="form-error">{localTts.detail}</p>}
+              {voiceError && <p className="form-error">{voiceError}</p>}
             </div>
           )}
-          {voiceError ? <p className="form-error">{voiceError}</p> : null}
-        </>
-      ) : null}
+        </div>
+      </section>
     </section>
   );
 }
@@ -19223,11 +19002,8 @@ function SettingsPanel({
           What the card still earned its keep with — the connection tests and
           the facts list — is this Diagnostics card, last on the tab. */}
       {activeTab === "ai" && aiPage === "models" ? (
-        <section className="settings-card" id="ai-diagnostics">
-          <p className="eyebrow">Advanced</p>
-          <h2>Diagnostics</h2>
-          <details className="advanced-details">
-            <summary>Connection tests and details</summary>
+        <details className="settings-card ai-more" id="ai-diagnostics">
+          <summary>{lang === "zh" ? "连接诊断" : "Connection Diagnostics"}</summary>
             <div className="diagnostics-stack">
               <div className="connection-test-panel">
                 <div>
@@ -19377,8 +19153,7 @@ function SettingsPanel({
                 <dd>{settings.codex.version ?? "Not installed"}</dd>
               </div>
             </dl>
-          </details>
-        </section>
+        </details>
       ) : null}
       {activeTab === "tools" ? <ToolsPanel /> : null}
       {activeTab === "notifications" ? <NotificationsPanel /> : null}
@@ -24460,29 +24235,6 @@ const CONNECTABLE_MODELS: Array<{
   },
   { id: "local", label: "Local", keyUrl: null },
 ];
-
-// Free-tier notes shown on the connect form (researched 2026-07-22). Free
-// almost always means the provider may use your data under its own terms —
-// the standard third-party notice still gates every connect.
-const MODEL_FREE_TIER_NOTES: Record<string, string> = {
-  // (claude-sub has no entry here: its connect card is the one-click guided
-  // sign-in, and its usage is the Owner's own plan, never a free tier.
-  // Wording rule 2026-07-29: no quota numbers for the Claude plan, anywhere.)
-  gemini:
-    "Free tier: ~1,500 requests/day via Google AI Studio, no card needed.",
-  groq: "Free tier: ~1,000 requests/day, very fast responses. No card needed.",
-  cerebras: "Free tier: ~1M tokens/day, fastest responses. No card needed.",
-  openrouter:
-    "Free tier: one key unlocks 30+ free community models (rate-limited). Pick a model id ending in :free.",
-  zhipu:
-    "GLM Flash models are free (rate allocated per account). Strong Chinese; image/PDF understanding.",
-  mistral:
-    "Free tier requires OPTING IN to your data being used for training — read the terms before connecting. The paid tier keeps data private.",
-  // Workers AI has its own connect form (token + account id), so this entry is
-  // only read for the "— Free Tier" mark beside its name in the Add a Model
-  // list; the form prints its own bilingual version of this line.
-  workersai: "Free: 10,000 Neurons/day — about 170 pictures.",
-};
 
 // The old VISION_DIRECT_IDS gate is gone (2026-08-31): the attach button no
 // longer depends on the CHAT backend reading images itself — a photo travels
