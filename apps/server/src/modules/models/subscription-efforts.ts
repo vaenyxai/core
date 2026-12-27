@@ -40,10 +40,30 @@ export function rememberSubscriptionEfforts(
     isDefault?: boolean;
   }[],
 ): void {
+  defaultRow.delete(channel);
+  for (const key of known.keys()) {
+    if (key.startsWith(channel + ":")) known.delete(key);
+  }
   for (const row of rows) {
     known.set(`${channel}:${row.id}`, [...row.efforts]);
     if (row.isDefault) defaultRow.set(channel, row.id);
   }
+}
+
+// Assignment tests may only use exact combinations from the Owner's catalogue.
+export function supportsAssignedEffort(provider: string, model: string | undefined, effort: unknown) {
+  return (provider === "codex" || provider === "claude-sub") && !!model &&
+    typeof effort === "string" && rank(effort) >= 0 &&
+    known.get(provider + ":" + model)?.includes(effort) === true;
+}
+
+/** Explicit assignments must not inherit the chat picker's automatic step-down. */
+export function exactLevel(channel: SubscriptionChannel, model: string | undefined, level: string) {
+  const tiers = known.get(channel + ":" + model);
+  if (!model || rank(level) < 0 || (tiers && !tiers.includes(level))) {
+    throw new Error("This reasoning level is no longer available. Refresh models in Assign.");
+  }
+  return level;
 }
 
 function rank(effort: string): number {

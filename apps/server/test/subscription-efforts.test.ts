@@ -6,6 +6,8 @@ import {
   CLAUDE_EFFORT_TIERS,
   CODEX_EFFORT_TIERS,
   effortForModel,
+  exactLevel,
+  supportsAssignedEffort,
   rememberSubscriptionEfforts,
   resetSubscriptionEffortsForTest,
 } from "../src/modules/models/subscription-efforts.js";
@@ -52,4 +54,18 @@ describe("which effort a subscription model is sent", () => {
   it("sends nothing when no level was asked for", () => {
     expect(effortForModel("claude-sub", "sonnet", null, CLAUDE_EFFORT_TIERS)).toBeNull();
   });
+});
+
+it("requires an exact subscription, model and level for Assign and drops stale levels", () => {
+  rememberSubscriptionEfforts("codex", [{id:"alpha",efforts:["low","unsupported"]}]);
+  expect(supportsAssignedEffort("codex","alpha","low")).toBe(true);
+  expect(supportsAssignedEffort("openai","alpha","low")).toBe(false);
+  expect(supportsAssignedEffort("codex","beta","low")).toBe(false);
+  expect(supportsAssignedEffort("codex","alpha","high")).toBe(false);
+  expect(() => exactLevel("codex","alpha","high")).toThrow(/no longer available/);
+  expect(exactLevel("codex","alpha","low")).toBe("low");
+  expect(supportsAssignedEffort("codex","alpha","unsupported")).toBe(false);
+  rememberSubscriptionEfforts("codex", []);
+  expect(supportsAssignedEffort("codex","alpha","low")).toBe(false);
+  resetSubscriptionEffortsForTest();
 });

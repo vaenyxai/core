@@ -32,6 +32,7 @@ import type { FetchAccess } from "../core/fetching.js";
 import {
   CODEX_EFFORT_TIERS,
   effortForModel,
+  exactLevel,
   rememberSubscriptionEfforts,
 } from "../models/subscription-efforts.js";
 
@@ -1529,7 +1530,7 @@ export async function listCodexRelayModels(
     }
     const rows = await lane.session.listModels();
     // Every read teaches the chat path which levels each model takes.
-    rememberSubscriptionEfforts("codex", rows);
+    if (profileKey === "core") rememberSubscriptionEfforts("codex", rows.filter(row => !row.hidden));
     return rows;
   } finally {
     releaseQueue();
@@ -1542,12 +1543,15 @@ export async function listCodexRelayModels(
 // Every run opens a fresh ephemeral thread, so one Method run cannot see
 // another's, nor the Owner's chat.
 let methodSession: CodexChatSession | undefined;
+let methodEffort: string | undefined;
 let methodSessionQueue: Promise<void> = Promise.resolve();
 
 export async function runCodexMethodOffline(
   request: string,
   signal?: AbortSignal,
   model?: string,
+  effort?: string,
+  exact = false,
 ): Promise<CodexRelayResult> {
   const status = getCodexStatus();
   if (!status.installed) throw new Error("CODEX_NOT_INSTALLED");
@@ -1563,19 +1567,25 @@ export async function runCodexMethodOffline(
   await previous;
 
   try {
-    if (!methodSession || methodSession.closed) {
-      methodSession = new CodexChatSession();
+    const level = exact && effort ? exactLevel("codex", model, effort) : effortForModel("codex", model, effort, CODEX_EFFORT_TIERS) ?? undefined;
+    if (!methodSession || methodSession.closed || methodEffort !== level) {
+      methodSession?.end();
+      methodSession = new CodexChatSession("core", { effort: level });
+      methodEffort = level;
     }
     const session = methodSession;
     // CodexChatSession has no cancel(): a run here is one short ephemeral
     // thread, and Stop is handled by the caller abandoning the promise. The
     // signal is still honoured before the turn starts.
     if (signal?.aborted) throw new Error("CODEX_TURN_CANCELLED");
-    return await session.run(request, {
+    const answer = await session.run(request, {
       model,
       instructions:
         "You are running a Vaenyx Method. Follow its recipe and answer with the requested JSON only. You have no tools: no files, no shell, no network. If the recipe needs something you cannot reach, say so plainly instead of guessing.",
     });
+    if (exact && answer.reasoningEffort && answer.reasoningEffort !== level)
+      throw new Error("Codex returned a different reasoning level.");
+    return answer;
   } finally {
     releaseQueue();
   }
@@ -1722,6 +1732,7 @@ class CodexAskVaenyxSession {
     // on this thread only; absent = the account's own default.
     model?: string,
     onSearch?: (results?: unknown) => void,
+    exact = false,
   ): Promise<AskVaenyxResult> {
     await this.#initialized;
 
@@ -1736,6 +1747,9 @@ class CodexAskVaenyxSession {
     });
     const thread = threadMessage.result?.thread as { id?: string } | undefined;
     const threadModel = threadMessage.result?.model;
+    const reportedLevel = threadMessage.result?.reasoningEffort;
+    if (exact && typeof reportedLevel === "string" && reportedLevel !== this.#reasoningEffort)
+      throw new Error("Codex returned a different reasoning level.");
 
     if (!thread?.id) {
       throw new OwnerDiagnosticError(
@@ -2094,6 +2108,7 @@ export interface RunAskVaenyxOptions {
   onThinking?: (text: string) => void;
   signal?: AbortSignal;
   reasoningEffort?: string;
+  exactEffort?: boolean;
   // Per-conversation model override ("model within the provider"). Key-based
   // providers use it in place of their configured model; Codex ignores it.
   model?: string;
@@ -2168,8 +2183,9 @@ export async function runAskVaenyxChat(
     // The model's OWN tiers (Oskar, 2026-09-13): a stored level this model
     // does not take steps down to the highest one it has; the CLI refuses an
     // effort word it does not know, so an unknown never reaches the flag.
-    const wantEffort =
-      effortForModel(
+    const wantEffort = options?.exactEffort && options.reasoningEffort
+      ? exactLevel("codex", options.model, options.reasoningEffort)
+      : effortForModel(
         "codex",
         options?.model,
         options?.reasoningEffort ?? "medium",
@@ -2208,6 +2224,7 @@ export async function runAskVaenyxChat(
         (options?.imagePath ? [options.imagePath] : []),
       options?.model?.trim() || undefined,
       options?.onTaskSearch,
+      options?.exactEffort,
     );
   } finally {
     if (options?.signal && onAbort) {

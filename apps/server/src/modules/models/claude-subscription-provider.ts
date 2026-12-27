@@ -50,6 +50,7 @@ import type {
 import {
   CLAUDE_EFFORT_TIERS,
   effortForModel,
+  exactLevel,
   rememberSubscriptionEfforts,
 } from "./subscription-efforts.js";
 
@@ -150,6 +151,7 @@ export async function claudeSubscriptionVision(
   imageBase64: string,
   mediaType: string,
   model?: string,
+  effort?: import("@vaenyx/contracts").ReasoningEffort,
 ): Promise<string> {
   const auth = resolveClaudeSubscriptionAuth(secretsDirectory);
   if (!auth.token && !auth.machineLogin) {
@@ -188,6 +190,7 @@ export async function claudeSubscriptionVision(
       prompt: input,
       options: {
         ...(model ? {model} : {}),
+        ...(effort ? { effort: exactLevel("claude-sub", model, effort) as typeof effort } : {}),
         allowedTools: [],
         disallowedTools: DENIED_TOOLS,
         cwd: jail,
@@ -446,7 +449,7 @@ export async function claudeSubscriptionModels(
     ? await readClaudeCatalogue(updated, token, profileKey)
     : existing;
   const models = mergeClaudeCatalogue(existing, exact);
-  rememberSubscriptionEfforts("claude-sub", models);
+  if (profileKey === "core") rememberSubscriptionEfforts("claude-sub", models);
   return models;
 }
 
@@ -774,7 +777,9 @@ export class ClaudeSubscriptionProvider implements ModelProvider {
           // this model takes it, the highest it has below that otherwise, and
           // none at all for a model with no levels (Haiku).
           ...(() => {
-            const effort = effortForModel(
+            const effort = options?.exactEffort && options.reasoningEffort
+              ? exactLevel("claude-sub", options.model, options.reasoningEffort)
+              : effortForModel(
               "claude-sub",
               options?.model?.trim() || this.#model,
               options?.quick ? "low" : options?.reasoningEffort,

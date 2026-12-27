@@ -68,6 +68,8 @@ export class CodexProvider implements ModelProvider {
           .join("\n\n"),
         options.signal,
         model,
+        options.reasoningEffort,
+        options.exactEffort,
       );
       return { answer: answer.text, model: answer.model, webSearchUsed: false };
     }

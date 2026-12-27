@@ -393,6 +393,7 @@ async function askVisionModelOnce(
       image.toString("base64"),
       mimeType,
       choice.model,
+      choice.effort,
     );
     return {
       engine: candidate.id,

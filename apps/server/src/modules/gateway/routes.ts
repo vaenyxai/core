@@ -1,3 +1,4 @@
+import { supportsAssignedEffort } from "../models/subscription-efforts.js";
 import { pairOnly } from "./relay-pair.js";
 import { ApiRelayError } from "../core/relay-api-wire.js";
 import { resolveAppRoute } from "../core/relay-routing.js";
@@ -27,6 +28,7 @@ import {
   ChatConnectionTestRequestSchema,
   ChatConnectionTestResultSchema,
   AskVaenyxConversationSchema,
+  ReasoningEffortSchema,
   SetReasoningEffortRequestSchema,
   type SetReasoningEffortRequest,
   SetChatProviderRequestSchema,
@@ -2540,6 +2542,24 @@ export async function registerGatewayRoutes(
     },
   );
 
+  // Warm the Owner catalogue after restart, never borrowing another App's list.
+  async function validEffort(slot: EngineSlot, choice: {provider:string; model?:string; effort?:unknown}) {
+    const {provider, model, effort} = choice;
+    if (effort === undefined) return true;
+    if (!model || !(slot === "chat" || slot === "text" || (slot === "vision" && provider === "claude-sub"))) return false;
+    if (supportsAssignedEffort(provider, model, effort)) return true;
+    try {
+      if (provider === "codex") await listCodexRelayModels("core");
+      else if (provider === "claude-sub") await claudeSubscriptionModels(context.config.secretsDirectory, "core");
+      return supportsAssignedEffort(provider, model, effort);
+    } catch {
+      return false;
+    }
+  }
+  const unavailableEffort = () => ({ error: pushLanguage() === "zh"
+    ? "无法确认该型号支持所选强度，请重新查找型号。"
+    : "Could not verify this reasoning level. Find new models and try again." });
+
   // Ask a provider which models this key may use. Never a stored list: the
   // ids change under us, and a stale menu is worse than a text box.
   app.get<{ Params: { id: string } }>(
@@ -2662,7 +2682,7 @@ export async function registerGatewayRoutes(
     },
   );
 
-  app.post<{ Params: { id: string }; Body: ModelIdRequest & { join?: boolean } }>(
+  app.post<{ Params: { id: string }; Body: ModelIdRequest & { join?: boolean; effort?: EngineChoice["effort"] } }>(
     "/v1/models/providers/:id/models/test",
     {
       schema: {
@@ -2671,7 +2691,7 @@ export async function registerGatewayRoutes(
           { additionalProperties: false },
         ),
         body: Type.Object(
-          { ...ModelIdRequestSchema.properties, join: Type.Optional(Type.Boolean()) },
+          { ...ModelIdRequestSchema.properties, effort: Type.Optional(ReasoningEffortSchema), join: Type.Optional(Type.Boolean()) },
           { additionalProperties: false },
         ),
         response: {
@@ -2696,6 +2716,8 @@ export async function registerGatewayRoutes(
         });
       }
       const startedAt = Date.now();
+      const effort = request.body.effort;
+      if (!await validEffort("chat", {provider:providerId, model, effort})) return reply.code(400).send(unavailableEffort());
       let record: ModelAdmissionTest;
       try {
         // The same path a chat takes, with this one model named on this one
@@ -2708,7 +2730,7 @@ export async function registerGatewayRoutes(
             },
           ],
           undefined,
-          { model, quick: providerId === "codex", allowWeb: false, signal: AbortSignal.timeout(120_000) },
+          { model, quick: providerId === "codex" && !effort, reasoningEffort: effort, exactEffort: !!effort, allowWeb: false, signal: AbortSignal.timeout(120_000) },
         );
         const requireExactModel = providerId === "codex" ||
           (providerId === "claude-sub" && model.startsWith("claude-"));
@@ -2753,6 +2775,7 @@ export async function registerGatewayRoutes(
           timestamp: new Date().toISOString(),
         };
       }
+      if (effort) record.effort = effort;
       recordAdmissionTest(context.database, providerId, record);
       if (request.body.join && record.status === "ok") {
         adoptModel(context.database, providerId, model);
@@ -8471,6 +8494,7 @@ export async function registerGatewayRoutes(
       if (draft !== undefined && (!draft || !slot || candidate || !availableChoice(slot,draft))) {
         return reply.code(400).send({error:"This model is unavailable for that task."});
       }
+      if (draft && slot && !await validEffort(slot,draft)) return reply.code(400).send(unavailableEffort());
       const preview = draft ?? (capability === "vision" && candidate === LOCAL_VISION ? {provider: LOCAL_VISION}
         : capability === "ocr" && candidate === "windows-ocr" ? {provider: "windows-ocr"}
         : capability === "drawing" && candidate === LOCAL_DRAWING ? {provider: LOCAL_DRAWING}
@@ -8955,6 +8979,7 @@ export async function registerGatewayRoutes(
       if (choice && choice.provider !== FOLLOW_MAIN && !availableChoice(slot,choice)) {
         return reply.code(400).send({error:"That backend is not connected or cannot perform this task. Check Connection first."});
       }
+      if (choice && !await validEffort(slot,choice)) return reply.code(400).send(unavailableEffort());
       if (choice && request.body.which === "backup") {
         const primary=readEnginePair(context.config.secretsDirectory,slot).primary;
         if ((["windows-ocr",LOCAL_VISION,LOCAL_DRAWING].includes(primary?.provider ?? "") ||
@@ -16086,6 +16111,9 @@ export async function registerGatewayRoutes(
       const target = registry.get(providerId);
       const requestedModel = request.body.model?.trim() || null;
       const requestedEffort = request.body.effort?.trim() || null;
+      if (requestedEffort && !await validEffort("chat", { provider:providerId, model:requestedModel ?? undefined, effort:requestedEffort })) {
+        return reply.code(400).send(unavailableEffort());
+      }
       const check = `Main model quick test — ${providerId}${requestedModel ? ` / ${requestedModel}` : ""}`;
       const startedAt = Date.now();
       const timestamp = new Date().toISOString();
@@ -16162,7 +16190,7 @@ export async function registerGatewayRoutes(
           {
             ...(providerId === "claude-sub" ? { allowWeb: false } : {}),
             ...(requestedModel ? { model: requestedModel } : {}),
-            ...(requestedEffort ? { reasoningEffort: requestedEffort } : {}),
+            ...(requestedEffort ? { reasoningEffort: requestedEffort, exactEffort: true } : {}),
           },
         );
         const output = answer.answer;

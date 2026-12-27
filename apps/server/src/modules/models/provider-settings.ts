@@ -311,6 +311,7 @@ export function connectModelProvider(
     // The model is different: an empty model is a real choice — "use the
     // backend's default" — and the form offers it as the first option.
     ...(input.model !== undefined ? { model: input.model } : {}),
+    ...(input.model !== undefined && input.model !== keep?.model ? { effort: undefined } : {}),
   };
   // Older installations with a key and no OCR slot already used Mistral.
   // Keep that legacy choice without opting new accounts in.

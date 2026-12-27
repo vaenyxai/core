@@ -10,6 +10,7 @@ export interface ProviderConnection {
   apiKey?: string;
   baseUrl?: string;
   model?: string;
+  effort?: import("@vaenyx/contracts").ReasoningEffort;
   // Voice output entry only: which TTS engine + which prebuilt voice.
   engine?: string;
   voice?: string;

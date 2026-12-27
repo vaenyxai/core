@@ -2839,6 +2839,7 @@ export function fetchLastChatTest(): Promise<{
 // A capability's pair: who does this job, and the stand-in the Owner picked
 // for when that one cannot answer at all. One shape for every capability.
 export interface EngineChoiceValue {
+  effort?: ReasoningEffort;
   provider: string;
   model?: string;
 }
@@ -2856,6 +2857,7 @@ export interface EnginePairValue {
 // and adopted with. The pickers offer these; Models is where one earns its
 // place with a real answer.
 export interface ModelAdmissionTestValue {
+  effort?: ReasoningEffort;
   status: "ok" | "failed";
   requestedModel: string;
   model: string | null;
@@ -2887,10 +2889,11 @@ export function testProviderModel(
   id: string,
   model: string,
   join = false,
+  effort?: ReasoningEffort,
 ): Promise<ModelAdmissionTestValue> {
   return requestJson<ModelAdmissionTestValue>(
     `/v1/models/providers/${encodeURIComponent(id)}/models/test`,
-    { method: "POST", body: JSON.stringify({ model, ...(join ? { join } : {}) }) },
+    { method: "POST", body: JSON.stringify({ model, effort, ...(join ? { join } : {}) }) },
   );
 }
 

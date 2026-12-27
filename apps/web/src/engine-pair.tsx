@@ -12,6 +12,7 @@ import {
 } from "./api";
 import { useI18n } from "./i18n";
 import { Picker, type PickerOption } from "./picker";
+import { effortChoices, effortOptions, type Effort } from "./thinking-level";
 import { useModelDiscovery } from "./model-discovery";
 import { showErrorToast } from "./toast";
 
@@ -26,7 +27,7 @@ export function engineTestKey(
   which: string,
   choice: EngineChoiceValue,
 ): string {
-  return JSON.stringify([slot, which, choice.provider, choice.model ?? null]);
+  return JSON.stringify([slot, which, choice.provider, choice.model ?? null, choice.effort ?? null]);
 }
 
 type Side = "primary" | "backup";
@@ -67,13 +68,14 @@ export function EnginePairPicker({
   locked: boolean;
 }) {
   const zh = useI18n().lang === "zh";
-  const { pairs, saved, catalogue, refresh } = useAssignments();
+  const { pairs, saved, catalogue, refresh, levels, loadLevels } = useAssignments();
   const discovery = useModelDiscovery();
   const pair = pairs[slot];
   const [edit, setEdit] = useState<Side | null>(null);
   const [source, setSource] = useState("");
   const [provider, setProvider] = useState("");
   const [model, setModel] = useState(DEFAULT_MODEL);
+  const [effort, setEffort] = useState<Effort>();
   const [busy, setBusy] = useState(false);
   const [consent, setConsent] = useState(false);
   const [notice, setNotice] = useState("");
@@ -94,12 +96,13 @@ export function EnginePairPicker({
         {zh ? "重新读取" : "Retry"}
       </button>
     );
+  const levelLabel = (level: Effort) => effortOptions([level], zh ? "zh" : "en")[0]!.label;
   const name = (id: string) =>
     providerOptions.find((p) => p.value === id)?.label.split(" · ")[0] ??
     ({ "qwen-local": "Qwen3-VL", "windows-ocr": "Windows OCR", "sd-local": "Stable Diffusion" } as Record<string, string>)[id] ?? id;
   const describe = (choice: Choice) =>
     choice.model
-      ? <>{choice.model} <small>· {name(choice.provider)}</small></>
+      ? <>{choice.model}{choice.effort && " · " + levelLabel(choice.effort)} <small>· {name(choice.provider)}</small></>
       : name(choice.provider);
   const offAllowed = !["text", "chat"].includes(slot);
   const primary = pair.primary?.provider ?? "";
@@ -176,7 +179,7 @@ export function EnginePairPicker({
   }
   const finder = edit && selected && !selected.disabled && connected.includes(provider) &&
     !localOnly.includes(provider) && ["chat", "text", "vision"].includes(slot)
-    ? discovery(provider, model, ids, id => pick(provider, id || old || account || DEFAULT_MODEL), busy || locked)
+    ? discovery(provider, model, ids, (id, level) => pick(provider, id || old || account || DEFAULT_MODEL, level), busy || locked, effort)
     : null;
   const choices = [...(pinnedMain ? [] : [DEFAULT_MODEL]), ...ids].map(
     (id) => ({
@@ -193,6 +196,19 @@ export function EnginePairPicker({
   for (const option of finder?.options ?? []) {
     choices.push({ ...option, disabled: repeats(option.value) });
   }
+  // Never parse display labels or send a composite ID to a provider.
+  const optionKey = (id: string, level?: Effort) => JSON.stringify([id, level]);
+  const levelMissing = !!effort && !!levels[provider] &&
+    !effortChoices(provider, model, levels).includes(effort);
+  const menu = choices.flatMap(({value: id, label, disabled}) => {
+    const tiers = id === DEFAULT_MODEL ? [] : effortChoices(provider, id, levels);
+    const variants: (Effort | undefined)[] = [undefined, ...tiers];
+    if (id === model && effort && !tiers.includes(effort)) variants.push(effort);
+    return variants.map(level => ({
+      id, level, value: optionKey(id, level), disabled: disabled || (!!level && !tiers.includes(level)),
+      label: level ? id + " · " + levelLabel(level) + label.slice(id.length) : label,
+    }));
+  });
   const following = source === FOLLOW_MAIN;
   const off = source === NONE;
   const draft = off
@@ -202,7 +218,7 @@ export function EnginePairPicker({
         ? main
         : null
       : selected && !selected.disabled && choices.some((c) => c.value === model)
-        ? { provider, ...(model === DEFAULT_MODEL ? {} : { model }) }
+        ? { provider, ...(model === DEFAULT_MODEL ? {} : { model, effort }) }
         : null;
   const duplicate =
     matches(other, draft) || (!!draft && !following && repeats(model));
@@ -215,7 +231,11 @@ export function EnginePairPicker({
         (slot === "voiceOutput" && ["local", "browser"].includes(provider))) &&
         provider !== primary));
   const disabled = busy || locked || !!finder?.busy;
-  function pick(id: string, pinned?: string) {
+  function pick(id: string, pinned?: string, level?: Effort) {
+    setEffort(level);
+    if (kind(id) === "subscription" && connected.includes(id) && !levels[id]) {
+      void loadLevels(id).catch(() => undefined);
+    }
     setProvider(id);
     setModel(
       pinned ??
@@ -234,7 +254,7 @@ export function EnginePairPicker({
     setSource(
       pair?.follows?.[side] ? FOLLOW_MAIN : choice ? kind(choice.provider) : "",
     );
-    pick(choice?.provider ?? "", choice?.model);
+    pick(choice?.provider ?? "", choice?.model, choice?.effort);
   }
   async function apply(which: Side, value: Choice | null) {
     if (finder?.busy || (value && finder?.candidate)) return;
@@ -254,6 +274,11 @@ export function EnginePairPicker({
         value,
         needsConsent && consent,
       );
+      if (value && draft && (!matches(next[which], draft) || next[which]?.effort !== draft.effort)) {
+        setNotice(zh ? "保存结果与选择不符，请重新读取。" : "Saved choice differs. Refresh and check again.");
+        refresh();
+        return;
+      }
       saved(next);
       onChanged?.(next);
       setEdit(null);
@@ -360,15 +385,23 @@ export function EnginePairPicker({
                   {selected && !following && (
                     <Picker
                       ariaLabel={prefix + "model"}
-                      value={model}
+                      value={optionKey(model, effort)}
                       disabled={disabled}
-                      options={[...choices, ...(finder?.manualOption ?? [])]}
-                      onChange={finder?.choose ?? ((id) => pick(provider, id))}
+                      options={[...menu, ...(finder?.manualOption ?? [])]}
+                      onChange={(value) => {
+                        const option = menu.find(item => item.value === value);
+                        if (!option) return finder?.choose(value);
+                        if (finder) finder.choose(option.id, option.level);
+                        else pick(provider, option.id, option.level);
+                      }}
                     />
                   )}
                   {finder?.find}
                 </div>
                 {finder?.manual}
+                {levelMissing && <small role="alert">
+                  {zh ? "所选强度已不在目录中，请刷新或重新选择。" : "Level no longer listed. Refresh or choose another."}
+                </small>}
                 {following && (
                   <small>
                     {main
@@ -434,11 +467,11 @@ export function EnginePairPicker({
                       {zh ? "清除" : "Clear"}
                     </button>
                   )}
-                  {finder?.candidate ? finder.admit(disabled || !draft || duplicate || (needsConsent && !consent)) : <button
+                  {finder?.candidate ? finder.admit(disabled || levelMissing || !draft || duplicate || (needsConsent && !consent)) : <button
                     className="assign-save"
                     type="button"
                     disabled={
-                      busy || !!finder?.busy ||
+                      busy || levelMissing || !!finder?.busy ||
                       (!off &&
                         (locked ||
                           !draft ||

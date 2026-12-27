@@ -10,6 +10,8 @@ import { join, resolve } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
+import { getDefaultProvider, getModelRegistry } from "../src/modules/models/registry.js";
+import { rememberSubscriptionEfforts, resetSubscriptionEffortsForTest } from "../src/modules/models/subscription-efforts.js";
 import { buildApp } from "../src/app.js";
 import type { AppConfig } from "../src/config.js";
 import { createDatabase, type DatabaseHandle } from "../src/db/database.js";
@@ -1137,4 +1139,56 @@ it("rejects wrong-engine draft probes without writing either side",async()=>{
     }
     expect((await pair()).json()).toEqual(before.json());
   } finally {await app.close();}
+});
+
+it("tests, saves and reloads independent model levels without changing the live assignment on a probe", async () => {
+  const { app, cookie } = await startWithOwner();
+  const post = (url: string, payload: Record<string, unknown>) =>
+    app.inject({ method: "POST", url, headers: { cookie }, payload });
+  const pair = async () => (await app.inject({
+    method: "GET", url: "/v1/engines/text", headers: { cookie },
+  })).json();
+  const main = { provider: "codex", model: "alpha", effort: "low" };
+  const backup = { provider: "codex", model: "beta", effort: "high" };
+  const calls: unknown[] = [];
+  function installFake() {
+    getModelRegistry().register({
+      id: "codex", name: "Sample",
+      healthCheck: () => ({ ok: true, detail: "" }),
+      async sendChat(_messages, _context, options) {
+        calls.push([options?.model, options?.reasoningEffort]);
+        return { model: options?.model, answer: "PONG", webSearchUsed: false };
+      },
+    });
+  }
+  try {
+    rememberSubscriptionEfforts("codex", [
+      { id: "alpha", efforts: ["low", "medium"] }, { id: "beta", efforts: ["high"] },
+    ]);
+    for (const [which, choice] of [["primary", main], ["backup", backup]] as const) {
+      installFake();
+      const previous = await pair();
+      const probe = await post("/v1/settings/chat-test", { ...choice, prompt: "PONG" });
+      expect(probe.json()).toMatchObject({ status: "passed", ...choice });
+      expect(await pair()).toEqual(previous);
+      const saved = await post("/v1/engines/chat", { which, choice });
+      expect(saved.json()[which]).toEqual(choice);
+    }
+    expect(await pair()).toMatchObject({ primary: main, backup });
+    installFake();
+    await getDefaultProvider().sendChat([]);
+    await getDefaultProvider().sendChat([], undefined, { reasoningEffort: "medium" });
+    await getDefaultProvider().sendChat([], undefined, { model: "beta" });
+    expect(calls).toEqual([["alpha","low"],["beta","high"],["alpha","low"],
+      ["alpha","medium"],["beta",undefined]]);
+    expect((await post("/v1/engines/text", {which:"primary", choice:{provider:"main", effort:"high"}})).statusCode).toBe(400);
+    expect((await post("/v1/engines/chat", {which:"primary", choice:{...main, effort:"invented"}})).statusCode).toBe(400);
+    expect(await pair()).toMatchObject({primary:main, backup});
+    await post("/v1/engines/chat", {which:"primary", choice:{provider:"codex",model:"alpha"}});
+    expect((await pair()).primary).toEqual({provider:"codex",model:"alpha"});
+    expect((await pair()).backup).toEqual(backup);
+  } finally {
+    resetSubscriptionEffortsForTest();
+    await app.close();
+  }
 });

@@ -8,6 +8,7 @@ import type { DatabaseHandle } from "../../db/database.js";
 export interface ModelAdmissionTest {
   status: "ok" | "failed";
   requestedModel: string;
+  effort?: import("@vaenyx/contracts").ReasoningEffort;
   /** What the engine said answered, when it says so; otherwise null. */
   model: string | null;
   modelReportedByEngine: boolean;

@@ -47,6 +47,7 @@ export interface EngineChoice {
   provider: string;
   /** Empty = that provider's own pinned default for this job. */
   model?: string;
+  effort?: ProviderConnection["effort"];
 }
 
 export interface EnginePair {
@@ -74,7 +75,7 @@ function toChoice(
   const provider = entry?.[field]?.trim();
   if (!provider || provider === "none") return null;
   const model = entry?.model?.trim();
-  return model ? { provider, model } : { provider };
+  return model ? { provider, model, ...(entry?.effort ? { effort: entry.effort } : {}) } : { provider };
 }
 
 // 🔴 CHAT IS A VIEW, NOT A COPY. Chat's main engine has been stored as
@@ -89,8 +90,7 @@ function chatPrimary(
   connections: Record<string, ProviderConnection>,
 ): EngineChoice | null {
   const provider = readDefaultProviderId(secretsDirectory) ?? "codex";
-  const model = connections[provider]?.model?.trim();
-  return model ? { provider, model } : { provider };
+  return toChoice({ ...connections[provider], provider });
 }
 
 // ── Following the main model (Oskar, 2026-09-05) ────────────────────────────
@@ -187,6 +187,8 @@ export function writeEngineChoice(
       const next: ProviderConnection = { ...connections[choice.provider] };
       if (choice.model) next.model = choice.model;
       else delete next.model;
+      if (choice.effort) next.effort = choice.effort;
+      else delete next.effort;
       connections[choice.provider] = next;
       writeProviderConnections(secretsDirectory, connections);
     }
@@ -204,6 +206,7 @@ export function writeEngineChoice(
     if (which === "backup" && inherits) {
       connections[key] = { ...connections[key], [slotField(slot)]: "none" };
       delete connections[key].model;
+      delete connections[key].effort;
     } else {
       if (slot === "ocr" && which === "primary") connections[key] = {provider:"none"};
       else delete connections[key];
@@ -225,6 +228,8 @@ export function writeEngineChoice(
     next[slotField(slot)] = choice.provider;
     if (choice.model) next.model = choice.model;
     else delete next.model;
+    if (choice.effort) next.effort = choice.effort;
+    else delete next.effort;
     connections[key] = next;
     const localSpeech = slot==="voiceOutput" && ["browser","local"].includes(choice.provider);
     if (which === "primary" && before !== choice.provider && (privateMedia.includes(choice.provider) || localSpeech)) delete connections[backupKey(slot)];

@@ -23,7 +23,7 @@ import {
 } from "./inbox-thread.js";
 import { learnFromMeMessage } from "./vaenyx-me.js";
 import type { ModelProvider } from "../models/provider.js";
-import { getModelRegistry, resolveProvider } from "../models/registry.js";
+import { assignedTextEffort, getModelRegistry, resolveProvider } from "../models/registry.js";
 import {
   backupNoteSentence,
   deservesBackup,
@@ -513,6 +513,7 @@ function toConversation(row: AskVaenyxConversationRow): AskVaenyxConversation {
     messageCount: row.message_count,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    inheritsEffort: row.reasoning_effort == null,
     reasoningEffort:
       (row.reasoning_effort as "low" | "medium" | "high" | "xhigh" | "max" | null) ?? "medium",
     modelProviderId: row.model_provider_id ?? null,
@@ -806,6 +807,7 @@ export function createAskVaenyxConversation(
     messageCount: 0,
     createdAt: now,
     updatedAt: now,
+    inheritsEffort: true,
     reasoningEffort: "medium",
     modelProviderId: null,
     modelName: null,
@@ -2253,6 +2255,8 @@ export async function createAskVaenyxMessage(
     }
 
     options?.onStatus?.("answering");
+    const level = !settingsRow?.model_provider_id && modeRow?.local_only !== 1 &&
+      !settingsRow?.reasoning_effort ? assignedTextEffort(settingsRow?.model_name) : undefined;
     const sendOptions = {
       onDelta: options?.onDelta
         ? (delta: string) => {
@@ -2262,7 +2266,9 @@ export async function createAskVaenyxMessage(
         : undefined,
       onThinking: options?.onThinking,
       signal: options?.signal,
-      reasoningEffort: settingsRow?.reasoning_effort ?? "medium",
+      // A conversation pin wins. Preserve the legacy medium when unassigned.
+      reasoningEffort: settingsRow?.reasoning_effort ?? level ?? "medium",
+      exactEffort: !!level,
       ...(imageAttachment ? { imageDataUrl: imageAttachment } : {}),
       ...(imageAttachmentPath ? { imagePath: imageAttachmentPath } : {}),
       ...(imageAttachments.length > 1
@@ -2316,6 +2322,8 @@ export async function createAskVaenyxMessage(
       // still standing in the Owner's way.
       result = await standIn.sendChat(history, contextWithPhoto, {
         ...sendOptions,
+        reasoningEffort: chatBackup.effort ?? settingsRow?.reasoning_effort ?? "medium",
+        exactEffort: !!chatBackup.effort,
         ...(chatBackup.model ? { model: chatBackup.model } : {}),
       });
       // Said out loud, every time, in the Owner's own language: which model

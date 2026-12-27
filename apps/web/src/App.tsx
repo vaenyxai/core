@@ -6989,7 +6989,7 @@ function AskVaenyxPanel({
         () => undefined,
       );
     }
-    if (newChatEffort && newChatEffort !== "medium") {
+    if (newChatEffort) {
       await setReasoningEffort(conversationId, newChatEffort).catch(
         () => undefined,
       );
@@ -10778,6 +10778,7 @@ function AskVaenyxPanel({
                 onChange={(next) => {
                   setNewChatProviderId(next || null);
                   setNewChatModelName(null);
+                  setNewChatEffort(null);
                 }}
                 options={[
                   {
@@ -10804,7 +10805,7 @@ function AskVaenyxPanel({
                   <Picker
                     ariaLabel="Model version"
                     className="composer-level-select"
-                    onChange={(next) => setNewChatModelName(next || null)}
+                    onChange={(next) => { setNewChatModelName(next || null); setNewChatEffort(null); }}
                     options={[
                       {
                         label: `${
@@ -10825,7 +10826,7 @@ function AskVaenyxPanel({
                 // model actually has one.
                 const choices = effortChoices(
                   newChatEffective?.id,
-                  newChatModelName ?? newChatEffective?.model,
+                  newChatModelName ?? newChatDefaultModel,
                   effortCatalogue,
                 );
                 if (choices.length === 0) return null;
@@ -10841,7 +10842,9 @@ function AskVaenyxPanel({
                         setNewChatEffort(next as ReasoningEffort)
                       }
                       options={effortOptions(choices, lang)}
-                      value={clampEffort(choices, newChatEffort)}
+                      value={clampEffort(choices, newChatEffort ??
+                        (!newChatProviderId && (!newChatModelName || newChatModelName === textDefault?.model)
+                          ? textDefault?.effort : undefined))}
                     />
                   </>
                 );
@@ -10955,6 +10958,9 @@ function AskVaenyxPanel({
         ? textDefault?.model
         : null) ??
       composerProvider?.model;
+    const composerLevel = activeConversation?.inheritsEffort &&
+      !activeConversation.modelProviderId && composerModel === textDefault?.model
+      ? textDefault?.effort : activeConversation?.reasoningEffort;
     const composerEfforts = effortChoices(
       composerProvider?.id,
       composerModel,
@@ -10963,7 +10969,7 @@ function AskVaenyxPanel({
     const composerEffort = effortOptions(composerEfforts, lang).find(
       (option) =>
         option.value ===
-        clampEffort(composerEfforts, activeConversation?.reasoningEffort),
+        clampEffort(composerEfforts, composerLevel),
     )?.label;
     const composerSummary = [
       composerModel ??
@@ -12646,13 +12652,13 @@ function AskVaenyxPanel({
                     ) ?? defaultChatProvider;
                   const choices = effortChoices(
                     effective?.id,
-                    activeConversation?.modelName ?? effective?.model,
+                    composerModel,
                     effortCatalogue,
                   );
                   if (choices.length === 0) return null;
                   const level = clampEffort(
                     choices,
-                    activeConversation?.reasoningEffort,
+                    composerLevel,
                   );
                   return (
                     <>
@@ -12669,7 +12675,7 @@ function AskVaenyxPanel({
                           onConversationsChange(
                             conversations.map((conversation) =>
                               conversation.id === activeConversationId
-                                ? { ...conversation, reasoningEffort: next }
+                                ? { ...conversation, reasoningEffort: next, inheritsEffort: false }
                                 : conversation,
                             ),
                           );
@@ -14727,6 +14733,7 @@ function CapabilitiesPanel({
         const answer = await testChatConnection({
           prompt: "Reply with exactly the single word PONG.",
           provider: choice.provider,
+          effort: choice.effort,
           ...(choice.model ? { model: choice.model } : {}),
         });
         const exact = choice.provider === "codex" || (choice.provider==="claude-sub" && choice.model?.startsWith("claude-"));
@@ -14736,13 +14743,14 @@ function CapabilitiesPanel({
         const sameFamily = choice.provider === "claude-sub" && requested &&
           /^(opus|sonnet|haiku)$/.test(requested) && reported?.startsWith("claude-" + requested + "-");
         const mismatch = answer.provider !== choice.provider ||
+          (choice.effort ?? null) !== (answer.effort ?? null) ||
           (requested && (exact || reported) && reported !== requested && !sameFamily);
         const accepted = answer.status === "passed" && !mismatch && answer.output?.trim().toUpperCase()==="PONG";
         result = {
           status: accepted ? "ok" : "failed",
           engine: providerLabelOf(answer.provider ?? choice.provider) + (answer.model ? " / " + answer.model : ""),
           detail: !accepted && answer.status==="passed"
-            ? (mismatch ? (zh?"未能核实选择的型号。":"Could not verify the selected model.") :
+            ? (mismatch ? (zh?"未能核实选择的型号或思考强度。":"Could not verify the selected model or reasoning level.") :
               (zh?"没有收到预期的 PONG。":"The response was not PONG."))
             : answer.message,
         };
@@ -18483,7 +18491,7 @@ function SettingsPanel({
           ))}
         </nav>
         {visited.has("capabilities") && <div className="ai-pane" hidden={aiPage !== "capabilities"}>
-          <AiAssignments revision={modelsChanged}>
+          <AiAssignments key={modelsChanged} revision={modelsChanged}>
             <CapabilitiesPanel
               localTts={localTts}
               onLocalTtsChanged={setLocalTts}
@@ -25070,6 +25078,7 @@ function ConnectionDiagnostics({ settings }: { settings: InstanceSettings }) {
           prompt: chatPrompt,
           ...(primary ? { provider: primary.provider } : {}),
           ...(primary?.model ? { model: primary.model } : {}),
+          effort: primary?.effort,
         }),
       );
     } catch (nextError) {
@@ -28468,6 +28477,7 @@ function VaenyxWorkspace({
               createdAt: result.messageCreatedAt,
               updatedAt: result.messageCreatedAt,
               reasoningEffort: "medium",
+              inheritsEffort: true,
               modelProviderId: null,
               modelName: null,
             },

@@ -202,11 +202,9 @@ export function initModelRegistry(config: {
   if (defaultId) {
     next.setDefault(defaultId);
   }
-  // The Text row (Oskar, 2026-09-05): chat and every other written job use
-  // it. Following the main model — the default — is the registry default
-  // itself; an explicit choice is remembered here and applied per call.
+  // Keep the registry default unchanged unless Text pins a model or inherits a level.
   const text = describeEnginePair(config.secretsDirectory, "text");
-  textChoice = text.follows.primary ? null : text.primary;
+  textChoice = text.follows.primary && !text.primary?.effort ? null : text.primary;
 
   registry = next;
   return next;
@@ -217,6 +215,7 @@ export function initModelRegistry(config: {
 export function withPinnedModel(
   provider: ModelProvider,
   model: string,
+  effort?: EngineChoice["effort"],
 ): ModelProvider {
   return {
     id: provider.id,
@@ -226,6 +225,8 @@ export function withPinnedModel(
       provider.sendChat(messages, projectContext, {
         ...options,
         model: options?.model?.trim() || model,
+        ...(effort && !options?.quick && !options?.reasoningEffort &&
+          (!options?.model || options.model === model) ? { reasoningEffort: effort, exactEffort: true } : {}),
       }),
   };
 }
@@ -243,6 +244,10 @@ export function getModelRegistry(): ModelRegistry {
 // the main model unless the Owner pointed Text somewhere else. An explicit
 // Text backend that is no longer connected fails by name rather than quietly
 // sliding back to the main model (the Settings row shows the same fact).
+export function assignedTextEffort(model?: string | null) {
+  return !model || model === textChoice?.model ? textChoice?.effort : undefined;
+}
+
 export function getDefaultProvider(): ModelProvider {
   const registry = getModelRegistry();
   const choice = textChoice;
@@ -251,7 +256,7 @@ export function getDefaultProvider(): ModelProvider {
   if (!provider) {
     throw new Error(`TEXT_ENGINE_NOT_CONNECTED:${choice.provider}`);
   }
-  return choice.model ? withPinnedModel(provider, choice.model) : provider;
+  return choice.model ? withPinnedModel(provider, choice.model, choice.effort) : provider;
 }
 
 // A chat can pin a specific provider; fall back to the default if it is unset

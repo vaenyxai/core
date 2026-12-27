@@ -260,7 +260,7 @@ export const ChatConnectionTestRequestSchema = Type.Object(
     // account, which model within it, which effort. Omitted = the saved
     // main model. The test proves this exact selection, never a stale one.
     provider: Type.Optional(Type.String({ minLength: 1, maxLength: 40 })),
-    model: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
+    model: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
     effort: Type.Optional(Type.String({ minLength: 1, maxLength: 20 })),
   },
   { additionalProperties: false },
@@ -307,6 +307,7 @@ export const AskVaenyxConversationSchema = Type.Object(
     createdAt: Type.String(),
     updatedAt: Type.String(),
     reasoningEffort: ReasoningEffortSchema,
+    inheritsEffort: Type.Optional(Type.Boolean()),
     // NULL = use the Owner's default provider; a string pins a provider by id.
     modelProviderId: Type.Union([Type.String(), Type.Null()]),
     // NULL = the provider's configured model; a string picks a specific model
@@ -1866,6 +1867,7 @@ export const VisionStatusSchema = Type.Object(
 // never invents one (owner rule, 2026-08-16).
 export const EngineChoiceSchema = Type.Object(
   {
+    effort: Type.Optional(ReasoningEffortSchema),
     provider: Type.String({ minLength: 1, maxLength: 60 }),
     model: Type.Optional(Type.String({ maxLength: 120 })),
   },
@@ -1894,6 +1896,7 @@ export const EnginePairSchema = Type.Object(
 // answer, recorded here with what the engine said answered.
 export const ModelAdmissionTestSchema = Type.Object(
   {
+    effort: Type.Optional(ReasoningEffortSchema),
     status: Type.Union([Type.Literal("ok"), Type.Literal("failed")]),
     requestedModel: Type.String(),
     model: Type.Union([Type.String(), Type.Null()]),

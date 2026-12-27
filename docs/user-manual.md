@@ -600,6 +600,7 @@ Read this inside the app: **Settings → Manual**.
 - **Connection** opens first in **Settings → AI Settings**. It has three groups. Open **1 · Subscription → Account** for ChatGPT or Claude. Under **2 · API**, choose **Add API Provider** or **Manage Key**. Under **3 · Local Model**, connect a local server or download a voice. Adding or removing connections does not assign models.
 - **Assign** groups tasks under **General**, **Media** and **Files**. Each task shows its assignments. Press **Change** or **Choose** beside **Primary** or **Secondary**. Pick Subscription, API or Local Models, then the provider and model. **Test & Save** runs that choice alone. Cancellation and failed tests leave your saved selection in place. To remove a secondary, select **Change → Clear**.
 - **Follows Main** tracks your main selection. Web Search and Read Documents share the Text pair and have separate tool checks. Under **Local Files**, use **Choose Folder** to browse or **Add Path** to enter a folder path.
+- For supported subscription models, choose the model and reasoning level together in the same menu, for example **Model A · Low**. The bare model keeps the existing default behavior. Primary and Secondary have independent levels and must use different models. **Find New Models** refreshes the levels. Text inherits Main when linked. A level set in a conversation takes priority for that conversation.
 - In **Assign**, choose **Change** on a model, then pick a supported provider. **Find New Models** adds candidates marked **New** to the same model menu. Your provider, current selection and saved assignment stay in place. If the lookup fails, the previous list stays available.
 - **App Relay** — Press **Generate And Copy Code**. Paste it into your app and choose **Connect Vaenyx**.
 - **Test** uses just the selected side, including for voice input and output.
@@ -1161,7 +1162,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.60-dev** · last updated 2026-12-27.
+Manual for **v0.4.14.61-dev** · last updated 2026-12-27.
 Keep this file up to date whenever a feature changes.
 
 

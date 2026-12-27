@@ -233,7 +233,9 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(page.locator(".assign-library")).toHaveCount(0);
   const codexList = "models/providers/codex/catalogue";
   const longId = "sample-" + "long".repeat(23);
-  await json(codexList, {models:["gpt-6.2-sol","sample-new","sample-new", longId]});
+  await json(codexList, {models:["gpt-6.2-sol","sample-new","sample-new", longId],
+    efforts:[{id:"gpt-6.2-sol",efforts:["medium","low","low","unknown"]},
+      {id:"sample-new",efforts:["high"]}]});
   const main = row("chat").locator('[data-side="primary"]');
   await main.getByRole("button",{name:"Change"}).click();
   const find = button("Find New Models");
@@ -253,7 +255,11 @@ test("AI settings separate assignments, provider management and personal app acc
   await page.mouse.move(0,0);
   await page.screenshot({path:info.outputPath("finder-desktop.png"),scale:"css"});
   await model.press("Enter");
-  await expect(page.getByRole("option",{name:"gpt-6.2-sol"})).toHaveCount(1);
+  await expect(page.getByRole("option",{name:"gpt-6.2-sol",exact:true})).toHaveCount(1);
+  await expect(page.getByRole("option",{name:"gpt-6.2-sol · Low",exact:true})).toHaveCount(1);
+  await expect(page.getByRole("option",{name:"gpt-6.2-sol · Medium",exact:true})).toBeVisible();
+  await expect(page.getByRole("option",{name:/unknown|gpt-6.2-sol · High/})).toHaveCount(0);
+  await page.screenshot({path:info.outputPath("efforts-desktop.png"),scale:"css"});
   const fresh = page.getByRole("option",{name:"sample-new · New",exact:true});
   await expect(fresh).toHaveCount(1);
 
@@ -294,7 +300,8 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(main).toContainText("gpt-6.2-sol");
   await expect(main.locator(".assign-editor")).toHaveCount(0);
   const secondary = row("chat").locator('[data-side="backup"]');
-  await json("models/providers/claude-sub/catalogue",{models:["claude-opus","claude-sonnet","sample-opus-2","sample-sonnet-2"]});
+  await json("models/providers/claude-sub/catalogue",{models:["claude-opus","claude-sonnet","sample-opus-2","sample-sonnet-2"],
+    efforts:[{id:"claude-opus",efforts:["max"]},{id:"claude-sonnet",efforts:["medium","high"]}]});
   await secondary.getByRole("button",{name:"Change"}).click();
   const backupModel = button("chat backup model");
   await find.click();
@@ -533,10 +540,10 @@ test("AI settings separate assignments, provider management and personal app acc
     });
   });
   await page.route("**/v1/settings/chat-test", (r) => {
-    const { provider, model } = r.request().postDataJSON();
-    probes.push([provider, model]);
+    const { provider, model, effort } = r.request().postDataJSON();
+    probes.push([provider, model, effort]);
     return r.fulfill({
-      json: { status: "passed", message: "PONG", output:"PONG", provider, model },
+      json: { status: "passed", message: "PONG", output:"PONG", provider, model, effort },
     });
   });
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -550,7 +557,7 @@ test("AI settings separate assignments, provider management and personal app acc
   await button("text primary provider").click();
   await page.getByRole("option", { name: /^Claude/ }).click();
   await button("text primary model").click();
-  await page.getByRole("option", { name: "claude-sonnet" }).click();
+  await page.getByRole("option", { name: "claude-sonnet · High", exact:true }).click();
   const save = row("text").getByRole("button",{name:"Test & Save"});
   await page.mouse.move(0,0);
   await page.locator(".ai-tabs").evaluate(el=>el.scrollIntoView({block:"start"}));
@@ -569,26 +576,36 @@ test("AI settings separate assignments, provider management and personal app acc
   await save.click();
   await expect(row("text")).toContainText("Could not verify the selected model");
   expect(textChoice).toBeUndefined();
+  await page.route("**/v1/settings/chat-test",r=>r.fulfill({json:{status:"passed",provider:"claude-sub",output:"PONG",model:"claude-sonnet",effort:"medium"}}),{times:1});
+  await save.click();
+  await expect(row("text")).toContainText("Could not verify the selected model");
+  expect(textChoice).toBeUndefined();
   await save.click();
   await expect(row("text")).toContainText(
-    "claude-sonnet",
+    "claude-sonnet · High",
   );
   await expect(row("chat")).toContainText(
     "gpt-6.2-sol",
   );
   await expect(row("text")).toContainText("PONG");
-  expect(probes).toEqual([["claude-sub", "claude-sonnet"]]);
+  expect(probes).toEqual([["claude-sub", "claude-sonnet","high"]]);
+  expect(textChoice).toEqual({provider:"claude-sub",model:"claude-sonnet",effort:"high"});
   await subscription("backup");
   await button("text backup provider").click();
   await page.getByRole("option", {name:/^ChatGPT/}).click();
   await button("text backup model").click();
-  await page.getByRole("option", {name:"gpt-6.2-sol"}).click();
+  await page.getByRole("option", {name:"gpt-6.2-sol · Low",exact:true}).click();
   await save.click();
   await expect(save).toHaveCount(0);
   await change("backup");
+  expect(secondChoice).toEqual({provider:"codex",model:"gpt-6.2-sol",effort:"low"});
+  await expect(button("text backup model")).toHaveText("gpt-6.2-sol · Low");
+  await button("text backup model").click();
+  await page.getByRole("option",{name:"gpt-6.2-sol · Medium",exact:true}).click();
+  await expect(row("text").locator(".engine-side-result")).toHaveCount(1);
   await row("text").getByRole("button",{name:"Cancel"}).click();
   await expect(row("text").locator(".engine-side-result")).toHaveCount(2);
-  expect(probes).toEqual([["claude-sub","claude-sonnet"],["codex","gpt-6.2-sol"]]);
+  expect(probes).toEqual([["claude-sub","claude-sonnet","high"],["codex","gpt-6.2-sol","low"]]);
   expect(calls.filter(p => p.startsWith("/v1/engines/"))).toEqual(Array(2).fill("/v1/engines/text"));
   await page.setViewportSize({width:1440,height:960});
   await page.mouse.move(0,0);
@@ -770,7 +787,8 @@ test("AI settings separate assignments, provider management and personal app acc
   await button("隐藏二维码").click();
   await expect(page.locator(".version-badge")).toBeHidden();
   await button("分配").click();
-  await expect(row("text")).toContainText("claude-sonnet");
+  await expect(row("text")).toContainText("claude-sonnet · 高");
+  await expect(row("text")).toContainText("gpt-6.2-sol · 低");
   await page
     .locator(".ai-settings")
     .screenshot({ path: info.outputPath("zh.png") });
@@ -779,6 +797,7 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(secondary).toContainText("型号列表新增 2 个候选");
   await expect(backupModel).toHaveText("claude-opus");
   await backupModel.click();
+  await expect(page.getByRole("option",{name:"claude-opus · 最大",exact:true})).toBeVisible();
   await page.getByRole("option",{name:"sample-opus-2 · 候选"}).click();
   await expect(button("测试并加入")).toBeVisible();
   await secondary.getByRole("button",{name:"取消",exact:true}).click();

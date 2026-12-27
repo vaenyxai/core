@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ADOPTED_MODELS_CHANGED, useAssignments } from "./ai-assignments";
 import {
-  fetchProviderModels,
+  type EngineChoiceValue,
   testProviderModel,
   unadoptProviderModel,
 } from "./api";
@@ -24,15 +24,16 @@ const manualId = /^[a-zA-Z0-9._:/-]{1,120}$/;
 // the server can admit or restore a model. Discovery never writes an assignment.
 export function useModelDiscovery() {
   const zh = useI18n().lang === "zh";
-  const { catalogue, pairs, revision, reloadCatalogue } = useAssignments();
+  const { catalogue, pairs, revision, reloadCatalogue, loadLevels } = useAssignments();
   const [byProvider, setByProvider] = useState<Record<string, Discovery>>({});
 
   return function discovery(
     provider: string,
     current: string,
     known: string[],
-    pick: (id: string) => void,
+    pick: (id: string, level?: EngineChoiceValue["effort"]) => void,
     locked: boolean,
+    effort?: EngineChoiceValue["effort"],
   ) {
     const key = revision + ":" + provider;
     const state = byProvider[key] ?? {};
@@ -54,9 +55,10 @@ export function useModelDiscovery() {
     const disabled = busy || locked;
     const manual = state.entered?.trim() ?? "";
     const test = catalogue?.tests[provider]?.[current];
+    const selection = JSON.stringify([current, effort]);
     const open = state.found !== undefined || !!state.error;
     const failure =
-      (!state.errorModel || state.errorModel === current) && state.error;
+      (!state.errorModel || state.errorModel === selection) && state.error;
     const patch = (changes: Partial<Discovery>) =>
       setByProvider((prev) => ({
         ...prev,
@@ -69,11 +71,11 @@ export function useModelDiscovery() {
         pending: action,
         error: undefined,
         tested: undefined,
-        errorModel: action === "find" ? undefined : current,
+        errorModel: action === "find" ? undefined : selection,
       });
       try {
         if (action === "find") {
-          const { models } = await fetchProviderModels(provider);
+          const { models } = await loadLevels(provider, true);
           // A shorter refresh must not drop the draft or duplicate saved IDs.
           patch({
             found: [...new Set([...(state.found ?? []), ...models])].filter(
@@ -85,8 +87,8 @@ export function useModelDiscovery() {
         if (action === "archive") {
           await unadoptProviderModel(provider, current);
         } else {
-          const result = await testProviderModel(provider, current, true);
-          if (result.status !== "ok" || result.requestedModel !== current) {
+          const result = await testProviderModel(provider, current, true, effort);
+          if (result.status !== "ok" || result.requestedModel !== current || result.effort !== effort) {
             patch({
               error:
                 result.status !== "ok"
@@ -113,7 +115,7 @@ export function useModelDiscovery() {
         } else if (action === "archive") {
           pick("");
         } else {
-          patch({ tested: current });
+          patch({ tested: selection });
         }
       } catch (error) {
         patch({
@@ -131,11 +133,11 @@ export function useModelDiscovery() {
     return {
       busy,
       candidate,
-      choose(id: string) {
+      choose(id: string, level?: EngineChoiceValue["effort"]) {
         if (id === enterId) patch({ manual: true });
         else {
           patch({ manual: false });
-          pick(id);
+          pick(id, level);
         }
       },
       manualOption: open
@@ -176,7 +178,7 @@ export function useModelDiscovery() {
           {" · "}
           {failure ? (
             <span className="form-error">{failure}</span>
-          ) : state.tested === current && test?.status === "ok" && added ? (
+          ) : state.tested === selection && test?.status === "ok" && test.effort === effort && added ? (
             "✓ " +
             (zh ? "已加入" : "Added") +
             " · " +
@@ -194,7 +196,7 @@ export function useModelDiscovery() {
           ) : (
             "No new models"
           )}
-          {!failure && candidate && test?.status === "failed" && (
+          {!failure && candidate && !state.errorModel && test?.status === "failed" && test.effort === effort && (
             <span className="form-error"> · {test.message}</span>
           )}
         </span>
