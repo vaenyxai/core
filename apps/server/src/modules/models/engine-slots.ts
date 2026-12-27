@@ -308,6 +308,9 @@ export function explainEngineFailure(
   const status = /:(\d{3})(?::|$)/.exec(message)?.[1] ?? "";
   const code = status || (message.split(":")[0] ?? "error");
 
+  if (/^CODEX_(QUOTA|RATE_LIMIT)$|^MODEL_PROVIDER_ERROR:claude-sub:rate_limit$/.test(message)) {
+    return { code: message, reason: zh ? "订阅暂时达到使用上限" : "the subscription reached a usage limit" };
+  }
   if (status === "429") {
     return {
       code,

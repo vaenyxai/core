@@ -468,8 +468,19 @@
 .assign-list .assign-exceptions { margin-top: 4px; font-size: var(--fs-sm); }
 .assign-exceptions summary { line-height: var(--tap-min); color: var(--accent); cursor: pointer; }
 .assign-exceptions > div { margin-block: 6px; }
-#capability-block-text .assign-title small, .assign-backup-note {
+#capability-block-text .assign-title small, .assign-subscription small {
   font-size: var(--fs-label);
   color: var(--text-muted);
 }
-.assign-backup-note { display: block; margin: 12px 0 0; }
+.assign-subscription, .assign-confirm-backup {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: var(--fs-sm);
+  margin-top: 4px;
+}
+.assign-subscription .ai-switch { min-height: var(--tap-min); cursor: pointer; }
+.assign-confirm-backup { flex-basis: 100%; }
+.assign-confirm-backup span { flex: 1 1 260px; }
+.assign-confirm-backup button { min-height: var(--tap-min); }

@@ -1241,3 +1241,21 @@ it("binds live research evidence to its task and refuses text-only or unconfirme
     await app.close();
   }
 });
+
+it("keeps cross-subscription backup off until the owner opts in, independently of assignments", async () => {
+  const {app, cookie} = await startWithOwner();
+  const url = "/v1/engines/text/backup-policy";
+  const headers = {cookie};
+  try {
+    expect((await app.inject({method:"POST",url,payload:{enabled:true}})).statusCode).toBe(401);
+    const pair = async () => (await app.inject({method:"GET",url:"/v1/engines/text",headers})).json();
+    const before = await pair();
+    const policy = async () => (await app.inject({method:"GET",url,headers})).json();
+    expect(await policy()).toEqual({enabled:false});
+    for (const enabled of [true,false]) {
+      expect((await app.inject({method:"POST",url,headers,payload:{enabled}})).statusCode).toBe(200);
+      expect(await policy()).toEqual({enabled});
+      expect(await pair()).toEqual(before);
+    }
+  } finally { await app.close(); }
+});

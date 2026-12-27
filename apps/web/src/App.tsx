@@ -6,7 +6,7 @@ import { RelayConnectPanel } from "./RelayConnectPanel.js";
 import { ReportReplyMenu } from "./ReportReplyMenu.js";
 import { AiReportInbox } from "./AiReportInbox.js";
 import "./ai-report.css";
-import { AiAssignments, CapabilityRow, useAssignments } from "./ai-assignments";
+import { AiAssignments, CapabilityRow, SubscriptionBackup, useAssignments } from "./ai-assignments";
 import { LocalFilesPanel } from "./LocalFilesPanel.js";
 import { HouseholdBoard } from "./household-board";
 import { HouseholdJournalContent } from "./household-result";
@@ -15749,8 +15749,8 @@ function CapabilitiesPanel({
   }
 
   if (relayOnly) return <div className="assign-list">
-    <CapabilityRow title={zh ? "App 订阅" : "App Subscription"} id="relaySubscription"
-      note={zh ? "更换供应商会影响已连接的 App。" : "Changing provider affects linked apps."}>
+    <CapabilityRow title={zh ? "App 默认订阅" : "App Default"} id="relaySubscription"
+      note={zh ? "用于新配对和选择「跟随 Vaenyx」的 App。更换供应商会影响现有连接。" : "Subscription for pairing and Follow Vaenyx. Switching providers affects linked apps."}>
       {jobPicker("relaySubscription")}
     </CapabilityRow>
   </div>;
@@ -15821,6 +15821,7 @@ function CapabilitiesPanel({
             return <CapabilityRow key={id} id={id} title={zh ? job.zh : job.en}
               state={id === "text" ? <small>{zh ? "含定时任务" : "Includes schedules"}</small> : undefined}>
               {jobPicker(id)}
+              {id === "text" && <SubscriptionBackup zh={zh} />}
               {exceptions(id)}
             </CapabilityRow>;
           }
@@ -15853,7 +15854,6 @@ function CapabilitiesPanel({
         })}
       </div>
       {!filesOnly && <>
-      <small className="assign-backup-note">{zh ? "跨供应商或按量计费的文字备用需手动切换。" : "Switch text backups manually across providers or for metered use."}</small>
       <div className="capability-cost">
         <p className="drawer-head">{t("legal.notice.capability.cost.title")}</p>
         {/* The WORDS are the copy pack's, verbatim (N5 — legal strings are

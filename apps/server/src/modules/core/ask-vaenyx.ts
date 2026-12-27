@@ -1619,8 +1619,9 @@ export async function createAskVaenyxMessage(
       throw new Error("WEB_SEARCH_DISABLED");
     }
     const localOnly = modeRow?.local_only === 1;
+    const assigned = !pinned && !localOnly ? jobPair(job) : undefined;
     const provider = localOnly ? getModelRegistry().get("local") : pinned
-      ? resolveProvider(settingsRow?.model_provider_id) : getJobProvider(job, jobPair(job), job, false);
+      ? resolveProvider(settingsRow?.model_provider_id) : getJobProvider(job, assigned, job, false);
     if (!provider) throw new Error("MODE_LOCAL_ONLY_UNAVAILABLE");
     if (!localOnly && pinned && provider.id !== settingsRow?.model_provider_id) throw new Error("TEXT_ENGINE_NOT_CONNECTED");
     if (search && !["codex", "claude-sub"].includes(provider.id)) throw new Error("WEB_SEARCH_UNSUPPORTED");
@@ -1926,7 +1927,7 @@ export async function createAskVaenyxMessage(
     const vision = readEnginePair(options?.secretsDirectory ?? "", "vision").primary;
     const directVision = !localOnly && VISION_DIRECT_PROVIDER_IDS.includes(provider.id) &&
       (!vision || (vision.provider === provider.id && !vision.effort &&
-        (!vision.model || vision.model === (pinned ? settingsRow?.model_name : jobPair(job)?.primary?.model))));
+        (!vision.model || vision.model === (pinned ? settingsRow?.model_name : assigned?.primary?.model))));
     let recentPhotoIds: string[] = [];
     if (options?.dataDirectory && !visionRefused) {
       const dataDirectory = options.dataDirectory;
@@ -2259,7 +2260,8 @@ export async function createAskVaenyxMessage(
     }
 
     options?.onStatus?.("answering");
-    const level = !pinned && modeRow?.local_only !== 1 ? jobPair(job)?.primary?.effort : undefined;
+    const level = assigned?.primary?.effort;
+    let reasoningStarted = false;
     const chatLevel = job === "text" && !localOnly ? settingsRow?.reasoning_effort : undefined;
     const sendOptions = {
       conversation: true,
@@ -2269,7 +2271,7 @@ export async function createAskVaenyxMessage(
             options.onDelta?.(delta);
           }
         : undefined,
-      onThinking: options?.onThinking,
+      onThinking: options?.onThinking ? (text: string) => { reasoningStarted = true; options.onThinking?.(text); } : undefined,
       signal: options?.signal,
       // A conversation pin wins. Preserve the legacy medium when unassigned.
       reasoningEffort: chatLevel ?? level ?? "medium",
@@ -2305,9 +2307,8 @@ export async function createAskVaenyxMessage(
       //     is that nothing leaves this machine, and a cloud stand-in would
       //     break it silently, the one thing a backup must never do;
       //   • the backup is not the model that just failed.
-      const pair = jobPair(job);
-      const chatBackup = !streamed.trim() && !options?.signal?.aborted && !pinned &&
-        modeRow?.local_only !== 1 && pair ? approvedBackup(job, pair, error) : null;
+      const chatBackup = !streamed && !reasoningStarted && assigned
+        ? approvedBackup(job, assigned, error, sendOptions) : null;
       const standIn = chatBackup ? getModelRegistry().get(chatBackup.provider) : null;
       if (!standIn || !chatBackup) throw error;
       // If the stand-in fails too, ITS error is what surfaces: that is the one
@@ -2323,10 +2324,10 @@ export async function createAskVaenyxMessage(
       // A quiet swap is what this replaced. Same language test as the photo
       // lane: what the Owner just wrote.
       const noteLang = /[一-鿿]/.test(trimmedContent) ? "zh" : "en";
-      backupNote = backupNoteSentence(
+      backupNote = (noteLang === "zh" ? "备用 · " : "Secondary · ") + backupNoteSentence(
         {
           provider: chatBackup.provider,
-          model: chatBackup.model ?? null,
+          model: result.model || chatBackup.model || null,
           fellBackFrom: {
             provider: provider.id,
             ...explainEngineFailure(error, noteLang),

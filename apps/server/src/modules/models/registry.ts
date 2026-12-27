@@ -11,14 +11,15 @@ import {
   resolveClaudeSubscriptionAuth,
 } from "./claude-subscription-provider.js";
 import { CodexProvider } from "./codex-provider.js";
-import type { TextJob } from "@vaenyx/contracts";
+import { isTextJob, sameAssignments, type TextJob } from "@vaenyx/contracts";
 import { describeEnginePair, readEnginePair, type EnginePair, type EngineChoice } from "./engine-slots.js";
 import {
   readDefaultProviderId,
   readProviderConnections,
 } from "./connections.js";
 import { OpenAICompatibleProvider } from "./openai-compatible-provider.js";
-import type { ModelProvider } from "./provider.js";
+import { compatibleInput, rejectedBeforeWork, subscriptionBackup } from "./subscription-backup.js";
+import type { ModelChatOptions, ModelProvider } from "./provider.js";
 
 // Key-based OpenAI-compatible backends: id ↔ endpoint ↔ sensible default model.
 // provider-settings.ts KNOWN_PROVIDERS must list the same ids to make them
@@ -279,14 +280,19 @@ export function providerForChoice(choice: EngineChoice): ModelProvider {
   };
 }
 
-export function approvedBackup(slot: string, pair: EnginePair, error: unknown) {
+export function approvedBackup(slot: string, pair: EnginePair, error: unknown, options?: ModelChatOptions) {
   const { primary, backup } = pair;
-  if (!primary || !backup || !directory || !evidence) return null;
-  // Only explicit pre-execution rejections. Never repeat an uncertain
-  // delivery, cross a data boundary or turn a subscription into a paid API.
-  if (primary.provider !== backup.provider || !["codex", "claude-sub", "local"].includes(backup.provider)) return null;
-  if (!/(:429(?:$|:)|RATE_LIMITED|^Error: (CODEX_NOT_INSTALLED|CODEX_NOT_LOGGED_IN|TEXT_ENGINE_NOT_CONNECTED:))/.test(String(error))) return null;
-  return assignmentTest(evidence, directory, slot, "backup", backup)?.passed ? backup : null;
+  if (!primary || !backup || !directory || !evidence || !isTextJob(slot) ||
+      options?.signal?.aborted || !rejectedBeforeWork(primary.provider, error) ||
+      !sameAssignments(pair, readEnginePair(directory, slot))) return null;
+  if (primary.provider !== backup.provider) {
+    const subscriptions = new Set(["codex", "claude-sub"]);
+    if (!subscriptions.has(primary.provider) || !subscriptions.has(backup.provider) ||
+        !subscriptionBackup(evidence) || !compatibleInput(backup.provider, options)) return null;
+  } else if (primary.model === backup.model && primary.effort === backup.effort) return null;
+  if (!assignmentTest(evidence, directory, slot, "backup", backup)?.passed ||
+      !getModelRegistry().get(backup.provider)?.healthCheck().ok) return null;
+  return backup;
 }
 
 export function getJobProvider(job: TextJob, pair = jobPair(job), slot: string = job, allowBackup = true): ModelProvider {
@@ -298,13 +304,23 @@ export function getJobProvider(job: TextJob, pair = jobPair(job), slot: string =
   return {
     id: target.id, name: target.name, healthCheck: () => target.healthCheck(),
     async sendChat(messages, context, options) {
+      let started = false;
       try {
-        return await target.sendChat(messages, context, options);
+        return await target.sendChat(messages, context, {
+          ...options,
+          ...(options?.onDelta && {onDelta(text) { started = true; options.onDelta?.(text); }}),
+          ...(options?.onThinking && {onThinking(text) { started = true; options.onThinking?.(text); }}),
+          ...(options?.onTaskSearch && {onTaskSearch(results) { started = true; options.onTaskSearch?.(results); }}),
+        });
       } catch (error) {
-        const alternate = approvedBackup(slot, pair, error);
-        if (!alternate || options?.signal?.aborted || options?.onDelta) throw error;
-        const result = await providerForChoice(alternate).sendChat(messages, context, options);
-        return { ...result, secondary: true };
+        if (started) throw error;
+        const alternate = approvedBackup(slot, pair, error, options);
+        if (!alternate) throw error;
+        const result = await providerForChoice(alternate).sendChat(messages, context, {
+          ...options, model: alternate.model, reasoningEffort: alternate.effort, exactEffort: false,
+          ...(options?.quick ? {allowWeb: false} : {}),
+        });
+        return { ...result, model: result.model || alternate.model, secondary: true };
       }
     },
   };

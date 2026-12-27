@@ -847,6 +847,7 @@ interface PendingRpcCall {
 }
 
 interface PendingChatTurn {
+  modelStarted?: boolean;
   finalAnswer: string;
   model: string;
   onDelta?: (text: string) => void;
@@ -887,6 +888,7 @@ export interface CodexCatalogueModel {
 }
 
 interface PendingAskVaenyxTurn {
+  modelStarted?: boolean;
   finalAnswer: string;
   model?: string;
   onDelta?: (text: string) => void;
@@ -1154,6 +1156,7 @@ class CodexChatSession {
     clearTimeout(turn.timeout);
 
     if (error) {
+      if (turn.modelStarted) Object.assign(error, { modelStarted: true });
       turn.reject(error);
       return;
     }
@@ -1189,6 +1192,10 @@ class CodexChatSession {
       return;
     }
 
+    if (this.#turn && message.method?.startsWith("item/") &&
+        (message.params as {item?: {type?: string}} | undefined)?.item?.type !== "userMessage") {
+      this.#turn.modelStarted = true;
+    }
     if (message.method === "item/agentMessage/delta") {
       const delta = (message.params as { delta?: unknown } | undefined)?.delta;
       if (this.#turn?.onDelta && typeof delta === "string") {
@@ -1844,6 +1851,7 @@ class CodexAskVaenyxSession {
     turn.deadline.stop();
 
     if (error) {
+      if (turn.modelStarted) Object.assign(error, { modelStarted: true });
       turn.reject(error);
       return;
     }
@@ -1876,6 +1884,10 @@ class CodexAskVaenyxSession {
       return;
     }
 
+    if (this.#turn && message.method?.startsWith("item/") &&
+        (message.params as {item?: {type?: string}} | undefined)?.item?.type !== "userMessage") {
+      this.#turn.modelStarted = true;
+    }
     if (message.method === "item/agentMessage/delta") {
       const delta = (message.params as { delta?: unknown } | undefined)?.delta;
       if (typeof delta === "string" && delta.trim()) this.#turn?.deadline.progress();

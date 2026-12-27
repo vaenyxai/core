@@ -1,3 +1,4 @@
+import { subscriptionBackup, setSubscriptionBackup, withAppAuthorization } from "../models/subscription-backup.js";
 import { assignmentTest, recordAssignmentTest } from "../models/assignment-proof.js";
 import { isTextJob } from "@vaenyx/contracts";
 import { supportsAssignedEffort } from "../models/subscription-efforts.js";
@@ -8929,6 +8930,20 @@ export async function registerGatewayRoutes(
   // picked for when that one cannot answer at all. One shape for every
   // capability — the two-level picker (backend, then that backend's own
   // models) reads and writes through here.
+  const backupPath = "/v1/engines/text/backup-policy";
+  app.get(backupPath, async (request, reply) => {
+    const owner = requireOwner(request);
+    if (!owner || owner.modeId) return reply.code(401).send({ error: "Owner login required." });
+    return { enabled: subscriptionBackup(context.database) };
+  });
+  app.post<{Body: {enabled: boolean}}>(backupPath, {
+    schema: {body: Type.Object({enabled: Type.Boolean()}, {additionalProperties: false})},
+  }, async (request, reply) => {
+    const owner = requireOwner(request);
+    if (!owner || owner.modeId) return reply.code(401).send({ error: "Owner login required." });
+    return { enabled: setSubscriptionBackup(context.database, request.body.enabled) };
+  });
+
   function assignmentView(slot: string, pair: EnginePair) {
     const proof = (side: "primary" | "backup") => assignmentTest(context.database,
       context.config.secretsDirectory, slot, side, pair[side]);
@@ -14203,13 +14218,13 @@ export async function registerGatewayRoutes(
           },
           methodId,
         );
-        const result = await executeMethod(
+        const result = await withAppAuthorization(() => executeMethod(
           method,
           examples,
           request.body.input,
           controller.signal,
           tokenAllowed.allowed,
-        );
+        ));
         recordAudit(context.database, {
           actorType: "app",
           actorId: profile.id,
@@ -15413,7 +15428,7 @@ export async function registerGatewayRoutes(
       });
 
       try {
-        const result = await runRoutine(
+        const result = await withAppAuthorization(() => runRoutine(
           context.database,
           context.config.routinesDirectory,
           context.config.libraryDirectory,
@@ -15434,7 +15449,7 @@ export async function registerGatewayRoutes(
                 readProfileCapabilities(context.database, profile.id),
               ).allowed,
           },
-        );
+        ));
         recordAudit(context.database, {
           actorType: "app",
           actorId: profile.id,

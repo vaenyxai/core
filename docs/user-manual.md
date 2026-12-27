@@ -609,12 +609,8 @@ Read this inside the app: **Settings → Manual**.
   Stable Diffusion clear old backups when first selected. To let a remote secondary receive content on failure, explicitly approve it when adding it.
 - **Advanced Tools → Connection Diagnostics → Explore Free Options** lists possible providers. For the Text model
   quick test and the Forge check, open **Advanced Tools → Connection Diagnostics**.
-- **The backup only stands in when the main model could not answer at all** —
-  For text jobs, automatic backup requires a verified choice on the same subscription or local connection and an explicit rejection such as a rate limit.
-  A poor answer is not that, and standing in there would only hide it. When
-  the backup does answer, the reply ends with one plain sentence saying which
-  model stood in, why the main one could not, and the error code — never a
-  quiet swap you meet later as "why does this answer look different".
+- **GPT ↔ Claude Auto Backup** under **Assign → Main** lets text jobs and scheduled news send the task, context and compatible attachments to the other selected subscription after confirmation. Each job uses its tested secondary and effort. Schedules use Main. Turning this off still permits backups within the same subscription or local connection.
+- Vaenyx tries once after a definite startup failure, rate limit or overload rejection. It stops on partial output, reasoning, search activity, timeout, cancellation, denied access or unknown results. Chat and scheduled results identify the substitute model. Pinned chats, local-only modes, metered APIs and third-party apps do not switch subscriptions. **App Relay → App Default** controls pairing and Follow Vaenyx separately.
 - Each task keeps its own settings. An unavailable model fails by name. A per-call test uses only the named choice.
 - **A refused model is named** — the error identifies the requested model and the model Codex refused, with directions to AI Settings. Retrying does not silently select a different model.
 - **Add a new model** — open **AI Settings → Assign → Main → Change**, select the provider, click **Find New Models**, select a candidate, then click **Test And Add**. Only a successful test adds it to the available models. Use **Test & Save** separately to assign it to the task. If the catalogue is behind, use **Enter Model ID** with the provider’s exact ID. No work is reassigned when you add a model.
@@ -1154,7 +1150,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.69-dev** · last updated 2026-12-27.
+Manual for **v0.4.14.70-dev** · last updated 2026-12-27.
 Keep this file up to date whenever a feature changes.
 
 

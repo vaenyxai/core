@@ -6,7 +6,10 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { createDatabase, type DatabaseHandle } from "../src/db/database.js";
 import { getModelRegistry } from "../src/modules/models/registry.js";
-import { initModelRegistry, bindAssignmentEvidence } from "../src/modules/models/registry.js";
+import { createAskVaenyxMessage } from "../src/modules/core/ask-vaenyx.js";
+import { setSubscriptionBackup, withAppAuthorization } from "../src/modules/models/subscription-backup.js";
+import { codexTurnFailure } from "../src/modules/harness/codex-turn-error.js";
+import { initModelRegistry, bindAssignmentEvidence, getJobProvider } from "../src/modules/models/registry.js";
 import { materializeAssignments, writeEngineChoice } from "../src/modules/models/engine-slots.js";
 import { recordAssignmentTest } from "../src/modules/models/assignment-proof.js";
 import { createResearchTask, retryTask, runDueTasks } from "../src/modules/core/tasks.js";
@@ -211,7 +214,7 @@ it("uses current Main on every scheduled run, ignoring legacy overrides and resp
     id:"codex", name:"Example", healthCheck:()=>({ok:true,detail:""}),
     async sendChat(_,__,options) {
       calls.push(options?.model + ":" + options?.reasoningEffort);
-      if (options?.reasoningEffort === "low") throw new Error("MODEL:429");
+      if (options?.reasoningEffort === "low") throw new Error("CODEX_RATE_LIMIT");
       return {answer:"News result",webSearchUsed:true,model:options?.model};
     },
   });
@@ -237,4 +240,84 @@ it("uses current Main on every scheduled run, ignoring legacy overrides and resp
   await expect.poll(() => db.sqlite.prepare("SELECT count(*) AS n FROM tasks WHERE status='completed'").get()).toEqual({n:4});
   expect(calls).toEqual(["beta:medium","beta:medium"]);
   expect(db.sqlite.prepare("SELECT count(*) AS n FROM instance_settings WHERE key LIKE 'assignment.schedule-%'").get()).toEqual({n:1});
+});
+
+it("switches scheduled Main once across tested subscriptions with consent, never replaying uncertain work", async () => {
+  const db = createTestDatabase();
+  seedTask(db);
+  const dir = mkdtempSync(resolve(tmpdir(), "vaenyx-standby-"));
+  directories.push(dir);
+  const gpt = {provider:"codex",model:"alpha",effort:"low"} as const;
+  const claude = {provider:"claude-sub",model:"beta",effort:"high"} as const;
+  writeEngineChoice(dir,"text","primary",gpt);
+  writeEngineChoice(dir,"text","backup",claude);
+  initModelRegistry({secretsDirectory:dir});
+  bindAssignmentEvidence(db);
+  const calls: string[] = [];
+  let partial = false;
+  let reverse = false;
+  let bothFail = false;
+  const failure = (message:string) => codexTurnFailure({turn:{status:"failed",error:{message}}})!;
+  let reason = failure("Rate limit reached");
+  for (const id of ["codex","claude-sub"]) getModelRegistry().register({
+    id, name:id, healthCheck:()=>({ok:true,detail:""}),
+    async sendChat(_,__,opts) {
+      calls.push([id,opts?.model,opts?.reasoningEffort].join("/"));
+      if (partial) opts?.onTaskSearch?.();
+      if (bothFail || (reverse ? id === "claude-sub" : id === "codex")) throw reason;
+      return {answer:"Sample news",webSearchUsed:true,model:opts?.model};
+    },
+  });
+  const send = () => getJobProvider("text").sendChat([], undefined, {onTaskSearch:()=>{}});
+  async function denied() {
+    calls.length = 0;
+    await expect(send()).rejects.toBe(reason);
+    expect(calls).toHaveLength(1);
+  }
+  recordAssignmentTest(db,dir,"text","backup",claude,true);
+  await denied();
+  setSubscriptionBackup(db,true);
+  recordAssignmentTest(db,dir,"text","backup",claude,false);
+  await denied();
+  recordAssignmentTest(db,dir,"text","backup",claude,true);
+  calls.length = 0;
+  db.sqlite.exec("UPDATE tasks SET schedule_cadence='daily',schedule_time='07:00',schedule_enabled=1,next_run_at='2025-01-01T00:00:00.000Z'; UPDATE task_runs SET progress_state='completed'");
+  expect(runDueTasks(db)).toBe(1);
+  await expect.poll(() => db.sqlite.prepare("SELECT result FROM tasks WHERE id='task-1'").get())
+    .toMatchObject({result:expect.stringMatching(/Sample news[\s\S]*(Secondary|备用) · beta/)});
+  expect(calls).toEqual(["codex/alpha/low","claude-sub/beta/high"]);
+  await withAppAuthorization(denied);
+  const chat = () => createAskVaenyxMessage(db, "conv-1", "owner-1", "Summarize this in one line");
+  const reply = await chat();
+  expect(reply.messages.at(-1)?.content).toMatch(/(Secondary|备用).*beta/);
+  db.sqlite.exec("UPDATE ask_vaenyx_conversations SET model_provider_id='codex',model_name='alpha'");
+  calls.length = 0;
+  expect((await chat()).messages.at(-1)?.status).toBe("failed");
+  expect(calls.some(call => call.startsWith("claude-sub/"))).toBe(false);
+  partial = true;
+  await denied();
+  partial = false;
+  for (reason of [failure("timeout"), failure("insufficient credits"), failure("403 forbidden"), failure("403 rate limit"), failure("timed out after rate limit"),
+    new Error("CODEX_TURN_CANCELLED"), new Error("CODEX_NOT_LOGGED_IN"), new Error("some:429"),
+    Object.assign(failure("Rate limit"), {modelStarted:true})]) await denied();
+  reason = failure("You have hit your usage limit");
+  await expect(send()).resolves.toMatchObject({secondary:true});
+  await expect(getJobProvider("text").sendChat([],undefined,{signal:AbortSignal.abort()})).rejects.toBe(reason);
+  await expect(getJobProvider("text").sendChat([],undefined,{imagePath:"sample"})).rejects.toBe(reason);
+  const stale = getJobProvider("text");
+  writeEngineChoice(dir,"text","primary",claude);
+  writeEngineChoice(dir,"text","backup",gpt);
+  await expect(stale.sendChat([])).rejects.toBe(reason);
+  reverse = true;
+  reason = new Error("MODEL_PROVIDER_ERROR:claude-sub:rate_limit");
+  recordAssignmentTest(db,dir,"text","backup",gpt,true);
+  calls.length = 0;
+  await expect(send()).resolves.toMatchObject({secondary:true,model:"alpha"});
+  expect(calls).toEqual(["claude-sub/beta/high","codex/alpha/low"]);
+  bothFail = true;
+  calls.length = 0;
+  await expect(send()).rejects.toBe(reason);
+  expect(calls).toHaveLength(2);
+  setSubscriptionBackup(db,false);
+  await denied();
 });

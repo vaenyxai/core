@@ -60,6 +60,11 @@ test("AI settings separate assignments, provider management and personal app acc
     acknowledgements: [{ keyName: "legal.notice.capability.web" }],
   });
   const engine = { provider: "codex", model: "gpt-6.2-sol" };
+  let autoBackup = false;
+  await page.route("**/v1/engines/text/backup-policy", r => {
+    if (r.request().method() === "POST") autoBackup = r.request().postDataJSON().enabled;
+    return r.fulfill({json:{enabled:autoBackup}});
+  });
   await page.route("**/v1/engines/*", (r) => {
     const slot = r.request().url().split("/").pop();
     const primary =
@@ -702,6 +707,19 @@ test("AI settings separate assignments, provider management and personal app acc
   await page.setViewportSize({width:1440,height:960});
   await page.mouse.move(0,0);
   await row("manual").screenshot({path:info.outputPath("cap-edit.png")});
+
+  const toggle = row("text").getByRole("switch",{name:/Auto Backup/});
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await row("text").getByRole("button",{name:"Cancel"}).click();
+  expect(autoBackup).toBe(false);
+  await toggle.click();
+  await button("Allow Both Ways").click();
+  await expect(toggle).toBeChecked();
+  expect(autoBackup).toBe(true);
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  expect(autoBackup).toBe(false);
 
   const vision = row("vision").locator('[data-side="backup"]');
   await vision.getByRole("button",{name:"Choose"}).click();

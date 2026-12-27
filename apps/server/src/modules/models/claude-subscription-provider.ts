@@ -801,6 +801,7 @@ export class ClaudeSubscriptionProvider implements ModelProvider {
       // hit the cap had already written the whole thing and the Owner got
       // "could not complete" three times instead.
       let assistantError: string | undefined;
+      let modelStarted = false;
       let written = "";
       for await (const message of stream) {
         if (message.type === "user" && pendingWeb.size) {
@@ -815,6 +816,7 @@ export class ClaudeSubscriptionProvider implements ModelProvider {
         }
         if (message.type === "assistant") {
           assistantError = message.error;
+          if (!message.error && message.message.content.length) modelStarted = true;
           if (message.message.model) answeredBy = message.message.model;
           for (const block of message.message.content) {
             // Whether it really looked something up, for the chip the Owner sees.
@@ -849,7 +851,7 @@ export class ClaudeSubscriptionProvider implements ModelProvider {
           if (message.subtype === "success" && !message.is_error) {
             answer = message.result;
           } else if (assistantError && /^[a-z_]{1,40}$/.test(assistantError)) {
-            throw new Error("MODEL_PROVIDER_ERROR:claude-sub:" + assistantError);
+            throw Object.assign(new Error("MODEL_PROVIDER_ERROR:claude-sub:" + assistantError), { modelStarted });
           } else if (
             message.subtype === "error_max_turns" &&
             written.trim().length > 40

@@ -2923,6 +2923,11 @@ export function unadoptProviderModel(
   );
 }
 
+export function subscriptionBackupPolicy(enabled?: boolean) {
+  return requestJson<{enabled: boolean}>("/v1/engines/text/backup-policy", enabled === undefined
+    ? {} : {method:"POST", body:JSON.stringify({enabled})});
+}
+
 export function fetchEnginePair(slot: string): Promise<EnginePairValue> {
   return requestJson<EnginePairValue>(
     `/v1/engines/${encodeURIComponent(slot)}`,
