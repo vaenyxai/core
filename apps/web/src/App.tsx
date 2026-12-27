@@ -1,3 +1,4 @@
+import { clipType, clipAccept, prepareClip, type ChatClip } from "./chat-clip";
 import { TEXT_JOBS, isTextJob, newestModels, assignmentGroup, sameAssignments } from "@vaenyx/contracts";
 import { AppRelayPair } from "./AppRelayPair";
 import { silentRecording } from "./voice-silence";
@@ -2139,10 +2140,12 @@ interface DraftSendLifecycle {
 }
 
 function DocumentButton({
+  clips,
   disabled,
   onLocalPicked,
 }: {
   disabled?: boolean;
+  clips?: boolean;
   onLocalPicked: (file: File) => void;
 }) {
   const { t, lang } = useI18n();
@@ -2151,7 +2154,7 @@ function DocumentButton({
   return (
     <>
       <input
-        accept="application/pdf,.pdf,.txt,.md,.markdown,text/plain,text/markdown,.docx,.xlsx,.pptx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        accept={"application/pdf,.pdf,.txt,.md,.markdown,text/plain,text/markdown,.docx,.xlsx,.pptx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation" + (clips ? clipAccept : "")}
         hidden
         onChange={(event) => {
           const file = event.target.files?.[0];
@@ -2163,11 +2166,11 @@ function DocumentButton({
         type="file"
       />
       <button
-        aria-label={t("document.add")}
+        aria-label={clips ? (lang === "zh" ? "添加文件、音乐或视频" : "Add File, Music or Video") : t("document.add")}
         className="mic-button"
         disabled={disabled}
         onClick={() => inputRef.current?.click()}
-        title={t("document.add")}
+        title={clips ? (lang === "zh" ? "添加文件、音乐或视频" : "Add File, Music or Video") : t("document.add")}
         type="button"
       >
         <IconDocument /><span className="family-caption">{lang==="zh"?"文件":"File"}</span>
@@ -2188,6 +2191,7 @@ function DocumentButton({
 //
 // Keep talk and camera in the same place on every screen.
 function ComposerTools({
+  clips,
   recording, onRecordingChange, resumeListening, handsFree, canAttachPhoto = true,
   disabled,
   lang,
@@ -2205,6 +2209,7 @@ function ComposerTools({
   disabled: boolean;
   lang: string;
   multiplePhotos?: boolean;
+  clips?: boolean;
   onLocalDocument: (file: File) => void;
   onLocalPhoto: (photo: {
     id: string;
@@ -2223,7 +2228,7 @@ function ComposerTools({
     {showCamera&&<CameraButton disabled={disabled||recording} lang={lang} multiple={multiplePhotos}
       onLocalPhoto={canAttachPhoto?onLocalPhoto:undefined}
       onPreview={canAttachPhoto?onPhotoPreview:undefined} onText={onTranscribed}/>}
-    <DocumentButton disabled={disabled||recording} onLocalPicked={onLocalDocument}/>
+    <DocumentButton clips={clips} disabled={disabled||recording} onLocalPicked={onLocalDocument}/>
   </span>;
 }
 
@@ -2239,6 +2244,7 @@ function ComposerTools({
 // the attachment trays, the tools, Enter-to-send, Stop, the rule that a photo
 // or a PDF alone is a whole message — exists once.
 function Composer({
+  clips,
   resumeListening,handsFree,
   attachDisabled = false,
   boxClassName = "ask-vaenyx-composer-box",
@@ -2274,6 +2280,7 @@ function Composer({
   lang: string;
   // Several photos may wait for this message (the album picks several too).
   multiplePhotos?: boolean;
+  clips?: boolean;
   onLocalDocument: (file: File) => void;
   onLocalPhoto: (photo: {
     id: string;
@@ -2305,10 +2312,12 @@ function Composer({
   return (
     <>
       {documentTray ? (
-        <div className="composer-attachment">
+        <div className="composer-attachment" style={{alignItems:"center",maxWidth:"100%",background:"var(--bg-raised)",borderRadius:10,paddingLeft:10}}>
           <span className="composer-document-name">{documentTray.name}</span>
           <button
-            aria-label="Remove document"
+            disabled={busy}
+            style={{position:"static",width:44,height:44,flexShrink:0,boxShadow:"none"}}
+            aria-label={lang === "zh" ? "移除文件" : "Remove file"}
             className="composer-attachment-remove"
             onClick={onRemoveDocument}
             type="button"
@@ -2390,7 +2399,7 @@ function Composer({
           rows={2}
           value={value}
         />
-        <ComposerTools recording={recording} onRecordingChange={setRecording}
+        <ComposerTools clips={clips} recording={recording} onRecordingChange={setRecording}
           resumeListening={resumeListening} handsFree={handsFree}
           canAttachPhoto={!attachDisabled}
           disabled={busy}
@@ -2407,7 +2416,7 @@ function Composer({
         {busy ? (
           <button
             className="primary-button stop-button"
-            onClick={onStop}
+            onClick={(event) => { event.preventDefault(); onStop(); }}
             type="button"
           >
             {lang==="zh"?"停止":"Stop"}
@@ -6816,6 +6825,8 @@ function AskVaenyxPanel({
   // A PDF waiting to ride the next message, and the M1 cost gate it may have
   // to pass first. acknowledged is the Owner's answer — the server refuses a
   // gated document without it, so the gate is not just a screen.
+  const [clipProgress, setClipProgress] = useState("");
+  const clipPreparation = useRef<AbortController | null>(null);
   const [pendingDocument, setPendingDocument] =
     useState<PendingDocumentAttachment | null>(null);
   const [savingDocumentChoice, setSavingDocumentChoice] = useState(false);
@@ -6949,6 +6960,15 @@ function AskVaenyxPanel({
   }
 
   function holdLocalDocument(file: File) {
+    if (clipType(file) && file.size > 64 * 1024 * 1024) {
+      setError(lang === "zh" ? "请选择 64 MB 以内的片段。" : "Choose a clip up to 64 MB.");
+      return;
+    }
+    if (clipType(file) && (view === "task" || activeThread?.routineId || pendingPhotos.length)) {
+      setError(lang === "zh" ? "请在普通聊天里单独发送音视频。" : "Send one clip in a regular chat, without photos.");
+      return;
+    }
+    setError(null);
     const local: DraftAttachment = {
       id: crypto.randomUUID(),
       kind: "document",
@@ -6979,21 +6999,21 @@ function AskVaenyxPanel({
   const [newChatEffort, setNewChatEffort] = useState<ReasoningEffort | null>(
     null,
   );
-  async function applyNewChatModelChoice(conversationId: string) {
+  async function applyNewChatModelChoice(conversationId: string, strict = false) {
     if (newChatProviderId) {
       await setChatProvider(conversationId, newChatProviderId).catch(
-        () => undefined,
+        (error) => { if (strict) throw error; },
       );
     }
     // A model can be pinned even on the default provider.
     if (newChatModelName) {
       await setChatModel(conversationId, newChatModelName).catch(
-        () => undefined,
+        (error) => { if (strict) throw error; },
       );
     }
     if (newChatEffort) {
       await setReasoningEffort(conversationId, newChatEffort).catch(
-        () => undefined,
+        (error) => { if (strict) throw error; },
       );
     }
     setNewChatProviderId(null);
@@ -7724,6 +7744,8 @@ function AskVaenyxPanel({
     ],
   );
   const currentDraftKey = draftKey(currentDraftScope);
+  const latestDraftKey = useRef(currentDraftKey);
+  useEffect(() => { latestDraftKey.current = currentDraftKey; }, [currentDraftKey]);
   const [loadedDraftKey, setLoadedDraftKey] = useState<string | null>(null);
   const [draftClientMessageId, setDraftClientMessageId] = useState<string>(() =>
     crypto.randomUUID(),
@@ -7732,6 +7754,9 @@ function AskVaenyxPanel({
   const [draftUncertain, setDraftUncertain] = useState(false);
   const [draftOmittedNames, setDraftOmittedNames] = useState<string[]>([]);
   const draftSendingRef = useRef(false);
+  // The first send moves its recovery copy before the request starts.
+  // Do not restore that same clip into the new chat while it is in flight.
+  const sendingClipKey = useRef<string | null>(null);
   const draftSnapshotRef = useRef<ComposerDraft | null>(null);
 
   function draftText(): string {
@@ -7775,6 +7800,7 @@ function AskVaenyxPanel({
 
   useEffect(() => {
     let cancelled = false;
+    clipPreparation.current?.abort();
     setLoadedDraftKey(null);
     setDraftRecovered(false);
     setDraftUncertain(false);
@@ -7786,7 +7812,8 @@ function AskVaenyxPanel({
     clearPendingPhoto();
     setPendingDocument(null);
     void clearExpiredDrafts().catch(() => undefined);
-    void loadDraft(currentDraftScope)
+    const loadingOwnClip = sendingClipKey.current === currentDraftKey;
+    void (loadingOwnClip ? Promise.resolve(null) : loadDraft(currentDraftScope))
       .then(async (stored) => {
         if (!stored || cancelled) return stored;
         if (stored.deliveryState !== "uncertain" || !stored.scopeId) {
@@ -8031,9 +8058,13 @@ function AskVaenyxPanel({
           kind: "conversation",
           scopeId: conversationId,
         };
+        if (saved.attachments.some(a => a.kind === "document" && clipType(a))) {
+          sendingClipKey.current = draftKey(scope);
+        }
         saved = await moveDraft(saved, scope);
       },
       accepted: async () => {
+        sendingClipKey.current = null;
         await deleteDraft(saved.key).catch(() => undefined);
         setDraftRecovered(false);
         setDraftUncertain(false);
@@ -8042,13 +8073,16 @@ function AskVaenyxPanel({
         draftSendingRef.current = false;
       },
       restore: async (uncertain = true) => {
+        sendingClipKey.current = null;
         saved = {
           ...saved,
           deliveryState: uncertain ? "uncertain" : "editing",
         };
         await saveDraft(saved).catch(() => undefined);
-        setDraftUncertain(uncertain);
-        restoreValues();
+        if (latestDraftKey.current === saved.key || latestDraftKey.current === currentDraftKey) {
+          setDraftUncertain(uncertain);
+          restoreValues();
+        }
         draftSendingRef.current = false;
       },
     };
@@ -9403,6 +9437,10 @@ function AskVaenyxPanel({
     draftLifecycle?: DraftSendLifecycle,
   ): Promise<void> {
     if (draftController.current) return;
+    if (pendingDocument && clipType(pendingDocument.local) && !draftLifecycle) {
+      setError(lang === "zh" ? "请点发送来分析已添加的片段。" : "Press Send to analyze the attached clip.");
+      return;
+    }
     setSavedTool(null);
     if(!activeThread?.routineId && !pendingPhotos.length&&!pendingDocument){
       const draft=listRequest(content,lang==="zh");
@@ -9417,23 +9455,58 @@ function AskVaenyxPanel({
         return;
       }
     }
+    const kind = pendingDocument && clipType(pendingDocument.local);
+    let clip: ChatClip | undefined;
+    if (kind && pendingDocument) {
+      if (pendingPhotos.length || activeThread?.routineId || voiceAudioId || (activeConversationId && activeConversationId === inbox?.meConversationId)) {
+        setError(lang === "zh" ? "请在普通聊天里单独发送音视频，可附文字。" : "Send the clip on its own in a regular chat. You can add text.");
+        await draftLifecycle?.restore(false);
+        return;
+      }
+      if (latestDraftKey.current !== currentDraftKey) {
+        await draftLifecycle?.restore(false);
+        return;
+      }
+      const preparing = new AbortController();
+      clipPreparation.current = preparing;
+      streamControllerRef.current = preparing;
+      setError(null);
+      setSending(true);
+      setClipProgress(lang === "zh" ? "正在准备…" : "Preparing…");
+      try {
+        clip = await prepareClip(pendingDocument.local.blob, kind === "video", preparing.signal, setClipProgress, lang === "zh");
+        preparing.signal.throwIfAborted();
+      } catch (error) {
+        if (!preparing.signal.aborted) setError((error as Error).message);
+        await draftLifecycle?.restore(false);
+        setSending(false);
+        return;
+      } finally {
+        setClipProgress("");
+        clipPreparation.current = null;
+        if (streamControllerRef.current === preparing) streamControllerRef.current = null;
+      }
+      if (!content.trim()) content = lang === "zh"
+        ? (kind === "audio" ? "请听听这段音频，描述内容和变化。" : "请按时间顺序描述这段视频的画面和声音。")
+        : (kind === "audio" ? "Describe what you hear and how it changes." : "Describe the video and its sounds in chronological order.");
+    }
     // Phase B: a pending photo rides on this message; a photo alone is a
     // valid message too. A Run pressed while the upload is still in flight
     // waits for the imageId here instead of dropping the photo. Up to five
     // photos ride one message (Oskar, 2026-09-16): the first is imageId, the
     // rest go along as extraImageIds.
-    const photoIds = await ensurePhotosUploaded(draftLifecycle);
+    const photoIds = clip ? [] : await ensurePhotosUploaded(draftLifecycle);
     if (!photoIds) {
       await draftLifecycle?.restore(false);
       return;
     }
     const imageId = photoIds[0];
     const extraImageIds = photoIds.slice(1);
-    const document = await ensureDocumentUploaded(
+    const document = clip ? null : await ensureDocumentUploaded(
       pendingDocument,
       draftLifecycle,
     );
-    if (pendingDocument && !document) return;
+    if (!clip && pendingDocument && !document) return;
     if (!content.trim()) {
       if (!imageId && !document) return;
       content = document ? `(Document: ${document.name})` : "(Photo)";
@@ -9570,7 +9643,7 @@ function AskVaenyxPanel({
     // and reuse it for the reply below — no extra chat is left behind.
     let preCreatedConversationId: string | null = null;
     if (
-      !activeConversationId &&
+      !clip && !activeConversationId &&
       messageMaybeIntent(content, messages, libraryRoutines)
     ) {
       try {
@@ -9595,7 +9668,7 @@ function AskVaenyxPanel({
     const classifyConversationId =
       activeConversationId ?? preCreatedConversationId;
     if (
-      classifyConversationId &&
+      !clip && classifyConversationId &&
       // With a picture engine connected, every message goes to the judge:
       // draw-requests come in the words of the conversation, and the keyword
       // prefilter cannot see them (Oskar, 2026-07-27). Same when a vision
@@ -9818,13 +9891,14 @@ function AskVaenyxPanel({
         setActiveConversationId(conversation.id);
         createdConversationId = conversation.id;
         await draftLifecycle?.movedToConversation(conversation.id);
-        await applyNewChatModelChoice(conversation.id);
+        await applyNewChatModelChoice(conversation.id, !!clip);
       }
 
       if (!conversationId) {
         throw new Error("Vaenyx Chat could not choose a chat.");
       }
 
+      if (clip) controller.signal.throwIfAborted();
       const startedAt = new Date().toISOString();
       // Show the Owner message + an empty assistant bubble immediately.
       setMessages((current) => [
@@ -9838,6 +9912,7 @@ function AskVaenyxPanel({
           webSearchUsed: false,
           createdAt: startedAt,
           ...(voiceAudioId ? { voice: true, audioId: voiceAudioId } : {}),
+          ...(kind ? { clipKind: kind } : {}),
           ...(imageId ? { imageId } : {}),
           ...(imageId && extraImageIds.length > 0 ? { extraImageIds } : {}),
         },
@@ -9868,7 +9943,7 @@ function AskVaenyxPanel({
       // text finishes, the opening chunk is usually ready to play instantly.
       let voiceStreamed = "";
       let voicePrewarm: SpeechPrewarm | null = null;
-      const wantsVoiceReply = Boolean(voiceAudioId) || voiceReplies;
+      const wantsVoiceReply = !clip && (Boolean(voiceAudioId) || voiceReplies);
       const maybePrewarmSpeech = (delta: string) => {
         if (
           !wantsVoiceReply ||
@@ -9946,6 +10021,7 @@ function AskVaenyxPanel({
         extraImageIds,
         saveRoutine,
         webSearch,
+        clip,
       );
 
       // Voice replies: spoken in → spoken out ("我输入是语音,你的输出才是
@@ -9953,7 +10029,7 @@ function AskVaenyxPanel({
       // stays text. The speaker toggle remains the explicit always-on opt-in.
       // The reply's own SpeakButton does the talking, so pause/stop are right
       // there on the message.
-      if (voiceAudioId || voiceReplies) {
+      if (!clip && (voiceAudioId || voiceReplies)) {
         const assistantReply = [...response.messages]
           .reverse()
           .find(
@@ -10121,6 +10197,7 @@ function AskVaenyxPanel({
       return;
     }
 
+    if (sending || draftSendingRef.current) return;
     const draftLifecycle = await beginDraftSend();
     await sendChatContent(content, undefined, draftLifecycle);
   }
@@ -10153,6 +10230,11 @@ function AskVaenyxPanel({
     draftLifecycle?: DraftSendLifecycle,
   ): Promise<void> {
     if (!focusedTaskId) return;
+    if (pendingDocument && clipType(pendingDocument.local)) {
+      setError(lang === "zh" ? "请在普通聊天里发送音视频。" : "Use regular chat for audio and video.");
+      await draftLifecycle?.restore(false);
+      return;
+    }
     const taskId = focusedTaskId;
     // The same pending attachments the chat composer fills, because it is the
     // same composer: one photo tray, one document tray, one place they are
@@ -10378,6 +10460,7 @@ function AskVaenyxPanel({
   function stopStreaming() {
     setHandsFree(false);
     streamControllerRef.current?.abort();
+    if (clipPreparation.current) return;
     setStreamStatus(null);
     setStreamThinking("");
     setSending(false);
@@ -10396,10 +10479,16 @@ function AskVaenyxPanel({
       return;
     // Compose always opens a Chat now; new chats default to Unsorted. Work is
     // activated later from inside the chat ("Run as task"). See spec.md §2.
+    if (sending || draftSendingRef.current) return;
     const draftLifecycle = await beginDraftSend();
     await sendChatContent(content, undefined, draftLifecycle);
   }
 
+  const clipNote = pendingDocument && clipType(pendingDocument.local) ? (
+    <small role="status" style={{display:"block",overflowWrap:"anywhere",background:"var(--bg-raised)",borderRadius:8,padding:"4px 10px"}}>{clipProgress || (lang === "zh"
+      ? "最长 2 分钟 · 发送原声和采样画面到 ChatGPT 订阅 · 首次准备可能稍久"
+      : "Up to 2 min · Audio and sampled frames go to ChatGPT · First use may take longer")}</small>
+  ) : null;
   const activeConversation =
     conversations.find(
       (conversation) => conversation.id === activeConversationId,
@@ -10734,7 +10823,8 @@ function AskVaenyxPanel({
               : zh ? "今天想让我帮你做什么？" : "What can I help with today?"}
           </p>
           {renderDraftRecoveryNotice()}
-          <Composer
+          {clipNote}
+          <Composer clips
             attachDisabled={!defaultCanAttach}
             boxClassName="simple-compose-box"
             busy={sending}
@@ -12285,6 +12375,9 @@ function AskVaenyxPanel({
                     {message.role === "owner" ? (zh ? "你" : "You") : agentName}
                   </strong>
                 </div>
+                {message.clipKind && <div className="message-document"><IconDocument />
+                  {message.clipKind === "audio" ? (zh ? "音频" : "Audio") : (zh ? "视频 · 采样画面" : "Video · Sampled Frames")}
+                </div>}
                 {message.documentId ? (
                   <div className="message-document">
                     <IconDocument />
@@ -12348,6 +12441,8 @@ function AskVaenyxPanel({
                   </section>:<MarkdownMessage content={visibleMessageContent(message)} />;
                 })() : message.content ? (
                   <MarkdownMessage content={visibleMessageContent(message)} />
+                ) : message.status === "failed" && messages[index - 1]?.clipKind ? (
+                  <p>{zh ? "片段分析未完成。" : "Clip analysis stopped."}</p>
                 ) : (
                   <ThinkingIndicator
                     label={streamStatus ? statusLabel(streamStatus) : null}
@@ -12359,7 +12454,9 @@ function AskVaenyxPanel({
                 {message.webSearchUsed ? (
                   <span className="web-search-chip">Web search used</span>
                 ) : null}
-                {message.role !== "owner" && message.status === "failed" ? (
+                {message.role !== "owner" && message.status === "failed" && messages[index - 1]?.clipKind
+                  ? <small>{zh ? "如需重试，请重新添加原文件。" : "Reattach the file to try again."}</small>
+                  : message.role !== "owner" && message.status === "failed" ? (
                   <button
                     className="retry-button"
                     disabled={sending}
@@ -12493,7 +12590,8 @@ function AskVaenyxPanel({
           {voiceReady&&!isRoutine&&!building&&<button type="button" className="family-talk-toggle" aria-pressed={handsFree}
             onClick={()=>{if(!handsFree)setListenTurn(n=>n+1);setHandsFree(v=>!v);}}>
             {handsFree?(zh?"读完会继续听 · 点这里结束":"Listening after replies · End"):(zh?"连续对话":"Talk Back and Forth")}</button>}
-          <Composer key={activeConversationId} handsFree={handsFree&&!listDraft&&!pendingSchedule&&!routineInputConfirm} resumeListening={listenTurn}
+          {clipNote}
+          <Composer clips={!isRoutine && !isMeChat} key={activeConversationId} handsFree={handsFree&&!listDraft&&!pendingSchedule&&!routineInputConfirm} resumeListening={listenTurn}
             busy={sending || Boolean(building)}
             documentTray={pendingDocument}
             lang={lang}

@@ -1259,3 +1259,49 @@ it("keeps cross-subscription backup off until the owner opts in, independently o
     }
   } finally { await app.close(); }
 });
+
+it("binds media to its chat, gates hearing and vision, and never runs a text-only retry", async () => {
+  const { app, cookie } = await startWithOwner();
+  try {
+    const headers = { cookie };
+    const created = await app.inject({method:"POST",url:"/v1/ask-vaenyx/conversations",headers,payload:{}});
+    const base = "/v1/ask-vaenyx/conversations/" + created.json().id;
+    const url = base + "/messages";
+    const clip = {seconds:1, pcm:Buffer.alloc(48000).toString("base64"), frames:[] as string[]};
+    const payload = { content:"Look up online", clientMessageId:"music", clip };
+    const calls: unknown[] = [];
+    const mock = (id:string) => getModelRegistry().register({
+      id, name:id, healthCheck:()=>({ok:true,detail:""}),
+      async sendChat(_messages, _context, options) {
+        calls.push([id, options?.clip?.seconds, options?.model, options?.allowWeb]);
+        return {answer:"heard",webSearchUsed:false};
+      },
+    });
+    mock("codex");
+    mock("openai");
+    const post = (data:unknown) => app.inject({method:"POST",url,payload:JSON.stringify(data),
+      headers:{ cookie, "content-type":"application/json" }});
+    expect((await app.inject({method:"POST",url,payload})).statusCode).toBe(401);
+    expect((await post({...payload,clip:{...clip,seconds:121}})).statusCode).toBe(400);
+    expect((await app.inject({method:"PUT",url:base+"/model",headers,payload:{model:"sample-ears"}})).statusCode).toBe(200);
+    const response = await post(payload);
+    expect(response.json().messages[0].clipKind).toBe("audio");
+    expect(response.json().messages[1].content).toBe("heard");
+    expect(response.body).not.toContain(clip.pcm);
+    expect((await post(payload)).json().messages).toEqual(response.json().messages);
+    expect((await post({...payload,clip:{...clip,pcm:"AAAAAA=="}})).statusCode).toBe(409);
+    expect(calls).toEqual([["codex",1,"sample-ears",false]]);
+    await switchCapability(app,cookie,"hearing",false);
+    const blocked = await post({...payload,clientMessageId:"muted"});
+    expect(blocked.json().messages[1].status).toBe("failed");
+    await switchCapability(app,cookie,"hearing",true);
+    await switchCapability(app,cookie,"vision",false);
+    const frame = Buffer.alloc(230400).toString("base64");
+    const video = await post({...payload,clip:{...clip,frames:[frame]},clientMessageId:"hidden"});
+    expect(video.json().messages[1].status).toBe("failed");
+    await app.inject({method:"PUT",url:base+"/model-provider",headers,payload:{providerId:"openai"}});
+    mock("openai");
+    expect((await post({...payload,clientMessageId:"paid"})).json().messages[1].status).toBe("failed");
+    expect(calls).toHaveLength(1);
+  } finally { await app.close(); }
+});

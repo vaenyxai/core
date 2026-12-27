@@ -182,6 +182,7 @@ Read this inside the app: **Settings → Manual**.
   - Tap **Use It Now**, or open the button later on Home. Speak or type your next sentence. Tap **Home** to return. Use **Listen** to hear the answer again when Speaking is on.
   - Saving a button does not start a schedule. You can still request a Method by name and review it before saving.
   appears in the Library until you press **Save**; **Cancel** leaves nothing.
+- **Send music or video** — In regular chat, choose **File**, pick one audio or video clip and send with or without a question. Try WAV, MP3 or MP4 (H.264/AAC) with sound. Browser decoding is required. Limit 2 minutes and 64 MB. Your browser sends mono audio and up to 24 evenly spaced video frames to the selected ChatGPT subscription model through Vaenyx. This uses your subscription allowance. Enable Voice Input and, for video, Vision. First use may download the Codex media component. Incompatible models stop without switching or using a metered API. Sampling can miss brief events. Server media files are temporary. Reattach to analyze again. Unsent drafts follow normal draft storage rules.
 - **Send a photo** — use Camera or Photos with a connected vision engine.
   You can send a photo on its own. You do not have to
   describe it — a photo with no words at all is a complete message.
@@ -1150,7 +1151,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.70-dev** · last updated 2026-12-27.
+Manual for **v0.4.14.71-dev** · last updated 2026-12-28.
 Keep this file up to date whenever a feature changes.
 
 

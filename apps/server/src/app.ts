@@ -423,6 +423,7 @@ export async function buildApp(
     // URL shown while the upload runs) — same-origin blobs only, no remote
     // fetch is opened up by it.
     "img-src 'self' data: blob:",
+    "media-src 'self' blob:",
     "object-src 'none'",
     "frame-ancestors 'none'",
   ].join("; ");

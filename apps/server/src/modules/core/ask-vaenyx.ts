@@ -1,3 +1,4 @@
+import { type ChatClip, ClipError, checkClip, clipFingerprint } from "./chat-clip.js";
 import { randomUUID } from "node:crypto";
 import { askButtonPurpose, buttonDescription, buttonProgress, buttonRequest } from "./button-request.js";
 
@@ -136,6 +137,7 @@ interface AskVaenyxMessageRow extends StructuredQuestionJoinedRow {
   audio_id: string | null;
   image_id: string | null;
   extra_image_ids?: string | null;
+  clip_kind?: "audio" | "video" | null;
   image_prompt: string | null;
   image_annotations: string | null;
   document_id: string | null;
@@ -532,6 +534,7 @@ function toMessage(row: AskVaenyxMessageRow): AskVaenyxMessage {
     voice: row.voice === 1,
     audioId: row.audio_id ?? null,
     imageId: row.image_id ?? null,
+    ...(row.clip_kind ? { clipKind: row.clip_kind } : {}),
     ...(() => {
       const extras = parseExtraImageIds(row.extra_image_ids);
       return extras.length > 0 ? { extraImageIds: extras } : {};
@@ -1030,7 +1033,7 @@ export function listAskVaenyxMessages(
     .prepare(
       `SELECT m.id, m.conversation_id, m.role, m.content, m.status,
               m.web_search_used, m.created_at, m.voice, m.audio_id, m.image_id,
-              m.extra_image_ids,
+              m.extra_image_ids, m.clip_kind,
               m.image_prompt, m.document_id, m.document_name, m.document_pages,
               a.items AS image_annotations,
               q.id AS question_id, q.version AS question_version,
@@ -1097,6 +1100,7 @@ export interface CreateAskVaenyxMessageOptions {
   clarifyCreate?: string;
   // Voice turn: the saved recording's id. Marks both sides as voice bubbles
   // and asks the model for a short spoken-style reply.
+  clip?: ChatClip;
   voiceAudioId?: string;
   // Phase B: an uploaded photo's id attached to this owner message; handed to
   // the main model directly when it reads images.
@@ -1174,7 +1178,7 @@ function existingIdempotentTurn(
   const existing = database.sqlite
     .prepare(
       `SELECT id, content, audio_id, image_id, extra_image_ids, document_id,
-         document_name
+         document_name, clip_hash
        FROM ask_vaenyx_messages
        WHERE conversation_id = ? AND role = 'owner'
          AND client_message_id = ?
@@ -1182,6 +1186,7 @@ function existingIdempotentTurn(
     )
     .get(conversationId, clientMessageId) as
     | {
+        clip_hash: string | null;
         audio_id: string | null;
         content: string;
         document_id: string | null;
@@ -1194,6 +1199,7 @@ function existingIdempotentTurn(
   if (!existing) return null;
 
   if (
+    existing.clip_hash !== (options.clip ? clipFingerprint(options.clip) : null) ||
     existing.content !== content ||
     existing.audio_id !== (options.voiceAudioId ?? null) ||
     existing.image_id !== (options.imageId ?? null) ||
@@ -1292,6 +1298,8 @@ export async function createAskVaenyxMessage(
   const extraImageIds = options?.imageId
     ? (options.extraImageIds ?? []).filter(Boolean).slice(0, 4)
     : [];
+  const clip = options?.clip;
+  const clipKind = clip ? (clip.frames.length ? "video" : "audio") : null;
   const photoCount = options?.imageId ? 1 + extraImageIds.length : 0;
   if (!trimmedContent && options?.imageId) {
     trimmedContent =
@@ -1421,8 +1429,8 @@ export async function createAskVaenyxMessage(
           `INSERT INTO ask_vaenyx_messages (
           id, conversation_id, role, content, status, web_search_used, created_at,
           voice, audio_id, image_id, extra_image_ids, document_id,
-          document_name, document_pages, client_message_id
-        ) VALUES (?, ?, 'owner', ?, 'completed', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          document_name, document_pages, client_message_id, clip_hash, clip_kind
+        ) VALUES (?, ?, 'owner', ?, 'completed', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           ownerMessageId,
@@ -1437,6 +1445,8 @@ export async function createAskVaenyxMessage(
           options?.documentName ?? null,
           documentPages,
           options?.clientMessageId ?? null,
+          clip ? clipFingerprint(clip) : null,
+          clipKind,
         );
     } catch (error) {
       // A document inspection yields to the event loop before this INSERT.
@@ -1485,6 +1495,7 @@ export async function createAskVaenyxMessage(
     webSearchUsed: false,
     createdAt: now,
     voice: Boolean(options?.voiceAudioId),
+    ...(clipKind ? { clipKind } : {}),
     audioId: options?.voiceAudioId ?? null,
     imageId: options?.imageId ?? null,
     ...(extraImageIds.length > 0 ? { extraImageIds } : {}),
@@ -1570,7 +1581,7 @@ export async function createAskVaenyxMessage(
   // A clear new button needs one model call, for the actual draft. Keep
   // the regular chat receipt, audio, cancellation and idempotency handling.
   // Never let a client-supplied hint shortcut a restricted turn.
-  const request = !modeRow && !isMeChat && !options?.structuredQuestionClaim &&
+  const request = !clip && !modeRow && !isMeChat && !options?.structuredQuestionClaim &&
     !options?.imageId && !options?.documentId && !options?.imagePrompt &&
     !options?.annotate && !options?.saveAsRoutine && !options?.suggestTask &&
     !options?.suggestRoutine ? buttonRequest(buttonDescription(trimmedContent, usableHistory.at(-2))) : null;
@@ -1599,6 +1610,15 @@ export async function createAskVaenyxMessage(
     assistantStatus = "completed";
     options?.onDelta?.(buttonReply);
   } else try {
+    if (clip) {
+      checkClip(clip);
+      if (modeRow?.local_only || (clip.pcm && capabilityRefusedBy(database, "hearing", conversationModeId)) ||
+          (clip.frames.length && visionRefused))
+        throw new ClipError("This mode or your settings block this clip. Check Voice Input and Vision.", "当前模式或设置限制了此片段，请检查语音输入和识图开关。");
+      if (isMeChat || options?.imageId || options?.documentId || options?.imagePrompt || options?.annotate ||
+          options?.webSearch || options?.voiceAudioId || options?.researchTask)
+        throw new ClipError("Send one clip in a regular chat.", "请在普通聊天里单独发送一段音频或视频。");
+    }
     const settingsRow = database.sqlite
       .prepare(
         `SELECT reasoning_effort, model_provider_id, model_name FROM ask_vaenyx_conversations WHERE id = ?`,
@@ -1611,17 +1631,23 @@ export async function createAskVaenyxMessage(
         }
       | undefined;
     const explicitSearch = /(?:联网|上网|网上|搜索网页|查一下最新|今日新闻|今天的天气|search the web|search online|look up online|weather today|latest news)/i.test(trimmedContent);
-    const reading = !!options?.documentId || !!parsePartRequest(trimmedContent);
-    const search = (options?.webSearch === true || explicitSearch) && !reading;
+    const reading = !clip && (!!options?.documentId || !!parsePartRequest(trimmedContent));
+    const search = !clip && (options?.webSearch === true || explicitSearch) && !reading;
     const job = reading ? "reading" : search ? "web" : options?.researchTask ? "manual" : isMeChat ? "me" : "text";
     const pinned = job === "text" && !!settingsRow?.model_provider_id;
+    const clipPin = !!clip && !pinned && !!settingsRow?.model_name;
     if (search && (modeRow?.local_only === 1 || capabilityRefusedBy(database, "web", conversationModeId))) {
       throw new Error("WEB_SEARCH_DISABLED");
     }
     const localOnly = modeRow?.local_only === 1;
     const assigned = !pinned && !localOnly ? jobPair(job) : undefined;
     const provider = localOnly ? getModelRegistry().get("local") : pinned
-      ? resolveProvider(settingsRow?.model_provider_id) : getJobProvider(job, assigned, job, false);
+      ? resolveProvider(settingsRow?.model_provider_id)
+      : clipPin && assigned?.primary ? getModelRegistry().get(assigned.primary.provider)
+      : getJobProvider(job, assigned, job, false);
+    if (clip && (provider?.id !== "codex" || (pinned && settingsRow?.model_provider_id !== "codex")))
+      throw new ClipError("Select a ChatGPT subscription model that supports this clip in this chat. No automatic switch.",
+        "请在本对话选择支持此片段的 ChatGPT 订阅模型。未自动切换。");
     if (!provider) throw new Error("MODE_LOCAL_ONLY_UNAVAILABLE");
     if (!localOnly && pinned && provider.id !== settingsRow?.model_provider_id) throw new Error("TEXT_ENGINE_NOT_CONNECTED");
     if (search && !["codex", "claude-sub"].includes(provider.id)) throw new Error("WEB_SEARCH_UNSUPPORTED");
@@ -1636,7 +1662,7 @@ export async function createAskVaenyxMessage(
     // store stay closed however the folders are set, and a grant that did not
     // know where they were would be a grant with a hole in it.
     const fetchAccess =
-      options?.dataDirectory && options?.secretsDirectory
+      !clip && options?.dataDirectory && options?.secretsDirectory
         ? grantFetchAccess(database, {
             actorId: ownerId,
             actorName: getOwner(database)?.name ?? "Owner",
@@ -1782,7 +1808,7 @@ export async function createAskVaenyxMessage(
     // refusal as the attach path), never left to invent the pages.
     let spilledPartContext: string | null = null;
     let documentSpillAccess: DocumentSpillAccess | null = null;
-    if (options?.dataDirectory) {
+    if (!clip && options?.dataDirectory) {
       const partRequest = options.documentId
         ? null
         : parsePartRequest(trimmedContent);
@@ -1844,7 +1870,7 @@ export async function createAskVaenyxMessage(
       conversationId,
       usableHistory,
     );
-    compactionProvider = modeRow?.local_only === 1 ? provider : getJobProvider("checkpoint");
+    compactionProvider = clip ? null : modeRow?.local_only === 1 ? provider : getJobProvider("checkpoint");
     const historySummary = compaction.context;
     // Now the window: from the seam the checkpoint actually reached, so
     // nothing sits in neither (windowStartIndex bounds the failure case).
@@ -1929,7 +1955,7 @@ export async function createAskVaenyxMessage(
       (!vision || (vision.provider === provider.id && !vision.effort &&
         (!vision.model || vision.model === (pinned ? settingsRow?.model_name : assigned?.primary?.model))));
     let recentPhotoIds: string[] = [];
-    if (options?.dataDirectory && !visionRefused) {
+    if (!clip && options?.dataDirectory && !visionRefused) {
       const dataDirectory = options.dataDirectory;
       const recentPhotoSet = options.imageId
         ? { first: options.imageId, extras: extraImageIds }
@@ -2189,7 +2215,7 @@ export async function createAskVaenyxMessage(
     if (
       options?.dataDirectory &&
       options?.secretsDirectory &&
-      getImageEngineStatus(options.secretsDirectory).connected
+      !clip && getImageEngineStatus(options.secretsDirectory).connected
     ) {
       // The classifier that already judges every message (routine / task /
       // create) now judges draw too, and sends its verdict here as
@@ -2260,11 +2286,12 @@ export async function createAskVaenyxMessage(
     }
 
     options?.onStatus?.("answering");
-    const level = assigned?.primary?.effort;
+    const level = clipPin ? undefined : assigned?.primary?.effort;
     let reasoningStarted = false;
     const chatLevel = job === "text" && !localOnly ? settingsRow?.reasoning_effort : undefined;
     const sendOptions = {
       conversation: true,
+      ...(clip ? { clip } : {}),
       onDelta: !search && options?.onDelta
         ? (delta: string) => {
             streamed += delta;
@@ -2295,7 +2322,7 @@ export async function createAskVaenyxMessage(
     try {
       result = await provider.sendChat(history, contextWithPhoto, {
         ...sendOptions,
-        ...(!localOnly && pinned && settingsRow?.model_name ? { model: settingsRow.model_name } : {}),
+        ...(!localOnly && (pinned || clipPin) && settingsRow?.model_name ? { model: settingsRow.model_name } : {}),
       });
     } catch (error) {
       // THE OWNER'S OWN STAND-IN, and only when the main model could not
@@ -2307,7 +2334,7 @@ export async function createAskVaenyxMessage(
       //     is that nothing leaves this machine, and a cloud stand-in would
       //     break it silently, the one thing a backup must never do;
       //   • the backup is not the model that just failed.
-      const chatBackup = !streamed && !reasoningStarted && assigned
+      const chatBackup = !clip && !streamed && !reasoningStarted && assigned
         ? approvedBackup(job, assigned, error, sendOptions) : null;
       const standIn = chatBackup ? getModelRegistry().get(chatBackup.provider) : null;
       if (!standIn || !chatBackup) throw error;
@@ -2363,6 +2390,7 @@ export async function createAskVaenyxMessage(
     const partial = streamed.trim();
     assistantContent = partial
       ? `${partial}\n\n_(stopped)_`
+      : error instanceof ClipError ? (/[一-鿿]/.test(trimmedContent) ? error.zh : error.en)
       : getAskVaenyxFailureMessage(
           error,
           /[一-鿿]/.test(trimmedContent) ? "zh" : "en",
@@ -2554,7 +2582,7 @@ export async function createAskVaenyxMessage(
   // UPDATE only lands while the title is still the derived one — an Owner
   // rename, or a routine-named chat, is never overwritten. Low effort on
   // purpose: this is a label, not an answer.
-  if (firstExchange && !buttonReply && assistantStatus === "completed") {
+  if (!clip && firstExchange && !buttonReply && assistantStatus === "completed") {
     const derivedTitle = titleFromMessage(trimmedContent);
     void (async () => {
       try {
@@ -2620,7 +2648,7 @@ export async function createAskVaenyxMessage(
   // Project auto-summary cadence (spec §7): count this completed round and,
   // when due, rewrite the project's automatic instruction Document in the
   // background. The reply is already stored — this can never affect the chat.
-  if (assistantStatus === "completed") {
+  if (!clip && assistantStatus === "completed") {
     try {
       noteProjectRoundCompleted(
         database,

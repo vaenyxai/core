@@ -426,6 +426,7 @@ export const StructuredQuestionPartSchema = Type.Object(
 
 export const AskVaenyxMessageSchema = Type.Object(
   {
+    clipKind: Type.Optional(Type.Union([Type.Literal("audio"), Type.Literal("video")])),
     id: Type.String(),
     conversationId: Type.String(),
     role: Type.Union([Type.Literal("owner"), Type.Literal("assistant")]),
@@ -548,6 +549,11 @@ export const CreateAskVaenyxConversationRequestSchema = Type.Object(
 
 export const CreateAskVaenyxMessageRequestSchema = Type.Object(
   {
+    clip: Type.Optional(Type.Object({
+      seconds: Type.Number({ exclusiveMinimum: 0, maximum: 120 }),
+      pcm: Type.Optional(Type.String({ minLength: 4, maxLength: 7680000 })),
+      frames: Type.Array(Type.String({ minLength: 307200, maxLength: 307200 }), { maxItems: 24 }),
+    }, { additionalProperties: false })),
     // minLength 0: a photo may be the whole message — the server refuses
     // empty-and-no-photo itself, with a clearer answer than a schema 400.
     content: Type.String({ minLength: 0, maxLength: 10_000 }),

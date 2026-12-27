@@ -4854,6 +4854,7 @@ export async function registerGatewayRoutes(
       if (!owner) {
         return reply.code(401).send({ error: "Owner login required." });
       }
+      if (request.body.clip) return reply.code(400).send({ error: "Clips require regular chat." });
       if (!request.body.content.trim()) {
         return reply.code(400).send({ error: "A message is required." });
       }
@@ -4981,6 +4982,7 @@ export async function registerGatewayRoutes(
   }>(
     "/v1/ask-vaenyx/conversations/:id/messages",
     {
+      bodyLimit: 16 * 1024 * 1024,
       schema: {
         params: Type.Object(
           { id: Type.String({ minLength: 1 }) },
@@ -5013,6 +5015,7 @@ export async function registerGatewayRoutes(
           owner.id,
           request.body.content,
           {
+            ...(request.body.clip ? { clip: request.body.clip } : {}),
             ...(request.body.clientMessageId ? { clientMessageId: request.body.clientMessageId } : {}),
             ...(request.body.webSearch ? { webSearch: true } : {}),
             secretsDirectory: context.config.secretsDirectory,
@@ -5065,6 +5068,7 @@ export async function registerGatewayRoutes(
   }>(
     "/v1/ask-vaenyx/conversations/:id/messages/stream",
     {
+      bodyLimit: 16 * 1024 * 1024,
       schema: {
         params: Type.Object(
           { id: Type.String({ minLength: 1 }) },
@@ -5105,6 +5109,7 @@ export async function registerGatewayRoutes(
             request.body.content,
             {
               ...options,
+              ...(request.body.clip ? { clip: request.body.clip } : {}),
               ...(request.body.clientMessageId
                 ? { clientMessageId: request.body.clientMessageId }
                 : {}),
@@ -5662,6 +5667,7 @@ export async function registerGatewayRoutes(
         return reply.code(401).send({ error: "Owner login required." });
       }
 
+      if (request.body.clip) return reply.code(400).send({ error: "Clips require regular chat." });
       if (!request.body.content.trim()) {
         return reply.code(400).send({ error: "Task message is required." });
       }
@@ -5759,6 +5765,7 @@ export async function registerGatewayRoutes(
         return reply.code(401).send({ error: "Owner login required." });
       }
 
+      if (request.body.clip) return reply.code(400).send({ error: "Clips require regular chat." });
       if (!request.body.content.trim()) {
         return reply.code(400).send({ error: "Task message is required." });
       }

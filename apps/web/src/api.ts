@@ -1015,6 +1015,7 @@ async function streamMessageRequest(
   // saved as a Routine; the reply points at the draft (or asks one question).
   saveAsRoutine?: boolean,
   webSearch?: boolean,
+  clip?: import("@vaenyx/contracts").CreateAskVaenyxMessageRequest["clip"],
 ): Promise<CreateAskVaenyxMessageResponse> {
   const response = await fetch(path, {
     method: "POST",
@@ -1036,6 +1037,7 @@ async function streamMessageRequest(
         ? { extraImageIds }
         : {}),
       ...(webSearch ? { webSearch: true } : {}),
+      ...(clip ? { clip } : {}),
       ...(saveAsRoutine ? { saveAsRoutine: true } : {}),
       ...(imagePrompt ? { imagePrompt } : {}),
       ...(annotate ? { annotate: true } : {}),
@@ -1139,6 +1141,7 @@ export function streamAskVaenyxMessage(
   extraImageIds?: string[],
   saveAsRoutine?: boolean,
   webSearch?: boolean,
+  clip?: import("@vaenyx/contracts").CreateAskVaenyxMessageRequest["clip"],
 ): Promise<CreateAskVaenyxMessageResponse> {
   return streamMessageRequest(
     `/v1/ask-vaenyx/conversations/${conversationId}/messages/stream`,
@@ -1157,6 +1160,7 @@ export function streamAskVaenyxMessage(
     extraImageIds,
     saveAsRoutine,
     webSearch,
+    clip,
   );
 }
 

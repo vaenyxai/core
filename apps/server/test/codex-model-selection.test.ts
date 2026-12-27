@@ -53,12 +53,16 @@ vi.mock("node:child_process", async () => {
           queueMicrotask(() => {
             if (message.method === "initialize")
               send({ id: message.id, result: {} });
+            if (message.method === "account/read")
+              send({ id: message.id, result: { account: { type: "chatgpt" } } });
+            if (message.method === "model/list")
+              send({ id: message.id, result: { data: [{ model, inputModalities: ["text", "image"] }] } });
             if (message.method === "thread/start") {
               model =
                 wire.echoedModel ?? message.params.model ?? "account-default";
               send({
                 id: message.id,
-                result: { model, thread: { id: "synthetic-thread" } },
+                result: { model, modelProvider: "openai", thread: { id: "synthetic-thread" } },
               });
             }
             if (message.method === "turn/start") {
@@ -121,6 +125,13 @@ afterEach(() => {
 });
 
 describe("selected model reaches Codex on every transport", () => {
+  it("never submits a clip to a model without advertised audio support", async () => {
+    await expect(new CodexProvider({model:"visual-only"}).sendChat(message, undefined, {
+      conversation:true, allowWeb:false, clip:{seconds:1,pcm:Buffer.alloc(48000).toString("base64"),frames:[]},
+    })).rejects.toThrow("required media inputs");
+    expect(wire.requests.some(request => request.method === "turn/start")).toBe(false);
+  });
+
   it("passes only explicit tool results and page targets to the task checkpoint", async () => {
     const source = { url: "https://example.org/article" };
     wire.searchItems.push(
