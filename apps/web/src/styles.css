@@ -1600,10 +1600,7 @@ textarea::placeholder {
    pile of unrelated announcements (Oskar, 2026-07-30). Note the explicit sizes
    on every input: the global rule is `input { height: 46px; width: 100% }`,
    which turns a checkbox into a large grey square. */
-/* What one call costs (copy pack N5). It sits above the switches because that
-   is where the decision is made, so it has to be readable without being the
-   loudest thing on the card: boxed and set faint, so the eye takes it as a note
-   and comes back to it when the question actually arises. */
+/* Persistent cost notice below the assignments (N5). */
 .capability-cost {
   margin: var(--space-3) 0 0;
   padding: var(--space-3);

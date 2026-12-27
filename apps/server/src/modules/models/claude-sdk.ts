@@ -72,11 +72,13 @@ export type SdkAssistantBlock =
 export type SdkMessage =
   | {
       type: "assistant";
+      error?: string;
       message: { content: SdkAssistantBlock[]; model?: string };
     }
   | {
       type: "result";
       subtype: "success";
+      is_error?: boolean;
       result: string;
       modelUsage?: Record<string, unknown>;
     }

@@ -599,8 +599,8 @@ Read this inside the app: **Settings → Manual**.
 
 - **Connection** opens first in **Settings → AI Settings**. It has three groups. Open **1 · Subscription → Account** for ChatGPT or Claude. Under **2 · API**, choose **Add API Provider** or **Manage Key**. Under **3 · Local Model**, connect a local server or download a voice. Adding or removing connections does not assign models.
 - **Assign** groups tasks under **General**, **Media** and **Files**. Each task shows its assignments. Press **Change** or **Choose** beside **Primary** or **Secondary**. Pick Subscription, API or Local Models, then the provider and model. **Test & Save** runs that choice alone. Cancellation and failed tests leave your saved selection in place. To remove a secondary, select **Change → Clear**.
-- **Follows Main** tracks your main selection. Web Search and Read Documents share the Text pair and have separate tool checks. Local Files manages folder access.
-- In **Assign**, choose **Change** on a model, then pick a supported provider. **Find New Models** opens its catalogue, testing and archive controls in place.
+- **Follows Main** tracks your main selection. Web Search and Read Documents share the Text pair and have separate tool checks. Under **Local Files**, use **Choose Folder** to browse or **Add Path** to enter a folder path.
+- In **Assign**, choose **Change** on a model, then pick a supported provider. **Find New Models** opens its catalogue, testing and archive controls in place. **Back To Selection** returns to the same assignment without changing it.
 - **App Relay** — Press **Generate And Copy Code**. Paste it into your app and choose **Connect Vaenyx**.
 - **Test** uses just the selected side, including for voice input and output.
   A failed test does not call the other side. Windows OCR, Qwen3-VL and local
@@ -724,7 +724,7 @@ Read this inside the app: **Settings → Manual**.
     exactly like anything you type into a chat; if that model is a cloud one,
     they leave this machine. Vaenyx opens the file, never the model, it reads
     nothing until you name a folder, and no app key can ever be given this.
-- **What one call costs** — on the card, above the switches. Vaenyx charges
+- **What one call costs** — at the bottom of **Assign**. Vaenyx charges
   nothing and never will; what gets spent is your own model connection. A
   **subscription you already pay for** (ChatGPT via Codex CLI, Claude) costs
   nothing extra per call — you are using the allowance you already bought, and it
@@ -1161,7 +1161,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.58-dev** · last updated 2026-12-27.
+Manual for **v0.4.14.59-dev** · last updated 2026-12-27.
 Keep this file up to date whenever a feature changes.
 
 

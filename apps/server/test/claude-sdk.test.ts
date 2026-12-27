@@ -5,11 +5,12 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import fsPromises from "node:fs/promises";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { npmRunner } from "../src/modules/core/component-install.js";
 import { bundledClaudeExecutable } from "../src/modules/models/claude-login.js";
-import { mergeClaudeCatalogue, type ClaudeCatalogueModel } from "../src/modules/models/claude-subscription-provider.js";
+import { claudeSubscriptionModels, claudeTestHint, mergeClaudeCatalogue, type ClaudeCatalogueModel } from "../src/modules/models/claude-subscription-provider.js";
 import {
   CLAUDE_SDK_PACKAGE,
   CLAUDE_SDK_VERSION,
@@ -146,6 +147,42 @@ describe("the Claude subscription component", () => {
       row("claude-opus-5-6", "claude-opus-5-6"),
       row("claude-sonnet-5-6", "claude-sonnet-5-6"),
     ]);
+  });
+
+  it("keeps a returned Claude catalogue even if Windows delays directory cleanup", async () => {
+    const { dataDirectory, toolsRoot } = scratchInstance();
+    const home = join(dirname(dataDirectory), "empty-home");
+    mkdirSync(home);
+    writeFileSync(join(home, ".credentials.json"), "{}");
+    vi.stubEnv("VAENYX_CLAUDE_HOME", home);
+    setClaudeSdkToolsDirectory(dataDirectory);
+    placeComponent(toolsRoot);
+    writeFileSync(join(toolsRoot, "node_modules", ...CLAUDE_SDK_PACKAGE.split("/"), "sdk.mjs"),
+      'export const tool = () => {}, createSdkMcpServer = () => {};\n' +
+      'export const query = () => ({supportedModels: async () => [{value:"opus",displayName:"Opus"}]});');
+    const cleanup = vi.spyOn(fsPromises, "rm").mockRejectedValueOnce(new Error("EPERM"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const models = await claudeSubscriptionModels(join(dirname(dataDirectory),"no-secrets"));
+      expect(models.map(m=>m.id)).toEqual(["opus"]);
+      expect(cleanup).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({maxRetries:5}));
+      expect(warn).toHaveBeenCalledWith("Claude catalogue temporary directory cleanup failed.");
+    } finally {
+      const jail = cleanup.mock.calls[0]?.[0];
+      cleanup.mockRestore();
+      warn.mockRestore();
+      vi.unstubAllEnvs();
+      if (typeof jail === "string" && dirname(jail) === join(tmpdir(),"vaenyx-claude-jail"))
+        rmSync(jail,{recursive:true,force:true});
+    }
+  });
+
+  it("suggests Claude sign-in only for known authentication failures", () => {
+    const hint = (code: string) => claudeTestHint(new Error("MODEL_PROVIDER_ERROR:claude-sub:" + code),"en");
+    expect(hint("authentication_failed")).toContain("Sign in");
+    expect(hint("rate_limit")).toContain("usage limit");
+    expect(hint("model_not_found")).toContain("model");
+    expect(hint("sdk:unexpected response")).toBeNull();
   });
 
   it("downloads nothing for an instance that does not use Claude", () => {

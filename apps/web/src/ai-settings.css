@@ -317,12 +317,6 @@
   gap: 6px;
 }
 .assign-shared { justify-content: space-between; }
-.ai-settings .assign-shared button, .ai-settings .assign-library > button {
-  background: transparent; border: 0; font-size: var(--fs-sm); color: var(--accent); padding: 4px 8px;
-}
-.ai-settings .assign-shared button:hover, .ai-settings .assign-library > button:hover,
-.ai-settings .assign-line .assign-actions button:hover:not(:disabled) { background: var(--bg-raised); text-decoration: underline; }
-.ai-settings .assign-shared .capability-row-test { color: var(--text-muted); }
 .assign-task > small { color: var(--text-muted); font-size: var(--fs-label); }
 .cap-group .engine-pair { margin: 0; gap: 0; }
 .cap-group .engine-side-result { line-height: 1.45; overflow-wrap: anywhere; }
@@ -334,7 +328,7 @@
   .cap-group .ai-row { grid-template-columns: minmax(0,1fr); gap: 0; }
   .assign-title { display: flex; align-items: center; justify-content: space-between; padding: 0; }
 }
-.assign-library .model-card-actions {justify-content:flex-start; margin:4px 0}
+.assign-library .model-card-actions {margin:4px 0}
 .assign-library .picker {min-width:0; flex:1 1 200px}
 .ai-settings .engine-pair .engine-pair-side {gap:2px;grid-template-columns:minmax(0,1fr)}
 .ai-settings .assign-line {gap:8px; min-height:44px}
@@ -345,11 +339,6 @@
   min-height:44px; padding:5px 11px; font-size:.9rem; border-radius:12px; background:transparent; border:1px solid var(--border); color:var(--text); cursor:pointer;
 }
 .ai-settings .assign-actions button.assign-save {background:var(--accent);color:var(--on-accent,#201916)}
-.ai-settings .assign-line .assign-actions button {border:0; padding:4px 8px; color:var(--accent)}
-.ai-settings .assign-line .assign-actions .capability-row-test {color:var(--text-muted)}
-.assign-actions button:hover:not(:disabled) {background:var(--bg-raised); border-color:var(--accent)}
-.assign-actions button:disabled {opacity:.5;cursor:default}
-.assign-actions button:active:not(:disabled) {transform:scale(.97)}
 .assign-editor {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center}
 .assign-path,.assign-editor label,.assign-editor small[role] {grid-column:1/-1}
 .assign-editor .assign-actions {grid-column:2}
@@ -373,4 +362,62 @@
   .assign-line > span {grid-area:2/1;font-size:var(--fs-sm)}
   .assign-line .assign-actions {grid-area:1/2/3/3}
   .assign-path .picker {flex-basis:100%}
+}
+
+/* Consistent action sizes and press feedback across the three AI tabs. */
+.ai-settings :is(button, summary):not(:disabled):active {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  filter: brightness(1.16);
+}
+#engines :is(.assign-shared, .assign-actions, .assign-library, .assign-folders) button:not(.picker-button,.picker-option,.assign-save) {
+  min-height: 44px;
+  padding: 5px 12px;
+  border: 1px solid color-mix(in srgb, var(--text) 23%, transparent);
+  background: transparent;
+  color: var(--text);
+  border-radius: 9px;
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  width: auto;
+  height: auto;
+}
+#engines :is(.assign-shared, .assign-actions, .assign-library, .assign-folders) button:not(.assign-save):hover:enabled {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+#engines button:disabled { opacity: .48; }
+#engines .assign-line .assign-actions button { min-width: 74px; }
+#engines .assign-line .assign-actions button:last-child { min-width: 88px; }
+#engines .assign-actions { gap: 6px; }
+#engines .assign-line { padding-block: 2px; }
+#engines .assign-shared { justify-content: flex-end; }
+.assign-shared > span { margin-right: auto; }
+#engines .assign-shared .door-copy { margin-right: auto; }
+#engines .assign-shared .capability-row-test { min-width: 74px; }
+.assign-folders {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+  border: 0; padding: 6px 0; margin: 0; min-width: 0;
+}
+.assign-folders :is(.door-list,.folder-suggestions) { margin: 0; gap: 6px; min-width: 0; }
+.assign-folders .folder-suggestions:empty { display: none; }
+.assign-folders .door-list form { width: 100%; flex-wrap: wrap; }
+.assign-folders .door-list input { min-width: 0; height: 44px; flex: 1 1 130px; }
+.assign-folders .door-chip { max-width: 100%; }
+.finder-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.finder-bar strong { margin-right: auto; font-size: var(--fs-sm); }
+.assign-editor:has(.assign-library[data-open=true]) > :not(.assign-library),
+.engine-pair:has(.assign-library[data-open=true]) + .assignment-extras { display: none; }
+.assign-library .model-card-actions { justify-content: flex-end; }
+.assign-library [role=status] p { margin: 4px 0; font-size: var(--fs-sm); }
+@media(min-width: 900px) {
+  .assign-editor:has(.assign-library[data-open=false]) .assign-path { grid-column: 1; }
+  .assign-library[data-open=false] { grid-column: 2; }
+  .assign-path .picker { flex-basis: 100px; }
+}
+@media(max-width: 600px) {
+  #engines .assign-line .assign-actions button { min-width: 48px; padding-inline: 7px; }
+  #engines .assign-line .assign-actions button:last-child { min-width: 68px; }
+  .assign-library .picker { flex-basis: 100%; }
+  .assign-folders .door-list { max-width: 100%; }
 }

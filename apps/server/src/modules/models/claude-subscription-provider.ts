@@ -16,6 +16,7 @@
 // turn only, and a jail working directory that contains nothing.
 import { randomUUID } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
+import fsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -463,6 +464,45 @@ export function mergeClaudeCatalogue(
   return [...models.values()];
 }
 
+// Windows can hold the child process's working directory after abort().
+// Retry asynchronously. A cleanup failure must never replace the SDK result.
+async function releaseCatalogueDirectory(path: string) {
+  try {
+    await fsPromises.rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  } catch {
+    console.warn("Claude catalogue temporary directory cleanup failed.");
+  }
+}
+
+// Use only documented failure categories. Never expose SDK payloads or stderr.
+export function claudeTestHint(error: unknown, lang: "en" | "zh"): string | null {
+  if (!(error instanceof Error)) return null;
+  const code = error.message;
+  const zh = lang === "zh";
+  switch (code) {
+    case "RELAY_NOT_SIGNED_IN:claude-cli":
+    case "MODEL_PROVIDER_ERROR:claude-sub:not-connected":
+    case "MODEL_PROVIDER_ERROR:claude-sub:authentication_failed":
+      return zh ? "请在「连接 → Claude → 账号」重新登录。" : "Sign in again under Connection → Claude → Account.";
+    case "CLAUDE_SDK_NOT_INSTALLED":
+    case "MODEL_PROVIDER_ERROR:claude-sub:component-missing":
+      return zh ? "Claude 组件不可用，请检查「连接 → Claude」。" : "Claude component unavailable. Check Connection → Claude.";
+    case "MODEL_PROVIDER_ERROR:claude-sub:rate_limit":
+      return zh ? "Claude 已限流，请稍后重试。" : "Claude reached a usage limit. Try again later.";
+    case "MODEL_PROVIDER_ERROR:claude-sub:billing_error":
+      return zh ? "请在 Claude 检查订阅状态。" : "Check the subscription status in Claude.";
+    case "MODEL_PROVIDER_ERROR:claude-sub:model_not_found":
+      return zh ? "Claude 找不到这个型号。请点「找新型号」核对。" : "Claude could not find this model. Check Find New Models.";
+    case "MODEL_PROVIDER_ERROR:claude-sub:verification_required":
+      return zh ? "请先在 Claude 完成账号验证。" : "Complete account verification in Claude.";
+    case "MODEL_PROVIDER_ERROR:claude-sub:overloaded":
+    case "MODEL_PROVIDER_ERROR:claude-sub:server_error":
+      return zh ? "Claude 暂时不可用，请稍后重试。" : "Claude is temporarily unavailable. Try again later.";
+    default:
+      return null;
+  }
+}
+
 async function readClaudeCatalogue(
   sdk: ClaudeSdk,
   token: string | null,
@@ -515,7 +555,7 @@ async function readClaudeCatalogue(
     // No user input was sent. Close the directory-only session.
     clearTimeout(timer);
     abort.abort();
-    rmSync(jail, { recursive: true, force: true });
+    await releaseCatalogueDirectory(jail);
   }
 }
 
@@ -758,9 +798,11 @@ export class ClaudeSubscriptionProvider implements ModelProvider {
       // not throw away a finished briefing (Oskar, 2026-07-30): the run that
       // hit the cap had already written the whole thing and the Owner got
       // "could not complete" three times instead.
+      let assistantError: string | undefined;
       let written = "";
       for await (const message of stream) {
         if (message.type === "assistant") {
+          assistantError = message.error;
           if (message.message.model) answeredBy = message.message.model;
           for (const block of message.message.content) {
             // Whether it really looked something up, for the chip the Owner sees.
@@ -792,8 +834,10 @@ export class ClaudeSubscriptionProvider implements ModelProvider {
               ? { output: usage.output_tokens }
               : {}),
           });
-          if (message.subtype === "success") {
+          if (message.subtype === "success" && !message.is_error) {
             answer = message.result;
+          } else if (assistantError && /^[a-z_]{1,40}$/.test(assistantError)) {
+            throw new Error("MODEL_PROVIDER_ERROR:claude-sub:" + assistantError);
           } else if (
             message.subtype === "error_max_turns" &&
             written.trim().length > 40

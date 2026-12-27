@@ -806,7 +806,7 @@ import {
   runRelay,
   writeRelayConfig,
 } from "../core/relay.js";
-import { claudeSubscriptionModels } from "../models/claude-subscription-provider.js";
+import { claudeSubscriptionModels, claudeTestHint } from "../models/claude-subscription-provider.js";
 import {
   readChatTestRecord,
   writeChatTestRecord,
@@ -903,7 +903,9 @@ function getForgeTestFailure(error: unknown) {
 }
 
 function getChatTestFailure(error: unknown) {
-  return ownerSafeErrorText(error, "model-response", pushLanguage());
+  const failure = ownerSafeErrorText(error, "model-response", pushLanguage());
+  const hint = claudeTestHint(error, pushLanguage());
+  return hint ? { ...failure, text: hint + " · " + failure.ownerError.diagnosticId } : failure;
 }
 
 function isLiveDataPrompt(prompt: string): boolean {
@@ -2618,6 +2620,10 @@ export async function registerGatewayRoutes(
         };
       } catch (error) {
         request.log.warn({ err: error }, "model catalogue unavailable");
+        if (request.params.id === "claude-sub") {
+          return reply.code(503).send({ error: claudeTestHint(error, pushLanguage()) ??
+            (pushLanguage() === "zh" ? "无法读取 Claude 型号。请重试，或直接测试已选型号。" : "Could not load Claude models. Retry or test the current model.") });
+        }
         return reply.code(503).send({
           error:
             error instanceof ModelCatalogueUnavailableError
@@ -16154,6 +16160,7 @@ export async function registerGatewayRoutes(
           [{ role: "owner", content: prompt }],
           undefined,
           {
+            ...(providerId === "claude-sub" ? { allowWeb: false } : {}),
             ...(requestedModel ? { model: requestedModel } : {}),
             ...(requestedEffort ? { reasoningEffort: requestedEffort } : {}),
           },

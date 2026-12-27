@@ -175,6 +175,17 @@ test("AI settings separate assignments, provider management and personal app acc
   await page.locator("#engines").screenshot({path:info.outputPath("cap-panel.png"), scale:"css"});
   await expect(page.locator(".assign-line:visible")).toHaveCount(14);
   await expect(row("chat").getByRole("button",{name:"Change"})).toHaveCount(2);
+  await expect(page.locator("#engines > :last-child")).toHaveClass("capability-cost");
+  const files = row("fetching");
+  await expect(files.getByRole("button",{name:"Choose Folder"})).toBeVisible();
+  const pathButton=files.locator(".door-add");
+  await expect(pathButton).toHaveText("Add Path");
+  await expect(row("chat").getByRole("button",{name:"Change"}).first()).toHaveCSS("border-top-style","solid");
+  await pathButton.scrollIntoViewIfNeeded();
+  await page.screenshot({path:info.outputPath("files-desktop.png"),scale:"css"});
+  await pathButton.click();
+  await expect(files.getByRole("textbox")).toBeVisible();
+  await files.getByRole("textbox").blur();
   const speaking = row("speaking").getByRole("switch");
   await speaking.click();
   await expect(speaking).not.toBeChecked();
@@ -225,6 +236,11 @@ test("AI settings separate assignments, provider management and personal app acc
   const library = row("chat").locator(".assign-library");
   await library.getByRole("button",{name:"Find New Models"}).click();
   await expect(library).toContainText("sample-new");
+  await expect(row("chat").getByRole("button",{name:"Test & Save"})).toHaveCount(0);
+  await alignTabs();
+  await page.screenshot({path:info.outputPath("finder-desktop.png"), scale:"css"});
+  await button("Back To Selection").click();
+  await expect(row("chat").getByRole("button",{name:"Test & Save"})).toBeVisible();
   await row("chat").getByRole("button",{name:"Cancel",exact:true}).click();
   await expect(library).toHaveCount(0);
   const created = await page.request.post(

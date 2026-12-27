@@ -14736,8 +14736,13 @@ function CapabilitiesPanel({
           ...(choice.model ? { model: choice.model } : {}),
         });
         const exact = choice.provider === "codex" || (choice.provider==="claude-sub" && choice.model?.startsWith("claude-"));
+        const reported = answer.model?.replace(/\[1m\]$/, "");
+        const requested = choice.model?.replace(/\[1m\]$/, "");
+        // Claude can report a versioned ID for a family alias, e.g. opus[1m].
+        const sameFamily = choice.provider === "claude-sub" && requested &&
+          /^(opus|sonnet|haiku)$/.test(requested) && reported?.startsWith("claude-" + requested + "-");
         const mismatch = answer.provider !== choice.provider ||
-          (choice.model && (exact || answer.model) && answer.model?.replace(/\[1m\]$/,"") !== choice.model.replace(/\[1m\]$/,""));
+          (requested && (exact || reported) && reported !== requested && !sameFamily);
         const accepted = answer.status === "passed" && !mismatch && answer.output?.trim().toUpperCase()==="PONG";
         result = {
           status: accepted ? "ok" : "failed",
@@ -15489,7 +15494,10 @@ function CapabilitiesPanel({
   // The server is the one that decides: it resolves the path, follows any
   // links and refuses what it will not take, so the screen shows what was
   // really stored rather than what was typed.
+  const [savingFolders, setSavingFolders] = useState(false);
   async function saveFolders(next: string[]) {
+    if (savingFolders) return;
+    setSavingFolders(true);
     setFolderErrors([]);
     try {
       const result = await updateCapabilityFolders(next, lang);
@@ -15507,6 +15515,8 @@ function CapabilitiesPanel({
             ? "这些文件夹没能存下来。"
             : "Could not save the folders.",
       ]);
+    } finally {
+      setSavingFolders(false);
     }
   }
 
@@ -15514,6 +15524,7 @@ function CapabilitiesPanel({
     return taskControls({
       settings: (
         <>
+          <fieldset className="assign-folders" disabled={savingFolders} aria-label={zh?"授权文件夹":"Allowed Folders"}>
           {/* One click per folder this machine really has. Typing an absolute
               path from memory is the step a household member cannot do — the
               Owner's own first try was a folder that did not exist. */}
@@ -15523,7 +15534,7 @@ function CapabilitiesPanel({
               onClick={() => setPickingFolder(true)}
               type="button"
             >
-              {lang === "zh" ? "浏览…" : "Browse…"}
+              {lang === "zh" ? "选择文件夹" : "Choose Folder"}
             </button>
           </div>
           {pickingFolder ? (
@@ -15554,7 +15565,8 @@ function CapabilitiesPanel({
             </div>
           ) : null}
           <DoorList
-            addLabel={lang === "zh" ? "加上" : "Add"}
+            showLabel
+            addLabel={lang === "zh" ? "添加路径" : "Add Path"}
             draft={folderDraft}
             items={folders}
             onChange={(next) => void saveFolders(next)}
@@ -15565,6 +15577,8 @@ function CapabilitiesPanel({
             }
             setDraft={setFolderDraft}
           />
+          </fieldset>
+          {savingFolders && <small role="status">{zh ? "保存中…" : "Saving…"}</small>}
           {folderErrors.map((line) => (
             <p className="form-error" key={line}>
               {line}
@@ -15706,26 +15720,6 @@ function CapabilitiesPanel({
     // "engines" because that is the value already parked in localStorage by
     // installed copies; renaming it would strand every pending jump.
     <section className="settings-card" id="engines">
-      {/* N5 — the answer to "what does one call cost", which the app could not
-          give anywhere except in the title of a Test button. Above the switches
-          because that is where somebody is deciding whether to switch one on,
-          and persistent rather than behind a press: burying the answer one tap
-          deep is the same as not having it. No prices — those are the
-          provider's, they go stale, and a stale number of ours is worse than
-          none. */}
-      <div className="capability-cost">
-        <p className="drawer-head">{t("legal.notice.capability.cost.title")}</p>
-        {/* The WORDS are the copy pack's, verbatim (N5 — legal strings are
-            never reworded here); only the PRESENTATION changed: each agreed
-            paragraph is one dot instead of one wall (Oskar, 2026-08-31). */}
-        <ul className="settings-dots">
-          {t("legal.notice.capability.cost")
-            .split("\n\n")
-            .map((paragraph) => (
-              <li key={paragraph.slice(0, 24)}>{paragraph}</li>
-            ))}
-        </ul>
-      </div>
       {/* N1/N2 — said once, before the capability is used, and both buttons are
           real: "Switch it off" really switches it off, so this is a decision
           rather than a wall to click past. Closing it without answering records
@@ -15833,6 +15827,19 @@ function CapabilitiesPanel({
           </div>
         </section>
       ))}
+      <div className="capability-cost">
+        <p className="drawer-head">{t("legal.notice.capability.cost.title")}</p>
+        {/* The WORDS are the copy pack's, verbatim (N5 — legal strings are
+            never reworded here); only the PRESENTATION changed: each agreed
+            paragraph is one dot instead of one wall (Oskar, 2026-08-31). */}
+        <ul className="settings-dots">
+          {t("legal.notice.capability.cost")
+            .split("\n\n")
+            .map((paragraph) => (
+              <li key={paragraph.slice(0, 24)}>{paragraph}</li>
+            ))}
+        </ul>
+      </div>
     </section>
   );
 }
@@ -16026,7 +16033,7 @@ function AssignCatalogue({provider}:{provider:ModelProviderInfo}) {
             onClick={() => void archiveModel(provider, selected)}
             type="button"
           >
-            {zh ? "归档" : "Archive"}
+            {state.archiving ? (zh ? "归档中…" : "Archiving…") : (zh ? "归档" : "Archive")}
           </button>
         )}
         </> : null}
@@ -16127,15 +16134,23 @@ function AssignCatalogue({provider}:{provider:ModelProviderInfo}) {
     );
   }
   const state = finderState(provider.id);
-  return <div className="assign-library">
-    <button type="button" className="door-copy" disabled={state.loading || !!state.testing || !!state.archiving}
-      onClick={()=>void findModels(provider)}>
-      {state.loading ? (zh ? "查找中…" : "Checking…") : (zh ? "找新型号" : "Find New Models")}
-    </button>
+  const busy = state.loading || !!state.testing || !!state.archiving;
+  return <div className="assign-library" data-open={state.open} aria-busy={busy}>
+    <div className="finder-bar">
+      {state.open && <strong>{provider.name}</strong>}
+      <button type="button" disabled={busy} onClick={()=>void findModels(provider)}>
+        {state.loading ? (zh ? "查找中…" : "Finding…") : state.open ?
+          (zh ? "重试" : "Refresh") : (zh ? "找新型号" : "Find New Models")}
+      </button>
+      {state.open && <button type="button" disabled={busy}
+        onClick={()=>patchFinder(provider.id,{open:false,manual:false})}>
+        {zh ? "返回选择" : "Back To Selection"}
+      </button>}
+    </div>
     {state.open && <>
       <small>{[costBadge(provider.id,lang),dataFactsBadge(provider.id,lang)].filter(Boolean).join(" · ")}</small>
-      <div className="model-card-actions">{finderControls(provider)}</div>
-      {finderStatus(provider)}
+      {!state.loading && <div className="model-card-actions">{finderControls(provider)}</div>}
+      <div role="status">{finderStatus(provider)}</div>
     </>}
   </div>;
 }
@@ -18384,7 +18399,16 @@ function SettingsPanel({
   }, [activeTab, aiPage]);
 
   return (
-    <div className={activeTab === "ai" ? "settings-layout ai-settings" : "settings-layout"}>
+    <div className={activeTab === "ai" ? "settings-layout ai-settings" : "settings-layout"}
+      onClickCapture={activeTab === "ai" ? event => {
+        const control = event.target instanceof Element ? event.target.closest("button:enabled,summary") : null;
+        if (!control || !control.animate) return;
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        control.animate([
+          { boxShadow: "inset 0 0 0 2px var(--accent)", ...(reduce ? {} : { transform: "scale(.97)" }) },
+          { boxShadow: "inset 0 0 0 0 transparent", ...(reduce ? {} : { transform: "scale(1)" }) },
+        ], { duration: 280, easing: "ease-out" });
+      } : undefined}>
       <nav aria-label="Settings sections" className="library-subtabs">
         <button
           className={activeTab === "user" ? "active" : ""}

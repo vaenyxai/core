@@ -1193,7 +1193,7 @@ wrong about what happened. One shape, filled in at each site:
 The Owner asked "what does one call cost" and the app had no answer anywhere
 except the per-press line on each Test button. It belongs where somebody is
 deciding whether to switch something on, so it sits on the Capabilities card,
-above the switches.
+below the assignment rows.
 
 **No prices, ever.** F6 already records what happens when a model states
 somebody else's pricing in our interface. A number of ours would be worse: it is
@@ -1219,7 +1219,7 @@ service on the strength of it gets a bill. What is stateable without a number is
   完全不花钱 —— 本机语音、打开这台机器上的文件、以及任何本地模型 —— 因为它们就在这里跑。
 
   这里不写价格。价格是服务商的,会变,而我们写下的一个过期数字比不写更糟。只有服务商自己的价格页面是准的。"
-- **Behaviour:** Persistent on the Capabilities card, above the rows. States
+- **Behaviour:** Persistent on the Capabilities card, below the rows. States
   categories, never amounts, and never a comparison between providers — a
   cheapest-provider claim is a pricing statement wearing a different hat.
   Clause 3.4 is satisfied in both halves: Vaenyx charges nothing (stated), and
@@ -1254,7 +1254,7 @@ service on the strength of it gets a bill. What is stateable without a number is
 | `legal.consent.flywheel.settingsNote` | Settings → Sharing | Persistent |
 | `legal.notice.settings.legalLinks` | Settings → About / Legal | Persistent |
 | `legal.notice.methodToken.feedback` | Method Token `sendFeedback` toggle | Point-of-action + on-demand |
-| `legal.notice.capability.cost` | Capabilities card, above the switches | Persistent |
+| `legal.notice.capability.cost` | Capabilities card, below the rows | Persistent |
 | `legal.notice.capability.web` | First time Web is on / first visit to the card | One-time, both buttons real |
 | `legal.notice.capability.fetching` | First time Fetching is switched on | One-time, both buttons real |
 | `legal.consent.capability.wanted` | Publish refused for an unbuilt capability | Gated, every time, never pre-selected |
