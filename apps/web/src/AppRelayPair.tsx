@@ -260,48 +260,42 @@ export function AppRelayPair({
       )}
       <div className="pair-rows">
         {apps.map((p) => (
-          <details
-            key={p.id}
-            className="door-app"
-            onToggle={(e) => {
-              if (!e.currentTarget.open && confirm === p.id && !busy)
-                setConfirm("");
-            }}
-          >
-            <summary className="door-app-head">
-              <span
-                className={enabled && p.enabled ? "pair-dot" : "pair-dot off"}
-              />
-              <span>
-                {p.displayName || p.name}
-                {p.displayName && p.name !== p.displayName && (
-                  <small>{p.name}</small>
-                )}
-              </span>
-              {data?.legacy.includes(p.id) && (
-                <small>{t("旧连接", "Previous")}</small>
-              )}
-            </summary>
-            <div className="pair-tools">
-              {confirm !== p.id && (
-                <RelayLabel
-                  disabled={busy}
-                  zh={zh}
-                  profile={p}
-                  onChange={(name) =>
-                    setApps((rows) =>
-                      rows.map((r) =>
-                        r.id === p.id
-                          ? { ...r, displayName: name ?? undefined }
-                          : r,
-                      ),
-                    )
-                  }
-                />
-              )}
-              {disconnect(p.id, t("断开连接", "Disconnect"))}
-            </div>
-          </details>
+          <div className="pair-row" key={p.id}>
+            <span
+              role="img"
+              aria-label={[
+                enabled && p.enabled
+                  ? t("已启用", "Enabled")
+                  : t("已停用", "Disabled"),
+                data?.legacy.includes(p.id)
+                  ? t("旧连接", "Legacy connection")
+                  : t("新连接", "Paired connection"),
+              ].join(" · ")}
+              title={
+                data?.legacy.includes(p.id)
+                  ? t("旧连接", "Legacy connection")
+                  : t("新连接", "Paired connection")
+              }
+              className={enabled && p.enabled ? "pair-dot" : "pair-dot off"}
+              data-legacy={data?.legacy.includes(p.id)}
+            />
+            <RelayLabel
+              disabled={busy}
+              zh={zh}
+              profile={p}
+              confirming={confirm === p.id}
+              disconnect={disconnect(p.id, t("断开连接", "Disconnect"))}
+              onChange={(name) =>
+                setApps((rows) =>
+                  rows.map((r) =>
+                    r.id === p.id
+                      ? { ...r, displayName: name ?? undefined }
+                      : r,
+                  ),
+                )
+              }
+            />
+          </div>
         ))}
       </div>
       {data &&

@@ -185,7 +185,13 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(button("Copy Computer Number")).toHaveCount(0);
   await expect(page.getByRole("combobox",{name:"Choose App"})).toHaveCount(0);
   await expect(button("Generate And Copy Code")).toBeEnabled();
-  await page.locator(".door-app-head").first().click();
+  const name = page.locator(".pair-name");
+  const editor = page.getByRole("textbox", { name: "Vaenyx Display Name" });
+  const panel = page.locator(".pair-rows");
+  const url = page.url();
+  await expect(name).toHaveText("Sample Mail");
+  await expect(panel.locator("summary")).toHaveCount(0);
+  await expect(panel.getByRole("button")).toHaveCount(2);
   const tools = page.locator(".pair-tools");
   await expect(tools).not.toContainText("Registered Name");
   const rename = button("Rename");
@@ -195,8 +201,22 @@ test("AI settings separate assignments, provider management and personal app acc
   await disconnect.click();
   await expect(button("Confirm Disconnect")).toBeVisible();
   await tools.getByRole("button", { name: "Cancel", exact:true }).click();
+  const height = (await panel.boundingBox()).height;
+  const left = (await name.boundingBox()).x;
   await rename.click();
-  await page.locator(".ai-label input").fill("Work Mail");
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveValue("Sample Mail");
+  expect((await editor.boundingBox()).x).toBe(left);
+  expect((await panel.boundingBox()).height).toBe(height);
+  await expect(panel.getByRole("button")).toHaveCount(2);
+  await editor.fill("Discard");
+  await editor.press("Escape");
+  await expect(name).toHaveText("Sample Mail");
+  await expect(rename).toBeFocused();
+  await rename.click();
+  await editor.fill(" ");
+  await expect(button("Save")).toBeDisabled();
+  await editor.fill("Work Mail");
   await expect(disconnect).toBeHidden();
   const refresh = button("Refresh Apps");
   const listPath = "**/v1/app-profiles";
@@ -211,21 +231,31 @@ test("AI settings separate assignments, provider management and personal app acc
   release();
   await expect(page.getByText("Could not refresh apps. Try again.")).toBeVisible();
   await expect(refresh).toBeEnabled();
-  await expect(page.locator(".ai-label input")).toHaveValue("Work Mail");
+  await expect(editor).toHaveValue("Work Mail");
   await refresh.click();
   await expect(button("Refreshed")).toBeVisible();
   await expect(page.getByText("Could not refresh apps. Try again.")).toHaveCount(0);
   await button("Capabilities").click();
   await button("App Relay").click();
-  await expect(page.locator(".ai-label input")).toHaveValue("Work Mail");
-  await page
-    .locator(".ai-label")
-    .getByRole("button", { name: "Save", exact: true })
-    .click();
-  await expect(page.locator(".door-app-head")).toContainText("Work Mail");
+  await expect(editor).toHaveValue("Work Mail");
+  await button("Save").click();
+  await expect(name).toHaveText("Work Mail");
+  await expect(rename).toBeFocused();
+  expect((await panel.boundingBox()).height).toBe(height);
+  await expect(page).toHaveURL(url);
   await page.reload();
-  await expect(page.locator(".door-app-head")).toContainText("Work Mail");
-  await expect(page.locator(".door-app-head")).toContainText("Sample Mail");
+  await expect(name).toHaveText("Work Mail");
+  await expect(name).toHaveAttribute("title", /Sample Mail/);
+  await rename.click();
+  await editor.fill("Second name");
+  await editor.press("Enter");
+  await expect(name).toHaveText("Second name");
+  await rename.click();
+  await editor.clear();
+  await expect(editor).toHaveAttribute("placeholder","Sample Mail");
+  await button("Save").click();
+  await expect(name).toHaveText("Sample Mail");
+  await page.route("**/v1/app-profiles/pair", route => route.fulfill({json: {legacy:["notes"],tested:[]}}), {times:1});
   await json("app-profiles", [
     {
       kind: "relay",
@@ -238,14 +268,23 @@ test("AI settings separate assignments, provider management and personal app acc
     { kind: "relay", id: "notes", name: "Notes", enabled: true },
   ]);
   await button("Refresh Apps").click();
-  await page.getByText("example.test · 12345678", { exact: true }).click();
-  await expect(button("Disconnect")).toBeVisible();
+  await expect(name.first()).toHaveText("example.test · 12345678");
+  await expect(panel.getByRole("button")).toHaveCount(6);
+  await expect(panel).not.toContainText("Previous");
+  await expect(panel.getByRole("img", {name:/Legacy connection/})).toHaveCount(1);
+  await expect(panel.getByRole("img", {name:/Paired connection/})).toHaveCount(2);
   await expect(page.locator(".pair-count")).toHaveText("3");
   await expect(button("Refreshed")).toBeVisible();
   await expect(refresh).toBeVisible();
   await page.mouse.move(0,0);
   await page.screenshot({ path: info.outputPath("desktop.png") });
   await page.locator(".ai-apps").screenshot({ path: info.outputPath("relay-panel.png") });
+  await rename.first().click();
+  await editor.fill("Work Mail");
+  await page.mouse.move(0,0);
+  await page.locator(".ai-apps").screenshot({path:info.outputPath("relay-edit.png")});
+  await button("Cancel").click();
+  await expect(name.first()).toHaveText("example.test · 12345678");
   await expect(button("Manage Providers")).toHaveCount(0);
   await expect(page.locator(".door-key-row")).toHaveCount(0);
   await page
@@ -253,6 +292,13 @@ test("AI settings separate assignments, provider management and personal app acc
     .screenshot({ path: info.outputPath("apps.png") });
   for (const width of [390, 320]) {
     await page.setViewportSize({ width, height: 800 });
+    await button("App Relay").click();
+    const mobileHeight = (await panel.boundingBox()).height;
+    await rename.first().click();
+    await expect(editor).toBeVisible();
+    expect((await panel.boundingBox()).height).toBe(mobileHeight);
+    expect(await panel.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
+    await button("Cancel").click();
     for (const tab of ["App Relay", "Models", "Capabilities"]) {
       await button(tab).click();
       if (tab === "Capabilities")
@@ -271,8 +317,8 @@ test("AI settings separate assignments, provider management and personal app acc
     }
   }
   expect(errors).toEqual([]);
-  expect(calls).toHaveLength(1);
-  expect(calls[0]).toMatch(/display-name$/);
+  expect(calls).toHaveLength(3);
+  for (const path of calls) expect(path).toMatch(/display-name$/);
 
   // Change only Text and test the exact choice, never a real subscription.
   let textChoice;

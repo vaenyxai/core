@@ -31,13 +31,6 @@
   line-height: 1.4;
   font-size: var(--fs-sm);
 }
-.pair-box .door-app-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 44px;
-  cursor: pointer;
-}
 .ai-apps > .ai-relay-head {
   max-width: 560px;
   margin: 0 auto;
@@ -55,50 +48,80 @@
 .pair-box .pair-rows:empty {
   display: none;
 }
-.ai-apps .pair-rows .door-app {
-  padding: 0 12px;
-  border: 0;
-  margin: 0;
-  border-radius: 0;
-  background: transparent;
+.pair-row,
+.pair-line {
+  display: grid;
+  align-items: center;
+  min-width: 0;
+  gap: 0 8px;
 }
-.ai-apps .pair-rows .door-app + .door-app {
+.pair-row {
+  grid-template-columns: 10px minmax(0, 1fr);
+  padding: 0 8px 0 12px;
+}
+.pair-row + .pair-row {
   border-top: 1px solid #8884;
 }
-.ai-apps .pair-rows .door-app-head {
-  padding: 0;
-  flex-wrap: nowrap;
-  gap: 9px;
-  line-height: 1.25;
-  font-size: 15px;
+.pair-line {
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin: 0;
+  font-size: var(--fs-base);
 }
-.ai-apps .pair-rows .door-app-head > span:nth-child(2) {
+.pair-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pair-input {
+  width: 100%;
   min-width: 0;
-  flex: 1;
+  box-sizing: border-box;
+  height: var(--tap-min);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  box-shadow: inset 0 -2px var(--accent);
 }
-.ai-apps .pair-rows .door-app-head > small {
-  flex: none;
+.ai-settings .pair-row .pair-input:focus-visible {
+  outline: none;
+  box-shadow: inset 0 -2px #efb09b;
 }
-.ai-apps .pair-rows .door-app-head > span small {
-  display: none;
+.pair-line [role="alert"] {
+  grid-column: 1 / -1;
+  padding: 0 0 6px;
 }
-.ai-apps .pair-rows .door-app[open] > summary > span small {
-  display: block;
+.pair-tools {
+  display: flex;
+  gap: 4px;
+  align-items: center;
 }
-.pair-box small {
-  display: block;
-  font-size: 0.82em;
-  opacity: 0.75;
+.pair-tools .pair-actions {
+  flex-wrap: nowrap;
+}
+.pair-tools > button {
+  color: var(--accent);
+}
+.pair-tools .pair-save {
+  color: #efb09b;
+  font-weight: 600;
+}
+.pair-tools .pair-save:disabled {
+  opacity: 0.55;
 }
 .pair-dot {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #4fbd9f;
-  flex: none;
+  color: #4fbd9f;
+  background: currentColor;
 }
 .pair-dot.off {
-  background: #888;
+  color: #888;
+}
+.pair-dot[data-legacy="true"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px currentColor;
 }
 .pair-actions {
   display: flex;
@@ -128,7 +151,7 @@
   cursor: default;
 }
 .ai-apps .pair-box .door-copy:enabled:hover,
-.ai-apps .pair-rows .door-app:has(.door-app-head:hover) {
+.pair-row:focus-within {
   background: var(--accent-soft);
 }
 .ai-apps .pair-box [role="alert"] {
@@ -160,62 +183,11 @@
   .pair-refresh[aria-busy="true"] svg {
     animation: pair-turn 0.8s linear infinite;
   }
-  .pair-rows .door-app-head::after {
-    transition: transform 140ms ease-out;
-  }
-}
-.ai-apps .pair-rows .door-app[open] {
-  background: color-mix(in srgb, var(--accent-soft) 55%, transparent);
-}
-.pair-tools,
-.pair-tools form {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0 4px;
-  min-width: 0;
-}
-.pair-tools {
-  padding: 0 0 3px 12px;
-}
-.pair-tools .ai-label:has(form) {
-  flex: 1 1 100%;
-  min-width: 0;
-}
-.pair-tools .ai-label:has(form) + .pair-actions {
-  display: none;
-}
-.pair-tools label {
-  flex: 1 1 160px;
-  min-width: 0;
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-}
-.pair-tools .door-add-input {
-  display: block;
-  margin: 4px 0;
-  width: 100%;
-  box-sizing: border-box;
-  min-height: var(--tap-min);
-  color: var(--text);
-}
-.pair-tools .pair-actions,
-.ai-label {
-  max-width: 100%;
-}
-.pair-tools .ai-label > button {
-  color: var(--accent);
-}
-.pair-tools .pair-actions button:first-child {
-  color: var(--err);
 }
 .pair-box [role="status"] {
   font-size: var(--fs-base);
 }
 @media (max-width: 480px) {
-  .pair-tools {
-    padding-left: 0;
-  }
   .ai-apps .pair-box .ai-relay-head h3 {
     font-size: var(--fs-md);
   }
@@ -223,33 +195,27 @@
     font-size: var(--fs-label);
     padding: 4px 6px;
   }
-  .ai-apps .pair-rows .door-app {
-    padding-inline: 8px;
-  }
-  .pair-tools label {
-    flex-basis: 100%;
-  }
 }
-
-/* Browsers without a styleable details body retain the stacked toolbar. */
-@supports selector(details::details-content) {
-  @container (min-width: 480px) {
-    .ai-apps .door-app[open]:not(:has(form)) {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: center;
-    }
-    .ai-apps .door-app[open]:not(:has(form))::details-content {
-      display: block;
-      grid-column: 2;
-      grid-row: 1;
-    }
-    .ai-apps .door-app[open]:not(:has(form)) > summary {
-      grid-column: 1;
-      grid-row: 1;
-    }
-    .ai-apps .door-app[open]:not(:has(form)) .pair-tools {
-      padding: 0 0 0 6px;
-    }
+@container (max-width: 420px) {
+  .pair-row {
+    padding-inline: 7px 3px;
+    column-gap: 6px;
+  }
+  .pair-line {
+    column-gap: 3px;
+  }
+  .pair-tools {
+    gap: 0;
+  }
+  .pair-tools .pair-actions {
+    gap: 0;
+  }
+  .pair-line .pair-input {
+    font-size: 16px;
+  }
+  .ai-apps .pair-box .pair-tools .door-copy {
+    min-width: 44px;
+    padding-inline: 4px;
+    font-size: var(--fs-label);
   }
 }

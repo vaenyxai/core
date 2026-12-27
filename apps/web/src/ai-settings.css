@@ -277,34 +277,9 @@
 .ai-connect .phone-qr {
   max-width: 100%;
 }
-.ai-apps .door-app-head {
-  align-items: center;
-  cursor: pointer;
-}
-.ai-apps .door-app > summary::before {
-  content: none;
-}
-.ai-apps .door-app-head::after {
-  content: "›";
-  margin-left: auto;
-  color: var(--accent);
-  font-size: 20px;
-}
-.ai-apps .door-app[open] > .door-app-head::after {
-  transform: rotate(90deg);
-}
 .ai-original {
   flex-basis: 100%;
   order: 2;
-}
-.ai-apps .door-app {
-  padding: 8px 14px;
-}
-.ai-apps .door-app-head strong {
-  overflow-wrap: anywhere;
-}
-.ai-apps .door-app-actions {
-  justify-content: flex-end;
 }
 .ai-settings .door-add-input {
   min-width: 0;
@@ -401,14 +376,5 @@
   .ai-connect .door-address button {
     max-width: 100%;
     white-space: normal;
-  }
-  .ai-settings .door-app-head {
-    gap: 5px;
-  }
-  .ai-apps .door-app-head strong {
-    flex-basis: 100%;
-  }
-  .ai-apps .door-app {
-    padding: 8px;
   }
 }
