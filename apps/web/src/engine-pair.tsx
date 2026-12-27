@@ -13,6 +13,7 @@ import {
 import { useI18n } from "./i18n";
 import { Picker, type PickerOption } from "./picker";
 import { effortChoices, effortOptions, type Effort } from "./thinking-level";
+import { newestModels } from "./model-order";
 import { useModelDiscovery } from "./model-discovery";
 import { showErrorToast } from "./toast";
 
@@ -68,7 +69,7 @@ export function EnginePairPicker({
   locked: boolean;
 }) {
   const zh = useI18n().lang === "zh";
-  const { pairs, saved, catalogue, refresh, levels, loadLevels } = useAssignments();
+  const { pairs, saved, catalogue, refresh, revision, directories, loadLevels } = useAssignments();
   const discovery = useModelDiscovery();
   const pair = pairs[slot];
   const [edit, setEdit] = useState<Side | null>(null);
@@ -198,9 +199,16 @@ export function EnginePairPicker({
   }
   // Never parse display labels or send a composite ID to a provider.
   const optionKey = (id: string, level?: Effort) => JSON.stringify([id, level]);
+  const directory = directories[revision + ":" + provider]?.result;
+  const levels = directory ? { [provider]: directory.efforts ?? [] } : {};
   const levelMissing = !!effort && !!levels[provider] &&
     !effortChoices(provider, model, levels).includes(effort);
-  const menu = choices.flatMap(({value: id, label, disabled}) => {
+  const archived = new Set(catalogue?.archived?.[provider] ?? []);
+  const ordered = [
+    ...newestModels(choices.filter(c => !archived.has(c.value)), c => c.value),
+    ...newestModels(choices.filter(c => archived.has(c.value)), c => c.value),
+  ];
+  const menu = ordered.flatMap(({value: id, label, disabled}) => {
     const tiers = id === DEFAULT_MODEL ? [] : effortChoices(provider, id, levels);
     const variants: (Effort | undefined)[] = [undefined, ...tiers];
     if (id === model && effort && !tiers.includes(effort)) variants.push(effort);
@@ -233,7 +241,7 @@ export function EnginePairPicker({
   const disabled = busy || locked || !!finder?.busy;
   function pick(id: string, pinned?: string, level?: Effort) {
     setEffort(level);
-    if (kind(id) === "subscription" && connected.includes(id) && !levels[id]) {
+    if (kind(id) === "subscription" && connected.includes(id) && !directories[revision + ":" + id]?.result) {
       void loadLevels(id).catch(() => undefined);
     }
     setProvider(id);
@@ -411,10 +419,10 @@ export function EnginePairPicker({
                         : "Not set on Main"}
                   </small>
                 )}
-                {draft && (
+                {(draft || finder?.status) && (
                   <small>
                     {options
-                      .find((p) => p.value === draft.provider)
+                      .find((p) => p.value === draft?.provider)
                       ?.label.split(" · ")
                       .slice(1)
                       .join(" · ")}

@@ -24,7 +24,7 @@ const manualId = /^[a-zA-Z0-9._:/-]{1,120}$/;
 // the server can admit or restore a model. Discovery never writes an assignment.
 export function useModelDiscovery() {
   const zh = useI18n().lang === "zh";
-  const { catalogue, pairs, revision, reloadCatalogue, loadLevels } = useAssignments();
+  const { catalogue, pairs, directories, revision, reloadCatalogue, loadLevels } = useAssignments();
   const [byProvider, setByProvider] = useState<Record<string, Discovery>>({});
 
   return function discovery(
@@ -46,8 +46,10 @@ export function useModelDiscovery() {
         (choice) => choice?.provider === provider && choice.model === current,
       ),
     );
-    const candidates = (state.found ?? []).filter(
-      (id) => !known.includes(id) && !archived.includes(id),
+    const directory = directories[key];
+    const found = [...new Set([...(state.found ?? []), ...(directory?.result?.models ?? [])])];
+    const candidates = found.filter(
+      id => id && id !== enterId && id !== "__default__" && !known.includes(id) && !archived.includes(id),
     );
     const restoring = archived.includes(current) && !known.includes(current);
     const candidate = candidates.includes(current) || restoring;
@@ -58,7 +60,9 @@ export function useModelDiscovery() {
     const selection = JSON.stringify([current, effort]);
     const open = state.found !== undefined || !!state.error;
     const failure =
-      (!state.errorModel || state.errorModel === selection) && state.error;
+      ((!state.errorModel || state.errorModel === selection) && state.error) ||
+      (directory?.error !== undefined && (directory.error ||
+        (zh ? "目录读取失败，请点找新型号重试。" : "Catalogue unavailable. Retry Find New Models.")));
     const patch = (changes: Partial<Discovery>) =>
       setByProvider((prev) => ({
         ...prev,
@@ -78,9 +82,7 @@ export function useModelDiscovery() {
           const { models } = await loadLevels(provider, true);
           // A shorter refresh must not drop the draft or duplicate saved IDs.
           patch({
-            found: [...new Set([...(state.found ?? []), ...models])].filter(
-              (id) => id && id !== enterId && id !== "__default__",
-            ),
+            found: [...new Set([...found, ...models])],
           });
           return;
         }
@@ -161,10 +163,10 @@ export function useModelDiscovery() {
         <button
           className="assign-library"
           type="button"
-          disabled={disabled}
+          disabled={disabled || directory?.loading}
           onClick={() => void run("find")}
         >
-          {state.pending === "find"
+          {state.pending === "find" || directory?.loading
             ? zh
               ? "查找中…"
               : "Finding…"
@@ -173,10 +175,12 @@ export function useModelDiscovery() {
               : "Find New Models"}
         </button>
       ),
-      status: open && (
+      status: (open || !!directory) && (
         <span role="status" className="discovery-status">
           {" · "}
-          {failure ? (
+          {directory?.loading ? (
+            zh ? "正在读取型号…" : "Loading models…"
+          ) : failure ? (
             <span className="form-error">{failure}</span>
           ) : state.tested === selection && test?.status === "ok" && test.effort === effort && added ? (
             "✓ " +
@@ -185,6 +189,8 @@ export function useModelDiscovery() {
             (test.model ?? current) +
             " · " +
             new Date(test.timestamp).toLocaleTimeString()
+          ) : directory?.result?.models.length === 0 ? (
+            zh ? "目录为空，请点找新型号重试。" : "Empty catalogue. Retry Find New Models."
           ) : candidates.length ? (
             zh ? (
               "型号列表新增 " + candidates.length + " 个候选"

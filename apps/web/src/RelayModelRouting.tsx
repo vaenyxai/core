@@ -1,3 +1,4 @@
+import { newestModels } from "./model-order";
 import { useEffect, useState } from "react";
 import {
   fetchAppRelayRouting,
@@ -182,7 +183,7 @@ export function RelayModelRouting({
           }}
         >
           <option value="">{zh ? "选择型号" : "Choose Model"}</option>
-          {models.map((m) => (
+          {newestModels(models, m => m.id).map((m) => (
             <option value={m.id} key={m.id} disabled={!m.selectable}>
               {m.display_name || m.id}
             </option>

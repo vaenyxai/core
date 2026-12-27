@@ -1,3 +1,4 @@
+import { newestModels } from "./model-order";
 import { AppRelayPair } from "./AppRelayPair";
 import { silentRecording } from "./voice-silence";
 import { RelayUsage } from "./RelayUsage.js";
@@ -7183,7 +7184,7 @@ function AskVaenyxPanel({
           if (!active) return;
           const next: Record<string, string[]> = {};
           for (const [provider, entries] of Object.entries(result.adopted)) {
-            next[provider] = entries.map((entry) => entry.id);
+            next[provider] = newestModels(entries, entry => entry.id).map(entry => entry.id);
           }
           setAdoptedModels(next);
         })

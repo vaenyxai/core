@@ -27,9 +27,10 @@ const slots = [
   "ocr",
 ];
 type Pairs = Record<string, EnginePairValue | null | undefined>;
+type Directory = { result?: ProviderCatalogue; loading?: boolean; error?: string };
 const Assignments = createContext<{
   pairs: Pairs;
-  levels: Record<string, NonNullable<ProviderCatalogue["efforts"]>>;
+  directories: Record<string, Directory>;
   loadLevels: (provider: string, refresh?: boolean) => Promise<ProviderCatalogue>;
   reloadCatalogue: () => Promise<AdoptedModelsValue>;
   revision: number;
@@ -57,19 +58,26 @@ export function AiAssignments({
   const [retry, setRetry] = useState(0);
   // All open assignment rows share the same subscription catalogue. A refresh
   // replaces levels, never a model selection or a test result.
-  const [levels, setLevels] = useState<Record<string, NonNullable<ProviderCatalogue["efforts"]>>>({});
+  const [directories, setDirectories] = useState<Record<string, Directory>>({});
   const lookups = useRef(new Map<string, Promise<ProviderCatalogue>>());
   function loadLevels(provider: string, refresh = false) {
     if (provider !== "codex" && provider !== "claude-sub") return fetchProviderModels(provider);
     const key = revision + ":" + provider;
     const previous = lookups.current.get(key);
-    if (previous && !refresh) return previous;
+    if (previous && (!refresh || directories[key]?.loading)) return previous;
+    const patch = (update: Directory) => setDirectories(old => ({
+      ...old, [key]: { ...old[key], ...update },
+    }));
+    patch({ loading: true, error: undefined });
     const request = fetchProviderModels(provider).then(result => {
       if (lookups.current.get(key) === request)
-        setLevels(old => ({ ...old, [provider]: result.efforts ?? [] }));
+        patch({ result, loading: false });
       return result;
     }).catch(error => {
-      if (lookups.current.get(key) === request) lookups.current.delete(key);
+      if (lookups.current.get(key) === request) {
+        lookups.current.delete(key);
+        patch({ loading: false, error: error instanceof Error ? error.message : "" });
+      }
       throw error;
     });
     lookups.current.set(key, request);
@@ -111,7 +119,7 @@ export function AiAssignments({
   }
   return (
     <Assignments.Provider
-      value={{ pairs, levels, loadLevels, revision, reloadCatalogue, catalogue: catalogueData, saved, refresh: () => setRetry((n) => n + 1) }}
+      value={{ pairs, directories, loadLevels, revision, reloadCatalogue, catalogue: catalogueData, saved, refresh: () => setRetry((n) => n + 1) }}
     >
       {children}
     </Assignments.Provider>
