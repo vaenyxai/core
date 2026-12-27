@@ -592,14 +592,21 @@ test("AI settings separate assignments, provider management and personal app acc
   let textChoice, secondChoice;
   const probes = [];
   const schedule = row("schedule-news-one");
-  let webDraft;
-  await page.route("**/v1/capability-test/web?*", r=>{
+  await expect(schedule.getByRole("button",{name:"Test",exact:true}).first()).toHaveAttribute("title",/internet/);
+  let webDraft, releaseSearch;
+  const pendingSearch = new Promise(resolve => { releaseSearch = resolve; });
+  await page.route("**/v1/capability-test/web?*", async r=>{
+    await pendingSearch;
     webDraft=r.request().postDataJSON().draft;
     return r.fulfill({json:{status:"ok",engine:"Claude",detail:"Live search · time.is"}});
   });
   const webSide = row("web").locator('[data-side="backup"]');
   await webSide.getByRole("button",{name:"Change"}).click();
   await button("Test Only").click();
+  await expect(button("Searching…")).toBeDisabled();
+  await expect(button("Cancel")).toBeDisabled();
+  await expect(webSide).not.toContainText("Enable this task");
+  releaseSearch();
   await expect(webSide).toContainText("time.is");
   expect(webDraft).toMatchObject({provider:"claude-sub",model:"claude-opus"});
   await button("Cancel").click();

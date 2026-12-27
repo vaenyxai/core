@@ -14535,8 +14535,8 @@ const CAPABILITY_NAMES: Record<string, string> = {
 // the browser, which is why they have a cost line like the rest.
 const TEST_COST: Record<string, { en: string; zh: string }> = {
   text: {
-    en: "Sends one short line through the Text row exactly as it stands — the selected model. One small request.",
-    zh: "按文字行现在的账号和型号发一句很短的话。一次很小的请求。",
+    en: "Sends one short text sample to the selected model.",
+    zh: "用所选模型测试一句简短的文字。",
   },
   hearing: {
     en: "Records three seconds from this device's microphone and sends it to the engine on this row. Say anything — what comes back is what it heard. The recording is not kept.",
@@ -14681,6 +14681,10 @@ function CapabilitiesPanel({
   // Primary line and the Backup line each carry a Test, and the side named
   // runs alone — a tick never comes from the other side standing in. Results
   // are keyed by row and side and painted green or red right under the line.
+  function searchProbe(id: string, provider: string) {
+    return (["manual", "scheduled", "survey"].includes(id) || id.startsWith("schedule-")) &&
+      ["codex", "claude-sub"].includes(provider);
+  }
   function assignmentProps(id:string) {
     return { locked: testing !== null || global?.[id] === false,
       connected: providers.filter(p => p.connected).map(p => p.id),
@@ -14692,7 +14696,7 @@ function CapabilitiesPanel({
       if (!choice) return null;
       const key = engineTestKey(id, which, choice);
       const running = testing === key;
-      const cost = TEST_COST[id] ?? TEST_COST.text;
+      const cost = searchProbe(id, choice.provider) ? TEST_COST.web : TEST_COST[id] ?? TEST_COST.text;
       return (
         <button
           className="capability-row-test"
@@ -14741,7 +14745,7 @@ function CapabilitiesPanel({
     try {
       let result: CapabilityTestResult;
       const research = ["manual","scheduled","survey"].includes(id) || id.startsWith("schedule-");
-      if (research && ["codex","claude-sub"].includes(choice.provider)) {
+      if (searchProbe(id, choice.provider)) {
         result = await runCapabilityTest("web", zh ? "zh" : "en", which, undefined, choice, id);
       } else if ((isTextJob(id) && id !== "reading" && id !== "web") || id.startsWith("schedule-") || id === "relaySubscription") {
         // One short line through this side exactly as it stands.
@@ -14768,7 +14772,9 @@ function CapabilitiesPanel({
           detail: !accepted && answer.status==="passed"
             ? (mismatch ? (zh?"未能核实选择的型号或思考强度。":"Could not verify the selected model or reasoning level.") :
               (zh?"没有收到预期的 PONG。":"The response was not PONG."))
-            : answer.message,
+            : research && accepted
+              ? (zh ? "仅验证文字回复，未测试联网搜索。" : "Text reply only. Live search was not tested.")
+              : answer.message,
         };
       } else if (id === "speaking") {
         result = await testSpeakingHere({ ...choice, side: which, draft });

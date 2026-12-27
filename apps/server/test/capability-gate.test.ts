@@ -1199,3 +1199,40 @@ it("tests, saves and reloads independent model levels without changing the live 
     await app.close();
   }
 });
+
+it("binds live research evidence to its task and refuses text-only or unconfirmed searches", async () => {
+  const { app, cookie } = await startWithOwner();
+  const post = (url: string, payload: Record<string, unknown>) =>
+    app.inject({ method: "POST", url, headers: { cookie }, payload });
+  const choice = { provider: "codex", model: "alpha", effort: "low" };
+  const save = (slot: string) => post("/v1/engines/" + slot, { which: "primary", choice });
+  const probe = (researchSlot: string) => post("/v1/capability-test/web?lang=en&side=primary", {
+    researchSlot, draft: choice,
+  });
+  let searched = false;
+  try {
+    rememberSubscriptionEfforts("codex", [{id: "alpha", efforts: ["low"]}]);
+    getModelRegistry().register({
+      id: "codex", name: "Sample", healthCheck: () => ({ok: true, detail: ""}),
+      async sendChat(_messages, _context, options) {
+        expect(options?.allowWeb).toBe(true);
+        expect(options?.reasoningEffort).toBe("low");
+        return { model: options?.model, answer: new Date().toISOString().slice(0, 10) + " https://time.is/UTC",
+          webSearchUsed: searched };
+      },
+    });
+    expect((await post("/v1/settings/chat-test", {
+      ...choice, slot: "manual", which: "primary", prompt: "PONG",
+    })).statusCode).toBe(400);
+    expect((await probe("text")).statusCode).toBe(400);
+    expect((await probe("manual")).json().status).toBe("failed");
+    expect((await save("manual")).statusCode).toBe(400);
+    searched = true;
+    expect((await probe("manual")).json().status).toBe("ok");
+    expect((await save("web")).statusCode).toBe(400);
+    expect((await save("manual")).json().primary).toEqual(choice);
+  } finally {
+    resetSubscriptionEffortsForTest();
+    await app.close();
+  }
+});

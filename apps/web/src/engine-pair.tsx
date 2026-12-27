@@ -75,6 +75,7 @@ export function EnginePairPicker({
   const [model, setModel] = useState(DEFAULT_MODEL);
   const [effort, setEffort] = useState<Effort>();
   const [busy, setBusy] = useState(false);
+  const [searching, setSearching] = useState(false);
   const [consent, setConsent] = useState(false);
   const [notice, setNotice] = useState("");
   const current = useRef("");
@@ -209,7 +210,7 @@ export function EnginePairPicker({
       ((localOnly.includes(provider) ||
         (slot === "voiceOutput" && ["local", "browser"].includes(provider))) &&
         provider !== primary));
-  const disabled = busy || locked || !!finder?.busy;
+  const disabled = busy || searching || locked || !!finder?.busy;
   function pick(id: string, pinned?: string, level?: Effort) {
     setEffort(level);
     if (kind(id) === "subscription" && connected.includes(id) && !directories[revision + ":" + id]?.result) {
@@ -413,7 +414,7 @@ export function EnginePairPicker({
                       : "Allow this remote Secondary to receive content if local processing fails. Charges may apply."}
                   </label>
                 )}
-                {locked && !busy && (
+                {locked && !busy && !searching && (
                   <small>
                     {zh
                       ? "请先开启此项并等待测试结束。"
@@ -423,9 +424,14 @@ export function EnginePairPicker({
                 <div className="assign-actions">
                   {finder?.archive}
                   {slot === "web" && draft && (
-                    <button type="button" disabled={disabled || locked || levelMissing || duplicate}
-                      onClick={() => void probe(side, draft)}>
-                      {zh ? "仅测试" : "Test Only"}
+                    <button type="button" disabled={disabled || levelMissing || duplicate}
+                      aria-busy={searching}
+                      onClick={async () => {
+                        setSearching(true);
+                        try { await probe(side, draft); }
+                        finally { setSearching(false); }
+                      }}>
+                      {searching ? (zh ? "搜索中…" : "Searching…") : (zh ? "仅测试" : "Test Only")}
                     </button>
                   )}
                   {side === "backup" && (choice) && (
@@ -470,7 +476,7 @@ export function EnginePairPicker({
                   </button>}
                   <button
                     type="button"
-                    disabled={busy || !!finder?.busy}
+                    disabled={busy || searching || !!finder?.busy}
                     onClick={() => {
                       setEdit(null);
                       setNotice("");
