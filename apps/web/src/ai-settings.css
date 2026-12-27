@@ -77,12 +77,6 @@
 .ai-settings .capability-cost .settings-dots li {
   margin: 0;
 }
-.ai-rows {
-  margin: 12px 0;
-}
-.ai-row {
-  border-bottom: 1px solid var(--border);
-}
 .ai-settings .ai-switch,
 .ai-always {
   display: flex;
@@ -286,7 +280,6 @@
 
 @media (min-width: 721px) {
   .ai-settings > .library-subtabs { margin-bottom: 0; }
-  .ai-settings #engines { padding-block: 10px; }
   .ai-settings #engines .settings-dots { gap: 2px; }
 }
 /* Assign uses one set of columns for the summary and its inline editor. */
@@ -295,43 +288,29 @@
   --change-width: 90px;
   --test-width: 90px;
   --role-width: 76px;
-  padding: 8px 16px 12px;
-  border-radius: var(--r-lg);
+  padding: 0;
+  border: 0;
+  background: transparent;
   container: assign / inline-size;
 }
 #engines .capability-cost { margin: 12px 0 0; padding: 9px 12px; }
-.cap-group { min-width: 0; font-size: var(--fs-base); line-height: 1.3; }
-.cap-group + .cap-group { margin-top: 8px; }
-.cap-heading h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  padding: 6px 0;
-  border-bottom: 2px solid var(--border);
-  font-size: var(--fs-base);
-  font-weight: 600;
-  color: var(--text);
-}
-.cap-heading h3 span {
+.assign-list {
   display: grid;
-  place-items: center;
-  width: 25px;
-  height: 25px;
-  border-radius: 7px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: var(--fs-sm);
+  gap: 8px;
+  font-size: var(--fs-base);
+  line-height: 1.3;
 }
-.cap-group .ai-rows { margin: 0; }
-.cap-group .ai-row {
+.assign-list .ai-row {
+  min-width: 0;
   display: grid;
   grid-template-columns: 122px minmax(0, 1fr);
   gap: 10px;
   align-items: start;
-  padding: 8px 0;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  border-radius: var(--r-md);
+  background: var(--bg-raised);
 }
-.cap-group .ai-row:last-child { border-bottom: 0; }
 .assign-title { display: grid; align-content: start; padding-top: 5px; gap: 2px; }
 .assign-title > strong { font-weight: 600; }
 .ai-settings .assign-title .ai-always { justify-content: flex-start; }
@@ -352,12 +331,12 @@
   overflow-wrap: anywhere;
 }
 .assign-source { display: block; margin-top: 1px; }
-.cap-group .engine-pair { margin: 0; gap: 6px; }
-.cap-group .engine-pair-side { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-.cap-group .engine-side-result { line-height: 1.4; overflow-wrap: anywhere; }
-.cap-group .engine-pair-result { min-width: 0; margin: 0 0 0 calc(var(--role-width) + var(--action-gap)); }
-.cap-group .engine-pair-under { padding-left: calc(var(--role-width) + var(--action-gap)); }
-.cap-group .engine-pair-under summary { font-size: var(--fs-sm); color: var(--accent); line-height: var(--tap-min); }
+.assign-list .engine-pair { margin: 0; gap: 6px; }
+.assign-list .engine-pair-side { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.assign-list .engine-side-result { line-height: 1.4; overflow-wrap: anywhere; }
+.assign-list .engine-pair-result { min-width: 0; margin: 0 0 0 calc(var(--role-width) + var(--action-gap)); }
+.assign-list .engine-pair-under { padding-left: calc(var(--role-width) + var(--action-gap)); }
+.assign-list .engine-pair-under summary { font-size: var(--fs-sm); color: var(--accent); line-height: var(--tap-min); }
 .engine-pair:not(:has(.assign-editor)) + .assignment-extras { display: none; }
 .assign-line {
   display: grid;
@@ -450,13 +429,13 @@
 
 /* Size to the settings panel, which also changes with the sidebar width. */
 @container assign (max-width: 740px) {
-  .cap-group .ai-row { grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .assign-list .ai-row { grid-template-columns: minmax(0, 1fr); gap: 5px; }
   .assign-title { display: flex; align-items: center; justify-content: space-between; padding: 0; }
   .assign-title .ai-always { min-width: 0; }
   .ai-settings .assign-title .ai-switch { margin-block: 0; }
 }
 @container assign (max-width: 600px) {
-  .cap-group { --action-gap: 6px; --change-width: 72px; --test-width: 68px; }
+  .assign-list { --action-gap: 6px; --change-width: 72px; --test-width: 68px; }
   .assign-path { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .assign-editor .picker-menu { width: 100%; }
   .assign-editor .assign-actions, .assign-editor > small { grid-column: 1/-1; }
@@ -465,7 +444,7 @@
   .assign-line strong { grid-area: 1/1; font-size: var(--fs-label); }
   .assign-line > span { grid-area: 2/1; font-size: var(--fs-sm); }
   .assign-line .assign-actions { grid-area: 1/2/3/3; }
-  .cap-group .engine-pair-result, .cap-group .engine-pair-under { margin-left: 0; padding-left: 0; }
+  .assign-list .engine-pair-result, .assign-list .engine-pair-under { margin-left: 0; padding-left: 0; }
   .assign-folders .door-list { max-width: 100%; }
 }
 @container assign (max-width: 420px) {
@@ -474,8 +453,8 @@
   #engines .assign-editor .assign-actions button.assign-clear { width: 58px; }
   .assign-line > span { grid-area: 2/1/3/3; }
   .assign-line .assign-actions { grid-area: 1/2; }
-  .cap-group .engine-pair { gap: 10px; }
+  .assign-list .engine-pair { gap: 10px; }
 }
 @media (max-width: 720px) {
-  .ai-settings #engines { padding: 6px 10px; }
+  .assign-list .ai-row { padding: 8px 10px; }
 }

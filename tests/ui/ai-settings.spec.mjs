@@ -159,11 +159,15 @@ test("AI settings separate assignments, provider management and personal app acc
   await page
     .locator(".ai-settings")
     .screenshot({ path: info.outputPath("capabilities.png") });
-  await expect(page.locator(".cap-heading h3")).toHaveText(["1 General","2 Media","3 Files"]);
-  expect(await page.locator(".cap-group").evaluateAll(groups => groups.map(group =>
-    Array.from(group.querySelectorAll(".ai-row"), row => row.id.replace("capability-block-", ""))))).toEqual([
-    ["chat","text","web"], ["hearing","speaking","vision","drawing","ocr"], ["reading","fetching"],
+  const cards = page.locator(".assign-list > .ai-row");
+  await expect(page.locator(".cap-heading")).toHaveCount(0);
+  expect(await cards.evaluateAll(rows => rows.map(row => row.id.replace("capability-block-", "")))).toEqual([
+    "text", "web", "hearing", "speaking", "vision", "drawing", "ocr", "reading", "fetching", "chat",
   ]);
+  for (const card of await cards.all()) {
+    await expect(card).toHaveCSS("border-top-style", "solid");
+    await expect(card).toHaveCSS("border-bottom-style", "solid");
+  }
   await page.mouse.move(0,0);
   const tabs = page.locator(".ai-tabs");
   const tabTop = () => tabs.evaluate(el => Math.round(el.getBoundingClientRect().top));
@@ -662,7 +666,7 @@ test("AI settings separate assignments, provider management and personal app acc
   expect(calls.filter(p => p.startsWith("/v1/engines/"))).toEqual(Array(2).fill("/v1/engines/text"));
   await page.setViewportSize({width:1440,height:960});
   await page.mouse.move(0,0);
-  await page.locator(".cap-group").first().screenshot({path:info.outputPath("cap-edit.png")});
+  await row("chat").screenshot({path:info.outputPath("cap-edit.png")});
 
   const vision = row("vision").locator('[data-side="backup"]');
   await vision.getByRole("button",{name:"Choose"}).click();

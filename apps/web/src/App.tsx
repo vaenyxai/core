@@ -15777,26 +15777,28 @@ function CapabilitiesPanel({
             : "The switches could not be read, so they cannot be changed right now. The setup on each row still works."}
         </p>
       ) : null}
-      {[
-        { title: zh ? "日常" : "General", ids: ["web"] },
-        { title: zh ? "多媒体" : "Media", ids: ["hearing", "speaking", "vision", "drawing", "ocr"] },
-        { title: zh ? "文件" : "Files", ids: ["reading", "fetching"] },
-      ].map((group, index) => (
-        <section key={group.ids[0]} className="cap-group">
-          <div className="cap-heading">
-            <h3><span>{index + 1}</span> {group.title}</h3>
-          </div>
-          <div className="ai-rows">
-        {index === 0 && (["chat", "text"] as const).map(slot => (
-          <CapabilityRow key={slot} id={slot} title={slot === "chat" ?
-            (zh ? "主模型" : "Main Model") : (zh ? "文字对话" : "Text")}
-            state={<span className="ai-always">{slot === "chat" ? (zh ? "全局默认" : "Global Default") : (zh ? "常开" : "Always On")}</span>}
-          >
-            <EnginePairPicker slot={slot} providerOptions={slotOptions("chat")}
-              {...assignmentProps(slot)} renderTest={sideTest(slot)} renderTestResult={sideResult(slot)} />
-          </CapabilityRow>
-        ))}
-        {CAPABILITY_META.filter(meta => group.ids.includes(meta.id)).map(meta => {
+      <div className="assign-list">
+        {([
+          "text", "web", "hearing", "speaking", "vision",
+          "drawing", "ocr", "reading", "fetching", "chat",
+        ] as const).map(id => {
+          if (id === "chat" || id === "text") {
+            return (
+              <CapabilityRow
+                key={id}
+                id={id}
+                title={id === "chat" ? (zh ? "主模型" : "Main Model") : (zh ? "文字对话" : "Text")}
+                state={<span className="ai-always">{id === "chat"
+                  ? (zh ? "全局默认" : "Global Default")
+                  : (zh ? "常开" : "Always On")}</span>}
+              >
+                <EnginePairPicker slot={id} providerOptions={slotOptions("chat")}
+                  {...assignmentProps(id)} renderTest={sideTest(id)} renderTestResult={sideResult(id)} />
+              </CapabilityRow>
+            );
+          }
+          const meta = CAPABILITY_META.find(item => item.id === id);
+          if (!meta) return null;
           const built = implemented[meta.id] !== false;
           const enabled = global?.[meta.id];
           const slot = PAIR_SLOTS[meta.id];
@@ -15827,9 +15829,7 @@ function CapabilitiesPanel({
             </CapabilityRow>
           );
         })}
-          </div>
-        </section>
-      ))}
+      </div>
       <div className="capability-cost">
         <p className="drawer-head">{t("legal.notice.capability.cost.title")}</p>
         {/* The WORDS are the copy pack's, verbatim (N5 — legal strings are

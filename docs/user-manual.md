@@ -598,7 +598,7 @@ Read this inside the app: **Settings → Manual**.
   no per-use charge.
 
 - **Connection** opens first in **Settings → AI Settings**. It has three groups. Open **1 · Subscription → Account** for ChatGPT or Claude. Under **2 · API**, choose **Add API Provider** or **Manage Key**. Under **3 · Local Model**, connect a local server or download a voice. Adding or removing connections does not assign models.
-- **Assign** groups tasks under **General**, **Media** and **Files**. Each task shows its assignments. Press **Change** or **Choose** beside **Primary** or **Secondary**. Pick Subscription, API or Local Models, then the provider and model. **Test & Save** runs that choice alone. Cancellation and failed tests leave your saved selection in place. To remove a secondary, select **Change → Clear**.
+- **Assign** shows each task in its own card, starting with **Text**. **Main Model** is at the end of the list. Each task shows its assignments. Press **Change** or **Choose** beside **Primary** or **Secondary**. Pick Subscription, API or Local Models, then the provider and model. **Test & Save** runs that choice alone. Cancellation and failed tests leave your saved selection in place. To remove a secondary, select **Change → Clear**.
 - **Follows Main** tracks your main selection. Web Search and Read Documents share the Text pair and have separate tool checks. Under **Local Files**, use **Choose Folder** to browse or **Add Path** to enter a folder path.
 - For supported subscription models, choose the model and reasoning level together in the same menu, for example **Model A · Low**. Auto uses the task’s usual level. Regular chat uses Medium unless the conversation sets a level. Quick tasks can use Low. Primary and Secondary have independent levels and must use different models. **Find New Models** refreshes the levels. Text inherits Main when linked. A level set in a conversation takes priority for that conversation.
 - In **Assign**, choose **Change** on a model, then pick a supported provider. Subscription candidates appear automatically in the same menu, marked **New**. Numbered versions appear newest first with each model’s levels together. Aliases stay available. **Find New Models** refreshes the list. Your provider, current selection and saved assignment stay in place. If the lookup fails, the previous list stays available.
@@ -623,7 +623,7 @@ Read this inside the app: **Settings → Manual**.
 - **App provider access** — open **Settings → AI Settings → App Relay**, select **Usage** beside a personal app and choose **Manage Providers**. Approve a configured API connection or a loopback local model for this App. API usage may be billed to that Key. The App still uses its existing connection and shows the updated catalogue when its model picker opens. Each job needs its own model test before assignment. Revoking a provider blocks it for this App. An API Key or local address change requires a fresh approval.
 - **Reconnect ChatGPT** — available even when Codex says Connected. Use it on the computer running Vaenyx; the button waits for this sign-in to finish, then new calls use the refreshed connection. It keeps your selected model.
 - **Test results belong to a selection** — changing the provider or model hides results for the old selection. Test is disabled while its choice is being saved.
-- **The main model is a preselection** — the first row of Assign. Every
+- **The main model is a preselection** — the last row of Assign. Every
   other row may **follow the main model** instead of naming a backend: it then
   uses the main model's account and model, and the main model's backup too, so
   changing the main model changes every follower at once. **Text** — chat,
@@ -1162,7 +1162,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.64-dev** · last updated 2026-12-27.
+Manual for **v0.4.14.65-dev** · last updated 2026-12-27.
 Keep this file up to date whenever a feature changes.
 
 
