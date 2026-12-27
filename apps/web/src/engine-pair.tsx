@@ -256,7 +256,7 @@ export function EnginePairPicker({
       onChanged?.(next);
       setEdit(null);
       setNotice(zh ? "已保存" : "Saved");
-      if (slot === "text" || subscription)
+      if (["text","web","manual"].includes(slot) || subscription)
         window.dispatchEvent(new Event(MODEL_DEFAULT_CHANGED));
     } catch (error) {
       setNotice(error instanceof Error ? error.message : zh ? "保存失败" : "Could not save.");
@@ -283,8 +283,6 @@ export function EnginePairPicker({
         );
         const proof = pair.tests?.[side];
         const prefix = slot + " " + side + " ";
-        const requiresConfirmation = text && side === "backup" && choice &&
-          (choice.provider !== primary || !["codex","claude-sub","local"].includes(primary));
         return (
           <div className="engine-pair-side" key={side} data-side={side}>
             <div className="assign-line">
@@ -424,6 +422,12 @@ export function EnginePairPicker({
                 )}
                 <div className="assign-actions">
                   {finder?.archive}
+                  {slot === "web" && draft && (
+                    <button type="button" disabled={disabled || locked || levelMissing || duplicate}
+                      onClick={() => void probe(side, draft)}>
+                      {zh ? "仅测试" : "Test Only"}
+                    </button>
+                  )}
                   {side === "backup" && (choice) && (
                     <button
                       type="button"
@@ -477,9 +481,6 @@ export function EnginePairPicker({
                 </div>
               </div>
             )}
-            {requiresConfirmation && !editing && <small className="engine-pair-result">
-              {zh ? "跨供应商或计费备用需手动切换" : "Switch manually for another provider or metered use"}
-            </small>}
             {result && <div className="engine-pair-result">{result}</div>}
             {!editing && !result && proof && <small className="engine-pair-result" role="status">
               {proof.passed ? (zh ? "已通过" : "Passed") : (zh ? "未通过" : "Failed")} · {new Date(proof.at).toLocaleString()}

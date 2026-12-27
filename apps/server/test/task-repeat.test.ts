@@ -212,6 +212,7 @@ it("routes identically named schedules by ID, survives restart and retries only 
   expect(scheduledPair(db,"schedule-task-1")).toEqual({primary,backup});
   expect(scheduledPair(db,"schedule-task-2")).toEqual({primary:second,backup:null});
   recordAssignmentTest(db,dir,"schedule-task-1","backup",backup,true);
+  recordAssignmentTest(db,dir,"schedule-task-1","backup",second,false);
   const calls: string[] = [];
   getModelRegistry().register({
     id:"codex", name:"Example", healthCheck:()=>({ok:true,detail:""}),

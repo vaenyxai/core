@@ -156,7 +156,7 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(page.locator(".ai-tabs button")).toHaveText(["Connection", "Assign", "App Relay"]);
   await expect(button("Connection")).toHaveAttribute("aria-pressed","true");
   await button("Assign").click();
-  await expect(page.locator(".ai-row")).toHaveCount(28);
+  await expect(page.locator(".ai-row")).toHaveCount(11);
   const row = (id) => page.locator("#capability-block-" + id);
   await expect(row("schedule-news-one")).toContainText("Morning News");
   await expect(row("schedule-news-two")).toContainText("Morning News");
@@ -173,9 +173,7 @@ test("AI settings separate assignments, provider management and personal app acc
   const cards = page.locator(".assign-list > .ai-row");
   await expect(page.locator(".cap-heading")).toHaveCount(0);
   expect(await cards.evaluateAll(rows => rows.map(row => row.id.replace("capability-block-", "")))).toEqual([
-    "text", "web", "reading", "manual", "scheduled", "schedule-news-one", "schedule-news-two", "intent", "routineDraft", "routineEdit", "routineInput",
-    "routineRun", "methodDraft", "methodEdit", "methodRun", "title", "checkpoint", "projectSummary",
-    "facts", "me", "survey", "imagePrompt", "hearing", "speaking", "vision", "drawing", "ocr", "fetching",
+    "text","web","manual","reading","vision","drawing","hearing","speaking","ocr","schedule-news-one","schedule-news-two",
   ]);
   for (const card of await cards.all()) {
     await expect(card).toHaveCSS("border-top-style", "solid");
@@ -205,19 +203,25 @@ test("AI settings separate assignments, provider management and personal app acc
   }
   await page.screenshot({path:info.outputPath("cap-desktop.png"), scale:"css"});
   await page.locator("#engines").screenshot({path:info.outputPath("cap-panel.png"), scale:"css"});
-  await expect(page.locator(".assign-line:visible")).toHaveCount(54);
+  await expect(page.locator(".assign-line:visible")).toHaveCount(22);
   await expect(row("manual").getByRole("button",{name:"Change"})).toHaveCount(2);
   await expect(page.locator("#engines > :last-child")).toHaveClass("capability-cost");
+  await expect(row("text")).toContainText("Main");
+  await expect(row("manual")).toContainText("Research");
+  await expect(row("fetching")).toHaveCount(0);
+  await expect(row("manual").getByRole("button",{name:"Change"}).first()).toHaveCSS("border-top-style","solid");
+  await button("File Access").click();
   const files = row("fetching");
   await expect(files.getByRole("button",{name:"Choose Folder"})).toBeVisible();
   const pathButton=files.locator(".door-add");
   await expect(pathButton).toHaveText("Add Path");
-  await expect(row("manual").getByRole("button",{name:"Change"}).first()).toHaveCSS("border-top-style","solid");
+  await expect.poll(async()=> (await pathButton.boundingBox()).height).toBeLessThan(62);
   await pathButton.scrollIntoViewIfNeeded();
   await page.screenshot({path:info.outputPath("files-desktop.png"),scale:"css"});
   await pathButton.click();
   await expect(files.getByRole("textbox")).toBeVisible();
   await files.getByRole("textbox").blur();
+  await button("AI Settings").click();
   const speaking = row("speaking").getByRole("switch");
   await speaking.click();
   await expect(speaking).not.toBeChecked();
@@ -588,6 +592,17 @@ test("AI settings separate assignments, provider management and personal app acc
   let textChoice, secondChoice;
   const probes = [];
   const schedule = row("schedule-news-one");
+  let webDraft;
+  await page.route("**/v1/capability-test/web?*", r=>{
+    webDraft=r.request().postDataJSON().draft;
+    return r.fulfill({json:{status:"ok",engine:"Claude",detail:"Live search · time.is"}});
+  });
+  const webSide = row("web").locator('[data-side="backup"]');
+  await webSide.getByRole("button",{name:"Change"}).click();
+  await button("Test Only").click();
+  await expect(webSide).toContainText("time.is");
+  expect(webDraft).toMatchObject({provider:"claude-sub",model:"claude-opus"});
+  await button("Cancel").click();
   const schedulePrimary = schedule.locator('[data-side="primary"]');
   await schedulePrimary.getByRole("button",{name:"Change"}).click();
   const newsModel = button("schedule-news-one primary model");
@@ -666,7 +681,7 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(row("manual")).toContainText(
     "gpt-6.2-sol",
   );
-  await expect(row("text")).toContainText("PONG");
+  await expect(row("text")).toContainText("Passed");
   expect(probes).toEqual([["claude-sub", "claude-sonnet","high"]]);
   expect(textChoice).toEqual({provider:"claude-sub",model:"claude-sonnet",effort:"high"});
   await subscription("backup");

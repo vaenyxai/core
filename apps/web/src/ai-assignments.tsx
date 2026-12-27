@@ -49,10 +49,12 @@ export function useAssignments() {
 // Read each slot once. Editors and summaries share the same resolved pair.
 export function AiAssignments({
   revision,
+  filesOnly = false,
   scheduleIds = "",
   children,
 }: {
   revision: number;
+  filesOnly?: boolean;
   scheduleIds?: string;
   children: ReactNode;
 }) {
@@ -95,6 +97,7 @@ export function AiAssignments({
     return result;
   }
   useEffect(() => {
+    if (filesOnly) return;
     let active = true;
     function load() {
       for (const slot of [...slots, ...scheduleIds.split(",").filter(Boolean)]) {
@@ -115,7 +118,7 @@ export function AiAssignments({
       sequence.current++;
       window.removeEventListener(MODEL_DEFAULT_CHANGED, load);
     };
-  }, [revision, retry, scheduleIds]);
+  }, [revision, retry, scheduleIds, filesOnly]);
   function saved(pair: EnginePairValue) {
     delete pending.current[pair.slot];
     setPairs((previous) => ({ ...previous, [pair.slot]: pair }));

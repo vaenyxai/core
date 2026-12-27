@@ -1,5 +1,4 @@
-import { Fragment } from "react";
-import { TEXT_JOBS, isTextJob, newestModels } from "@vaenyx/contracts";
+import { TEXT_JOBS, isTextJob, newestModels, assignmentGroup, sameAssignments } from "@vaenyx/contracts";
 import { AppRelayPair } from "./AppRelayPair";
 import { silentRecording } from "./voice-silence";
 import { RelayUsage } from "./RelayUsage.js";
@@ -14518,7 +14517,7 @@ const PAIR_SLOTS: Record<string, string | undefined> = {
 };
 const CAPABILITY_TITLES: Record<string, string> = {
   hearing: "Voice Input", speaking: "Voice Output", vision: "Vision", drawing: "Drawing",
-  reading: "Read Documents", fetching: "Local Files", web: "Web Search",
+  reading: "Document Reading", fetching: "Local Files", web: "Web Search",
 };
 const CAPABILITY_NAMES: Record<string, string> = {
   hearing: "语音转文字", speaking: "朗读", vision: "看图", drawing: "画图",
@@ -14592,6 +14591,7 @@ function capabilityNoticeKey(id: string): string | null {
 function CapabilitiesPanel({
   schedules = [],
   relayOnly = false,
+  filesOnly = false,
   // The voice download, held by the Settings page above both cards. The
   // Speaking row STARTS one (picking a voice that is not here yet) and so has
   // to see it move; the poll that makes it move lives up there, where nothing
@@ -14608,6 +14608,7 @@ function CapabilitiesPanel({
 }: {
   schedules?: Task[];
   relayOnly?: boolean;
+  filesOnly?: boolean;
   visible: boolean;
   localTts: LocalTtsStatus | null;
   onLocalTtsChanged: (next: LocalTtsStatus) => void;
@@ -14615,7 +14616,7 @@ function CapabilitiesPanel({
 }) {
   const { lang, t } = useI18n();
   const zh = lang === "zh";
-  const { refresh: refreshAssignments } = useAssignments();
+  const { refresh: refreshAssignments, pairs } = useAssignments();
   const [global, setGlobal] = useState<Record<string, boolean> | null>(null);
   // Told apart from "not loaded yet", because the two need different sentences.
   const [ceilingUnread, setCeilingUnread] = useState(false);
@@ -14720,8 +14721,10 @@ function CapabilitiesPanel({
         result.status === "ok" ? "✓" : result.status === "failed" ? "✗" : "—";
       return (
         <span role="status" className={"engine-side-result " + result.status}>
-          {mark} {result.at && new Date(result.at).toLocaleTimeString()} {result.engine ? result.engine + ": " : ""}
-          {result.detail}
+          {mark} {result.status === "ok" && (zh ? "已通过" : "Passed")} {result.at && new Date(result.at).toLocaleTimeString()}
+          {result.status === "ok" && id === "text"
+            ? null
+            : " · " + result.detail}
           {result.preview?.startsWith("data:image/png;base64,") && <img alt={zh?"试画":"Drawing Preview"} style={{display:"block",width:220,maxWidth:"100%"}} src={result.preview}/>}
         </span>
       );
@@ -14737,7 +14740,10 @@ function CapabilitiesPanel({
     setTesting(key);
     try {
       let result: CapabilityTestResult;
-      if ((isTextJob(id) && id !== "reading" && id !== "web") || id.startsWith("schedule-") || id === "relaySubscription") {
+      const research = ["manual","scheduled","survey"].includes(id) || id.startsWith("schedule-");
+      if (research && ["codex","claude-sub"].includes(choice.provider)) {
+        result = await runCapabilityTest("web", zh ? "zh" : "en", which, undefined, choice, id);
+      } else if ((isTextJob(id) && id !== "reading" && id !== "web") || id.startsWith("schedule-") || id === "relaySubscription") {
         // One short line through this side exactly as it stands.
         const answer = await testChatConnection({
           slot: id, which,
@@ -14855,13 +14861,14 @@ function CapabilitiesPanel({
     void fetchModelProviders()
       .then((result) => setProviders(result.providers))
       .catch(() => undefined);
+    if (!filesOnly) return;
     void fetchCapabilityFolders()
       .then((result) => setFolders(result.folders))
       .catch(() => undefined);
     void fetchFolderSuggestions(lang)
       .then((result) => setFolderPicks(result.folders))
       .catch(() => undefined);
-  }, []);
+  }, [filesOnly]);
 
   useEffect(reload, [reload, refreshKey]);
   useEffect(() => {
@@ -14894,12 +14901,12 @@ function CapabilitiesPanel({
   // machine when their model looks something up. First sight of the card counts
   // as the moment (copy pack N1 behaviour).
   useEffect(() => {
-    if (capabilityNotice || !noticeSeen || !global) return;
+    if (filesOnly || relayOnly || capabilityNotice || !noticeSeen || !global) return;
     if (global.web !== true) return;
     if (noticeSeen.has(CAPABILITY_NOTICE_KEYS.web)) return;
     if (noticePutOff.has("web")) return;
     setCapabilityNotice("web");
-  }, [capabilityNotice, global, noticePutOff, noticeSeen]);
+  }, [capabilityNotice, global, noticePutOff, noticeSeen, filesOnly, relayOnly]);
 
   // A "Set It Up" jump from a routine chat parked an intent: land scrolled to
   // this card (where the tool gets switched on and set up), then clear the flag
@@ -15720,6 +15727,22 @@ function CapabilitiesPanel({
     return body;
   }
 
+  // Group by the effective saved pair. A prior override must stay visible
+  // and editable until the Owner explicitly matches it to its group.
+  function exceptions(parent: string) {
+    const main = pairs[parent];
+    if (!main) return null;
+    const separate = TEXT_JOBS.filter(({id}) => id !== parent && assignmentGroup(id) === parent &&
+      (pairs[id] === null || (pairs[id] && !sameAssignments(main, pairs[id]!))));
+    return separate.length > 0 && <details className="assign-exceptions">
+      <summary>{zh ? "保留的独立设置" : "Saved Exceptions"} · {separate.length}</summary>
+      {separate.map(job => <div key={job.id}>
+        <strong>{zh ? job.zh : job.en}</strong>
+        {jobPicker(job.id)}
+      </div>)}
+    </details>;
+  }
+
   if (relayOnly) return <div className="assign-list">
     <CapabilityRow title={zh ? "App 订阅" : "App Subscription"} id="relaySubscription"
       note={zh ? "更换供应商会影响已连接的 App。" : "Changing provider affects linked apps."}>
@@ -15787,23 +15810,13 @@ function CapabilitiesPanel({
         </p>
       ) : null}
       <div className="assign-list">
-        {[...TEXT_JOBS.map(job => job.id), "hearing", "speaking", "vision", "drawing", "ocr", "fetching"].map(id => {
+        {(filesOnly ? ["fetching"] : ["text","web","manual","reading","vision","drawing","hearing","speaking","ocr"]).map(id => {
           const job = TEXT_JOBS.find(item => item.id === id);
-          if (job && id !== "web" && id !== "reading") {
-            return <Fragment key={id}>
-              <CapabilityRow id={id} title={zh ? job.zh : job.en}
-                note={id === "scheduled" ? (zh ? "仅用于新任务" : "New tasks only") : undefined}>
-                {jobPicker(id)}
-              </CapabilityRow>
-              {id === "scheduled" && schedules.map(task => {
-                const slot = "schedule-" + task.id;
-                return <CapabilityRow key={slot} id={slot} title={task.title}
-                  note={(task.scheduleTime ?? "") + " · " + task.id.slice(0, 6)}
-                  state={!task.scheduleEnabled && <small>{zh ? "已暂停" : "Paused"}</small>}>
-                  {jobPicker(slot)}
-                </CapabilityRow>;
-              })}
-            </Fragment>;
+          if (job && (id === "text" || id === "manual")) {
+            return <CapabilityRow key={id} id={id} title={zh ? job.zh : job.en}>
+              {jobPicker(id)}
+              {exceptions(id)}
+            </CapabilityRow>;
           }
           const meta = CAPABILITY_META.find(item => item.id === id);
           if (!meta) return null;
@@ -15814,7 +15827,6 @@ function CapabilitiesPanel({
 
           return (
             <CapabilityRow key={meta.id} id={meta.id} title={title}
-              note={meta.id === "web" && (zh ? "使用联网搜索的请求" : "For live searches")}
               state={built ? <label className="ai-switch">
                 <span>{ceilingUnread ? (zh ? "未知" : "Unknown") : enabled === undefined || busy === meta.id ? "…" :
                   enabled ? (zh ? "开" : "On") : (zh ? "关" : "Off")}</span>
@@ -15829,10 +15841,23 @@ function CapabilitiesPanel({
               </div>}
               {!slot && testAnswer(meta.id)}
               {setupFor(meta.id)}
+              {id === "web" && exceptions(id)}
             </CapabilityRow>
           );
         })}
       </div>
+      {!filesOnly && <>
+      {schedules.length > 0 && <div className="assign-list schedule-list">
+        <strong>{zh ? "定时任务" : "Scheduled Tasks"}</strong>
+        {schedules.map(task => {
+          const slot = "schedule-" + task.id;
+          return <CapabilityRow key={slot} id={slot} title={task.title}
+            state={<small>{task.scheduleTime} · {task.id.slice(0, 6)}{!task.scheduleEnabled && (zh ? " · 已暂停" : " · Paused")}</small>}>
+            {jobPicker(slot)}
+          </CapabilityRow>;
+        })}
+      </div>}
+      <small className="assign-backup-note">{zh ? "跨供应商或按量计费的文字备用需手动切换。" : "Switch text backups manually across providers or for metered use."}</small>
       <div className="capability-cost">
         <p className="drawer-head">{t("legal.notice.capability.cost.title")}</p>
         {/* The WORDS are the copy pack's, verbatim (N5 — legal strings are
@@ -15846,6 +15871,7 @@ function CapabilitiesPanel({
             ))}
         </ul>
       </div>
+      </>}
     </section>
   );
 }
@@ -17915,6 +17941,7 @@ function SettingsPanel({
   const [settingsTab, setSettingsTab] = useState<
     | "user"
     | "ai"
+    | "files"
     | "tools"
     | "notifications"
     | "backup"
@@ -18098,8 +18125,8 @@ function SettingsPanel({
   }, [activeTab, aiPage]);
 
   return (
-    <div className={activeTab === "ai" ? "settings-layout ai-settings" : "settings-layout"}
-      onClickCapture={activeTab === "ai" ? event => {
+    <div className={activeTab === "ai" || activeTab === "files" ? "settings-layout ai-settings" : "settings-layout"}
+      onClickCapture={activeTab === "ai" || activeTab === "files" ? event => {
         const control = event.target instanceof Element ? event.target.closest("button:enabled,summary") : null;
         if (!control || !control.animate) return;
         const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -18124,6 +18151,10 @@ function SettingsPanel({
               type="button"
             >
               {lang === "zh" ? "AI 设置" : "AI Settings"}
+            </button>
+            <button type="button" className={activeTab === "files" ? "active" : ""}
+              onClick={() => setSettingsTab("files")}>
+              {lang === "zh" ? "文件访问" : "File Access"}
             </button>
             <button
               className={activeTab === "tools" ? "active" : ""}
@@ -18525,6 +18556,9 @@ function SettingsPanel({
         </div>}
         <small className="ai-version">v{settings.version}</small>
       </>}
+      {activeTab === "files" && <AiAssignments revision={modelsChanged} filesOnly>
+        <CapabilitiesPanel filesOnly visible localTts={localTts} onLocalTtsChanged={setLocalTts} refreshKey={modelsChanged}/>
+      </AiAssignments>}
       {activeTab === "tools" ? <ToolsPanel /> : null}
       {activeTab === "notifications" ? <NotificationsPanel /> : null}
       {activeTab === "backup" ? <BackupPanel /> : null}

@@ -2436,10 +2436,11 @@ export function runCapabilityTest(
   side?: "primary" | "backup",
   candidate?: string,
   draft?: EngineChoiceValue,
+  researchSlot?: string,
 ): Promise<CapabilityTestResult> {
   return requestJson<CapabilityTestResult>(
     `/v1/capability-test/${encodeURIComponent(capability)}?lang=${encodeURIComponent(lang)}${side ? `&side=${side}` : ""}${candidate ? "&candidate=" + encodeURIComponent(candidate) : ""}`,
-    { method: "POST", body: JSON.stringify(draft ? {draft} : {}) },
+    { method: "POST", body: JSON.stringify(draft ? {draft, researchSlot} : {}) },
   );
 }
 

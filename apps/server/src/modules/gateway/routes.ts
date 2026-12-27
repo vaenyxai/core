@@ -2736,7 +2736,7 @@ export async function registerGatewayRoutes(
             },
           ],
           undefined,
-          { model, quick: providerId === "codex" && !effort, reasoningEffort: effort, exactEffort: !!effort, allowWeb: false, signal: AbortSignal.timeout(120_000) },
+          { model, conversation: true, reasoningEffort: effort, exactEffort: !!effort, allowWeb: false, signal: AbortSignal.timeout(120_000) },
         );
         const requireExactModel = providerId === "codex" ||
           (providerId === "claude-sub" && model.startsWith("claude-"));
@@ -8441,7 +8441,7 @@ export async function registerGatewayRoutes(
   app.post<{
     Params: { capability: string };
     Querystring: { lang?: string; side?: string; candidate?: string };
-    Body: {draft?: EngineChoice} | undefined;
+    Body: {draft?: EngineChoice; researchSlot?: string} | undefined;
   }>(
     "/v1/capability-test/:capability",
     {
@@ -8506,6 +8506,11 @@ export async function registerGatewayRoutes(
         // Nothing registered at all — the probes say so in the Owner's words.
       }
       const candidate = request.query.candidate;
+      const research = request.body?.researchSlot;
+      if (research !== undefined && (capability !== "web" || candidate || !request.body?.draft ||
+          (research !== "manual" && research !== "scheduled" && research !== "survey" && !scheduleSlots(context.database).includes(research)))) {
+        return reply.code(400).send({error:"Invalid research task."});
+      }
       const draft = request.body?.draft;
       const slot = capability === "web" || capability === "reading" || capability === "vision" || capability === "ocr" ? capability : capability === "drawing" ? "imageOutput" : null;
       if (draft !== undefined && (!draft || !slot || candidate || !availableChoice(slot,draft))) {
@@ -8520,7 +8525,7 @@ export async function registerGatewayRoutes(
       if (candidate && !preview) return reply.code(400).send({error:"Unknown test engine."});
       const testedSide = request.query.side === "backup" ? "backup" : "primary";
       const testedChoice = slot && !candidate ? draft ?? readEnginePair(context.config.secretsDirectory, slot)[testedSide] : null;
-      if (slot && testedChoice) recordAssignmentTest(context.database, context.config.secretsDirectory, slot, testedSide, testedChoice, false);
+      if (slot && testedChoice) recordAssignmentTest(context.database, context.config.secretsDirectory, research ?? slot, testedSide, testedChoice, false);
       if (capability === "web" || capability === "reading") {
         const pair = readEnginePair(context.config.secretsDirectory, capability);
         const choice = draft ?? pair[request.query.side === "backup" ? "backup" : "primary"];
@@ -8532,7 +8537,7 @@ export async function registerGatewayRoutes(
       }
       const result = await runCapabilityProbe(capability, {
         verifyReader: capability === "reading" && (draft !== undefined || request.query.side !== undefined),
-        candidate: preview,
+        candidate: capability === "web" ? testedChoice ?? undefined : preview,
         database: context.database,
         dataDirectory: context.config.dataDirectory,
         secretsDirectory: context.config.secretsDirectory,
@@ -8543,7 +8548,7 @@ export async function registerGatewayRoutes(
         side: request.query.side === "backup" ? "backup" : "primary",
       });
       if (slot && testedChoice && result.status === "ok") recordAssignmentTest(context.database,
-        context.config.secretsDirectory, slot, testedSide, testedChoice, true);
+        context.config.secretsDirectory, research ?? slot, testedSide, testedChoice, true);
       // Recorded whichever way it went, the way the Forge test is: what was
       // tried, with which engine, and what came back, so a Test pressed last
       // week is still answerable this week. A press that never got past the
@@ -16171,10 +16176,15 @@ export async function registerGatewayRoutes(
       }
       const testSlot = request.body.slot;
       if (testSlot && (owner.modeId || !request.body.which ||
-        (!isTextJob(testSlot) && testSlot !== "relaySubscription" && !scheduleSlots(context.database).includes(testSlot)) ||
+        (testSlot === "web" || testSlot === "reading" ||
+         (!isTextJob(testSlot) && testSlot !== "relaySubscription" && !scheduleSlots(context.database).includes(testSlot))) ||
         !availableChoice(isTextJob(testSlot) || testSlot === "relaySubscription" ? testSlot : "scheduled",
           { provider: providerId, ...(requestedModel ? {model: requestedModel} : {}) }))) {
         return reply.code(400).send({ error: "This assignment is unavailable." });
+      }
+      if (testSlot && (testSlot.startsWith("schedule-") || testSlot === "scheduled" || testSlot === "manual" || testSlot === "survey")
+        && (providerId === "codex" || providerId === "claude-sub")) {
+        return reply.code(400).send({error:"Use the research search test for this assignment."});
       }
       const testChoice = { provider: providerId, model: requestedModel ?? undefined, effort: request.body.effort } as EngineChoice;
       const markTest = (passed: boolean) => {
@@ -16257,7 +16267,7 @@ export async function registerGatewayRoutes(
           [{ role: "owner", content: prompt }],
           undefined,
           {
-            allowWeb: false,
+            conversation: true, allowWeb: false, signal: AbortSignal.timeout(90_000),
             ...(requestedModel ? { model: requestedModel } : {}),
             ...(requestedEffort ? { reasoningEffort: requestedEffort, exactEffort: true } : {}),
           },
@@ -16292,7 +16302,10 @@ export async function registerGatewayRoutes(
 
         const message = passed
           ? `Test passed on ${providerId}${requestedModel ? ` / ${requestedModel}` : ""}. Engine reported: ${answeredBy ?? "no model name"}.`
-          : (failure?.text ?? "Chat test returned no visible answer.");
+          : !matches
+            ? (pushLanguage() === "zh" ? "未能核实返回的型号。" : "Could not verify the selected model.")
+            : output.trim() ? (pushLanguage() === "zh" ? "模型已回复，但格式不符合测试要求。" : "The model replied in an unexpected format.")
+            : (failure?.text ?? "Chat test returned no visible answer.");
         remember({
           status: passed ? "passed" : "failed",
           message,

@@ -1156,6 +1156,10 @@ it("tests, saves and reloads independent model levels without changing the live 
       id: "codex", name: "Sample",
       healthCheck: () => ({ ok: true, detail: "" }),
       async sendChat(_messages, _context, options) {
+        if (_messages.length) {
+          expect(options?.conversation).toBe(true);
+          expect(options?.allowWeb).toBe(false);
+        }
         calls.push([options?.model, options?.reasoningEffort]);
         return { model: options?.model, answer: "PONG", webSearchUsed: false };
       },

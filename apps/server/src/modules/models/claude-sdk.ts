@@ -61,7 +61,7 @@ export type SdkMcpServer = Record<string, unknown>;
 export type SdkAssistantBlock =
   | { type: "text"; text: string }
   | { type: "thinking"; thinking: string }
-  | { type: "tool_use"; name: string };
+  | { type: "tool_use"; name: string; id?: string };
 
 /**
  * What comes back down the stream. The SDK emits more kinds than these; the

@@ -22,7 +22,7 @@
 // throttled, down, unreachable, retired, unauthorised, or asked to do
 // something it cannot. A poor or empty ANSWER is not a failure — falling back
 // there would hide a quality problem and pay twice for it.
-import { TEXT_JOBS, isTextJob } from "@vaenyx/contracts";
+import { TEXT_JOBS, isTextJob, assignmentGroup, sameAssignments } from "@vaenyx/contracts";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import {
@@ -237,6 +237,14 @@ export function writeEngineChoice(
     }
     return readEnginePair(secretsDirectory, slot);
   }
+  // Propagate only whole pairs that matched before this explicit edit. A
+  // different backup, level or provider preserves BOTH sides as an exception.
+  // Schedule snapshots, account defaults and the Relay are separate stores.
+  const linked = isTextJob(slot) && assignmentGroup(slot) === slot &&
+    connections.assignmentVersion?.provider === "1"
+      ? TEXT_JOBS.filter(({id}) => id !== slot && assignmentGroup(id) === slot &&
+          sameAssignments(readEnginePair(secretsDirectory, id), readEnginePair(secretsDirectory, slot)))
+      : [];
   const key = which === "primary" ? slot : backupKey(slot);
   const before = storedProvider(connections, slot, slotField(slot));
   if (!choice) {
@@ -276,6 +284,11 @@ export function writeEngineChoice(
     connections[key] = next;
     const localSpeech = slot==="voiceOutput" && ["browser","local"].includes(choice.provider);
     if (which === "primary" && before !== choice.provider && (privateMedia.includes(choice.provider) || localSpeech)) delete connections[backupKey(slot)];
+  }
+  for (const {id} of linked) {
+    const child = which === "primary" ? id : backupKey(id);
+    if (connections[key]) connections[child] = { ...connections[key] };
+    else delete connections[child];
   }
   writeProviderConnections(secretsDirectory, connections);
   return readEnginePair(secretsDirectory, slot);

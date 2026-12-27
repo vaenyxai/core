@@ -286,8 +286,7 @@ Read this inside the app: **Settings → Manual**.
   Both of those are said on the card itself; _AI Settings_ below has the whole
   of it.
 - **Files on your computer** — Vaenyx reads nothing on this computer unless you
-  switch **Fetching** on _and_ name the folders it may look in (AI Settings →
-  Assign → Local Files). Both are needed: the switch on its own, with no
+  switch **Fetching** on _and_ name the folders it may look in (Settings → File Access). Both are needed: the switch on its own, with no
   folder named, still reads nothing at all. Once you have named folders, only
   what is inside them can be opened, text files only — nothing else on the
   machine is offered to a model. It ships switched off with the list empty.
@@ -598,8 +597,10 @@ Read this inside the app: **Settings → Manual**.
   no per-use charge.
 
 - **Connection** opens first in **Settings → AI Settings**. It has three groups. Open **1 · Subscription → Account** for ChatGPT or Claude. Under **2 · API**, choose **Add API Provider** or **Manage Key**. Under **3 · Local Model**, connect a local server or download a voice. Adding or removing connections does not assign models.
-- **Assign** shows each task in its own card, starting with **Text**. Each task shows its assignments. Press **Change** or **Choose** beside **Primary** or **Secondary**. Pick Subscription, API or Local Models, then the provider and model. **Test & Save** runs that choice alone. Cancellation and failed tests leave your saved selection in place. To remove a secondary, select **Change → Clear**.
-- **Web Search** and **Read Documents** have their own choices. A search needs a supported subscription. A document goes to its selected model as a PDF or extracted text. **New Schedules** supplies the initial choices for new schedules. Each existing research schedule has a separate card identified by its title, time and ID. A manual run uses **Research Tasks**. Under **Local Files**, use **Choose Folder** to browse or **Add Path** to enter a folder path.
+- **Assign** shows each task in its own card, starting with **Main**. Each task shows its assignments. Press **Change** or **Choose** beside **Primary** or **Secondary**. Pick Subscription, API or Local Models, then the provider and model. **Test & Save** runs that choice alone. Cancellation and failed tests leave your saved selection in place. To remove a secondary, select **Change → Clear**.
+- **Main** handles chat, routines, methods, memory, summaries and drawing prompts. Model research follows Web Search. Research handles manual runs and sets the initial choices for new schedules. Different existing models, backups or levels stay under **Saved Exceptions**. Once both sides match, later changes apply together.
+- Existing schedules keep separate cards by title, time and ID. Subscription tests for Web Search, Research and schedules run a live search and check the UTC date and source. Use **Test Only** in Web Search to try a choice without saving. A text reply alone does not verify search.
+- **Document Reading** sends the PDF or extracted text to the selected model. Use **Settings → File Access** to choose folders or add a path.
 - For supported subscription models, choose the model and reasoning level together in the same menu, for example **Model A · Low**. Auto uses the task’s usual level. Regular chat uses Medium unless the conversation sets a level. Quick tasks can use Low. Primary and Secondary have independent levels and can use different levels on the same model. **Find New Models** refreshes the levels. A level set in a conversation takes priority for that conversation.
 - In **Assign**, choose **Change** on a model, then pick a supported provider. Subscription candidates appear automatically in the same menu, marked **New**. Numbered versions appear newest first with each model’s levels together. Aliases stay available. **Find New Models** refreshes the list. Your provider, current selection and saved assignment stay in place. If the lookup fails, the previous list stays available.
 - **App Relay** — Press **Generate And Copy Code**. Paste it into your app and choose **Connect Vaenyx**.
@@ -616,14 +617,14 @@ Read this inside the app: **Settings → Manual**.
   quiet swap you meet later as "why does this answer look different".
 - Each task keeps its own settings. An unavailable model fails by name. A per-call test uses only the named choice.
 - **A refused model is named** — the error identifies the requested model and the model Codex refused, with directions to AI Settings. Retrying does not silently select a different model.
-- **Add a new model** — open **AI Settings → Assign → Text → Change**, select the provider, click **Find New Models**, select a candidate, then click **Test And Add**. Only a successful test adds it to the available models. Use **Test & Save** separately to assign it to the task. If the catalogue is behind, use **Enter Model ID** with the provider’s exact ID. No work is reassigned when you add a model.
+- **Add a new model** — open **AI Settings → Assign → Main → Change**, select the provider, click **Find New Models**, select a candidate, then click **Test And Add**. Only a successful test adds it to the available models. Use **Test & Save** separately to assign it to the task. If the catalogue is behind, use **Enter Model ID** with the provider’s exact ID. No work is reassigned when you add a model.
 - **Archive a model** — select an added model and click **Archive**. Its record stays under **Archived**, where **Test And Restore** makes it selectable again if it still works. Change any Vaenyx assignment that still uses the model before archiving. A personal app's existing assignment is left in place.
 - **Update Codex** — updates Vaenyx’s own Codex component to Codex 0.173.0 for this build, then refreshes the model picker. It keeps the login and selected model. Use this when an old component lists retired models or cannot use a new model. An update does not grant model access; Test still verifies your account.
 - **Update Claude** — installs the checked Claude subscription component alongside the original and refreshes the model list. Choose a versioned ID such as `claude-sonnet-5-6` to test it before adding. Existing Claude aliases keep using their original component. The Anthropic API Key connection is separate.
 - **App provider access** — open **Settings → AI Settings → App Relay**, select **Usage** beside a personal app and choose **Manage Providers**. Approve a configured API connection or a loopback local model for this App. API usage may be billed to that Key. The App still uses its existing connection and shows the updated catalogue when its model picker opens. Each job needs its own model test before assignment. Revoking a provider blocks it for this App. An API Key or local address change requires a fresh approval.
 - **Reconnect ChatGPT** — available even when Codex says Connected. Use it on the computer running Vaenyx; the button waits for this sign-in to finish, then new calls use the refreshed connection. It keeps your selected model.
 - **Test results belong to a selection** — changing the provider or model hides results for the old selection. Test is disabled while its choice is being saved.
-- **Independent choices** — the upgrade keeps the previous effective choices. Changing Text does not change any other card. The conversation switcher applies to that conversation. Select the subscription for connected apps under **App Relay**.
+- **Independent choices** — the upgrade keeps the previous effective choices. Changing Main does not change the other eight cards, existing schedules or connected apps. The conversation switcher applies to that conversation. Select the subscription for connected apps under **App Relay**.
 - **Free or paid, marked per job** — every provider carries a badge, and the
   engine lists mark the job that costs money even when the provider is
   otherwise free. Gemini is the one to know: its free tier covers text,
@@ -661,7 +662,7 @@ Read this inside the app: **Settings → Manual**.
 - **The Assign table is the whole picture** — one row per capability, and
   the row carries both halves: which model does that job, and whether Vaenyx may
   do it at all. Hearing, Speaking, Vision and Drawing each choose their own
-  model; Reading and Web have separate choices. Local Files manages folder access.
+  model; Reading and Web have separate choices. Manage folders separately in Settings → File Access.
   - **Hearing** _(Voice in)_ — speech to text.
   - **Speaking** _(Voice out)_ — text to speech.
   - **Vision** _(Picture in)_ — looking at a photo.
@@ -681,7 +682,7 @@ Read this inside the app: **Settings → Manual**.
     to the model alongside the picture, so a photo of a page and a scan of the
     same page read identically — Windows OCR runs locally and Mistral may charge per page.
   - **Fetching** _(Files on this machine)_ — opening text files from folders you
-    name yourself, in that row's own setup. Text files only, and not large ones.
+    name yourself under Settings → File Access. Text files only, and not large ones.
     Vaenyx opens the file itself, so it works with whichever chat model you
     use — the model is handed words and never gets a tool that could reach a
     disk. A PDF still goes
@@ -1153,7 +1154,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.66-dev** · last updated 2026-12-27.
+Manual for **v0.4.14.67-dev** · last updated 2026-12-27.
 Keep this file up to date whenever a feature changes.
 
 

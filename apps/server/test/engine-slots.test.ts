@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   backupNoteSentence,
   describeEnginePair,
+  materializeAssignments,
   deservesBackup,
   explainEngineFailure,
   FOLLOW_MAIN,
@@ -402,4 +403,29 @@ it("shows the legacy OCR default but preserves an explicit Off",()=>{
   expect(readEnginePair(dir,"ocr").primary?.provider).toBe("mistral");
   writeEngineChoice(dir,"ocr","primary",null);
   expect(readEnginePair(dir,"ocr").primary).toBeNull();
+});
+
+it("groups only identical pairs on explicit edits and leaves distinct levels and Relay alone", () => {
+  const prior = {provider:"codex",model:"alpha",effort:"low"} as const;
+  const other = {...prior,effort:"high"} as const;
+  const next = {provider:"codex",model:"beta"} as const;
+  const dir = secrets({text:prior, manual:prior, intent:other, facts:prior, factsBackup:other,
+    web:prior, survey:prior, scheduled:prior, title:prior, relaySubscription:prior, assignmentVersion:{provider:"1"}});
+  materializeAssignments(dir);
+  expect(readEnginePair(dir,"text").primary).toEqual(prior);
+  writeEngineChoice(dir,"text","primary",next);
+  expect(readEnginePair(dir,"intent").primary).toEqual(other);
+  expect(readEnginePair(dir,"facts")).toEqual({primary:prior,backup:other});
+  expect(readEnginePair(dir,"title").primary).toEqual(next);
+  for (const slot of ["relaySubscription","scheduled","web","manual"] as const) {
+    expect(readEnginePair(dir,slot).primary).toEqual(prior);
+  }
+  writeEngineChoice(dir,"manual","primary",other);
+  expect(readEnginePair(dir,"scheduled").primary).toEqual(other);
+  writeEngineChoice(dir,"web","primary",next);
+  expect(readEnginePair(dir,"survey").primary).toEqual(next);
+  writeEngineChoice(dir,"text","backup",prior);
+  expect(readEnginePair(dir,"title").backup).toEqual(prior);
+  writeEngineChoice(dir,"text","backup",null);
+  expect(readEnginePair(dir,"title").backup).toBeNull();
 });

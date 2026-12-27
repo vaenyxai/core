@@ -215,7 +215,7 @@ describe("web", () => {
       probeContext(database, codex),
     );
     expect(result.status).toBe("failed");
-    expect(result.detail).toContain("without ever searching");
+    expect(result.detail).toContain("No successful web search");
   });
 
   it("fails a search that came back with the wrong day", async () => {
@@ -229,7 +229,7 @@ describe("web", () => {
       probeContext(database, codex),
     );
     expect(result.status).toBe("failed");
-    expect(result.detail).toContain("really did search");
+    expect(result.detail).toContain("UTC date did not match");
   });
 
   it("turns a bare internal code into something a household can act on", async () => {
@@ -251,10 +251,16 @@ describe("web", () => {
     expect(result.detail).not.toContain("CODEX_NOT_INSTALLED");
   });
 
+  it("does not accept an unverified or lookalike time source", async () => {
+    const db = createTestDatabase();
+    const fake = stubProvider("codex", () => ({answer: today + " https://time.is.invalid", webSearchUsed: true}));
+    expect((await runCapabilityProbe("web", probeContext(db, fake))).status).toBe("failed");
+  });
+
   it("passes only when the search ran AND the date is right", async () => {
     const database = createTestDatabase();
     const codex = stubProvider("codex", () => ({
-      answer: `Today is ${today}.`,
+      answer: `Today is ${today}. https://time.is/UTC`,
       webSearchUsed: true,
     }));
     const result = await runCapabilityProbe(
