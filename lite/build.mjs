@@ -30,6 +30,8 @@ const files = [
   "packages/suite-host/work-route.mjs",
   "packages/suite-host/work-connection.mjs",
   "packages/suite-host/plan-login.mjs",
+  "packages/suite-host/plan-page.mjs",
+  "packages/suite-host/plan-review.mjs",
   ...[
     "server",
     "pairing",

@@ -66,8 +66,15 @@ export async function startLocalPlan({
   hostId,
   prior,
   current,
+  returnPort,
   request = globalThis.fetch,
 }) {
+  if (returnPort !== undefined)
+    check(
+      Number.isSafeInteger(returnPort) &&
+        returnPort >= 1024 &&
+        returnPort <= 65535,
+    );
   check(id(owner?.company) && id(owner.member) && current(owner) === true);
   check(
     /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -110,6 +117,11 @@ export async function startLocalPlan({
   };
   const server = createServer({ maxHeaderSize: 16000 }, async (req, res) => {
     const end = (code, msg) => {
+      const back = used && returnPort && (code === 200 || code === 403);
+      if (back) {
+        res.setHeader("Location", "http://127.0.0.1:" + returnPort + "/");
+        code = 303;
+      }
       res.writeHead(code, {
         "Content-Type": "text/plain; charset=utf-8",
         "Cache-Control": "no-store",
@@ -216,12 +228,12 @@ export async function startLocalPlan({
     }
   });
   server.requestTimeout = 15000;
-  server.setTimeout(15000, (s) => s.destroy());
+  server.setTimeout(60000, (s) => s.destroy());
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   origin = new URL("http://127.0.0.1:" + server.address().port);
   redirect = origin.origin + "/auth/callback";
-  timer = globalThis.setTimeout(() => stop(null), 180000);
+  timer = globalThis.setTimeout(() => stop(null), 300000);
   const url = new URL(issuer + "/api/accounts/authorize");
   url.search = new URLSearchParams({
     client_id: prior?.registration ?? "dynamic_agent_client",

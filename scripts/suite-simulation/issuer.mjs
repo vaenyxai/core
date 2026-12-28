@@ -29,6 +29,7 @@ export async function rehearsal(startLocalPlan, options = {}) {
     hostId,
     prior,
     current,
+    returnPort: options.returnPort,
     request: async (url, init) => {
       assert.equal(init.redirect, "error");
       const reply = (value) => new Response(JSON.stringify(value));

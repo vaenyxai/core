@@ -85,3 +85,87 @@ test("cancel, stale membership, provider denial and invalid claims never activat
   }
   assert.equal(launched, false);
 });
+test("only a valid pending callback returns to the fixed device port, never carrying OAuth parameters", async () => {
+  for (const returnPort of [0, 300.4, 65536, "8080@elsewhere.invalid"])
+    await assert.rejects(rehearsal(startLocalPlan, { returnPort }));
+  for (const deny of [false, true]) {
+    const attempt = await rehearsal(startLocalPlan, { returnPort: 8350 });
+    try {
+      const wrong = new URL(attempt.callback);
+      wrong.searchParams.set("state", "unrelated");
+      const blocked = await fetch(wrong, { redirect: "manual" });
+      assert.equal(blocked.status, 400);
+      assert.equal(blocked.headers.get("location"), null);
+      if (deny) attempt.callback.searchParams.set("error", "access_denied");
+      const r = await fetch(attempt.callback, { redirect: "manual" });
+      assert.equal(r.status, 303);
+      assert.equal(r.headers.get("location"), "http://127.0.0.1:8350/");
+      assert.equal(r.headers.get("referrer-policy"), "no-referrer");
+      assert.equal(!!(await attempt.result), !deny);
+    } finally {
+      attempt.cancel();
+    }
+  }
+});
+
+test("local connection requires same-site action and explicit use, never auto-runs on login or reload", async (t) => {
+  const { localPlanPage } =
+    await import("../../packages/suite-host/plan-page.mjs");
+  let calls = 0,
+    unlock;
+  const page = await localPlanPage({
+    description: "demo",
+    release() {},
+    async connect(port, open) {
+      open("https://auth.openai.com/api/accounts/authorize?example=synthetic");
+      return "demo-1";
+    },
+    async run() {
+      calls++;
+      return new Promise((resolve) => {
+        unlock = resolve;
+      });
+    },
+  });
+  t.after(page.stop);
+  const root = page.url,
+    origin = new URL(root).origin;
+  const visit = async () => {
+    const res = await fetch(root);
+    // no-referrer makes Chrome send Origin: null on an otherwise valid form POST.
+    assert.equal(res.headers.get("referrer-policy"), "same-origin");
+    return res.headers.get("set-cookie").split(";")[0];
+  };
+  const cookie = await visit(),
+    foreign = await visit();
+  const post = (op, patch = {}) =>
+    fetch(root + op, {
+      method: "POST",
+      redirect: "manual",
+      headers: { cookie, origin, ...patch },
+    });
+  assert.equal((await post("run")).status, 409);
+  assert.equal(
+    (await post("connect", { origin: "https://example.invalid" })).status,
+    403,
+  );
+  assert.equal(
+    (await post("connect", { "x-forwarded-host": "other" })).status,
+    403,
+  );
+  assert.equal((await post("connect", { cookie: "" })).status, 403);
+  assert.equal((await post("connect")).status, 303);
+  assert.equal((await post("connect")).status, 409);
+  assert.equal((await post("run", { cookie: foreign })).status, 403);
+  assert.equal((await fetch(root)).status, 403);
+  assert.equal(page.status(), "ready");
+  assert.equal(calls, 0);
+  assert.equal((await post("run")).status, 303);
+  assert.equal((await post("run")).status, 409);
+  unlock("<script>bad</script>");
+  const html = await (await fetch(root, { headers: { cookie } })).text();
+  assert.match(html, /&lt;script&gt;/);
+  assert.doesNotMatch(html, /synthetic|<script>/);
+  assert.equal((await post("run")).status, 409);
+  assert.equal(calls, 1);
+});
