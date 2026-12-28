@@ -3,6 +3,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { createWorkConnection } from "./work-connection.mjs";
 import { localPlanPage } from "./plan-page.mjs";
 import { startLocalPlan } from "./plan-login.mjs";
+import { workChoices } from "./work-models.mjs";
 
 const engine = "openai-app-server";
 const capabilities = ["structured_output", "text_analysis"];
@@ -192,7 +193,7 @@ export function createSuiteHost({
   async function connect(grant) {
     const key = owner(grant);
     check(!closed && !slots.has(key) && slots.size < 64);
-    const s = { grant, proofs: new Set(), count: 0 };
+    const s = { grant, proofs: new Map(), count: 0 };
     slots.set(key, s);
     try {
       s.generation = (
@@ -233,6 +234,7 @@ export function createSuiteHost({
     const key = digest([revision, g.project, g.method, p.capability, p.model]);
     check(
       !s.running &&
+        !s.refreshing &&
         (test || (s.proofs.has(key) && p.routing_revision === revision)),
     );
     if (test) s.proofs.delete(key);
@@ -264,7 +266,7 @@ export function createSuiteHost({
       };
       if (test) {
         check(JSON.parse(result.answer)?.ready === true);
-        s.proofs.add(key);
+        s.proofs.set(key, p.model);
         return {
           ...info,
           status: "ok",
@@ -326,7 +328,8 @@ export function createSuiteHost({
     );
     if (g.app === "suite")
       check(
-        ["connect", "profile", "disconnect"].includes(operation) &&
+        ["connect", "profile", "disconnect", "models"].includes(operation) &&
+          (operation === "profile" || !g.probe) &&
           g.project === "workspace" &&
           g.method === "connection",
       );
@@ -360,11 +363,33 @@ export function createSuiteHost({
     }
     const revision = digest([s.generation, g.app, g.revision, g.workspace]);
     let models;
-    try {
-      ({ models } = await dispatch(s, g, "models"));
-    } catch {
-      drop(s);
-      throw Error("unavailable");
+    const refresh = operation === "models" && g.app === "suite";
+    if (refresh) {
+      check(!s.running && !s.refreshing);
+      s.refreshing = true;
+      try {
+        ({ models } = await dispatch(s, g, "models", {
+          async refresh() {
+            await Promise.all([recheck(s.grant), recheck(g)]);
+            check(valid(s));
+          },
+        }));
+        const active = new Set(models);
+        for (const [key, model] of s.proofs)
+          if (!active.has(model)) s.proofs.delete(key);
+      } catch {
+        // A catalogue outage must not disconnect a working account.
+        throw Error("catalogue_unavailable");
+      } finally {
+        s.refreshing = false;
+      }
+    } else {
+      try {
+        ({ models } = await dispatch(s, g, "models"));
+      } catch {
+        drop(s);
+        throw Error("unavailable");
+      }
     }
     if (operation === "profile")
       return { connected: true, engine, id: revision, key_version: revision };
@@ -379,12 +404,14 @@ export function createSuiteHost({
             connection_kind: "subscription",
             catalogue_status: "ok",
             capabilities,
-            models: models.map((id) => ({
-              id,
-              display_name: id,
-              selectable: true,
-              efforts: [],
-            })),
+            models: refresh
+              ? workChoices(models)
+              : models.map((id) => ({
+                  id,
+                  display_name: id,
+                  selectable: true,
+                  efforts: [],
+                })),
           },
         ],
       };

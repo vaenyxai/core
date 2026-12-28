@@ -190,8 +190,8 @@ export function SubscriptionBackup({zh}: {zh:boolean}) {
     </label>
     <small role="status">{failed ? (zh ? "无法确认设置，请刷新核对。" : "Could not verify. Refresh to check.")
       : busy ? "…" : enabled ? (zh ? "已开启" : "On") : (zh ? "已关闭" : "Off")}</small>
-    <small>{zh ? "适用于各文字任务及定时任务。仅在主用未启动或明确被限流时尝试已验证的备用一次。"
-      : "All text jobs and schedules. Tries a tested secondary once if the primary cannot start or is rate limited."}</small>
+    <small>{zh ? "仅在主用未启动或明确被限流时尝试已验证的备用一次。"
+      : "Tries a tested secondary once if the primary cannot start or is rate limited."}</small>
     {confirm && <div className="assign-confirm-backup">
       <span>{zh ? "允许将当前任务、相关上下文及兼容的附件交给另一家订阅？手动指定的聊天、仅本机模式、付费 API 和第三方 App 不参与。"
         : "Allow either subscription to receive the task, related context and compatible attachments? Excludes pinned chats, local-only modes, paid APIs and third-party apps."}</span>

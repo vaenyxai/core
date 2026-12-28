@@ -106,7 +106,9 @@ export async function createHost(opts) {
     },
     launch: mockLaunch,
     start: async (o) => {
-      const a = await rehearsal(startLocalPlan, o);
+      const a = await rehearsal(startLocalPlan, {
+        ...o, change: { catalogue: opts.catalogue },
+      });
       attempts.set(a.url, a);
       return a;
     },

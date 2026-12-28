@@ -197,6 +197,25 @@ export function createHost({ consume, allowed, open, now = Date.now }) {
       return deny();
     if (op === "models") {
       if (b.state !== "ready" || job) return deny();
+      // Only a fresh Suite control grant can change the active catalogue.
+      // Routine app reads and health checks use the current snapshot.
+      if (g.refresh) {
+        if (
+          g.app !== "suite" ||
+          g.operation !== "models" ||
+          g.method !== "connection" ||
+          g.project !== "workspace" ||
+          g.session !== b.owner.session ||
+          b.busy ||
+          typeof g.refresh !== "function"
+        )
+          return deny();
+        await b.route.refreshModels(async () => {
+          await g.refresh();
+          if (!valid(b, g) || b.busy) throw Error("unavailable");
+        });
+        if (!valid(b, g)) return deny();
+      }
       return { engine: g.engine, models: [...b.route.models] };
     }
     if (op === "disconnect") {

@@ -1151,13 +1151,15 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.78-dev** · last updated 2026-12-28.
+Manual for **v0.4.14.79-dev** · last updated 2026-12-29.
 Keep this file up to date whenever a feature changes.
 
 
 ## Work App Server
 
-- In Core open **AI Settings → App Server** or use **Connection → AI App Server**. In Lite unlock the local console. **Open Suite** opens your configured work site. A ready component still needs your own login.
+- In Core open **AI Settings → App Server** or **Connection → AI App Server**. In Lite unlock the local console. Select **Manage Connections In Suite** to open your configured work site. A ready component still needs your own login.
+- In Suite, company owners can preview recommendations under **Default Assign**. **Find Latest Models & Recommend** reads the models visible to the connected account. Refreshing does not run a task or change a selection.
+- **Apply To All** publishes Primary choices for supported tasks, including the owner's. Each member needs an authorized connection and a successful test in the app. You can change Primary afterwards until the next update. Secondary stays unchanged.
 - On the same computer choose Core or Lite in Suite, sign in with your own ChatGPT account and allow each App separately. Keep the Suite tab open. A phone or another computer cannot use this computer's work connection.
 - Test the model for each task before use. The connection uses your plan allowance and may use extra credits if enabled. No automatic switch to the personal CLI or API keys.
 - Disconnect from the work site when finished. A restart, expiry or loss of authorization requires reconnection. This local channel accepts text only. Your account binding stays on this computer without login tokens.

@@ -14623,6 +14623,17 @@ const CAPABILITY_NAMES: Record<string, string> = {
   hearing: "语音转文字", speaking: "朗读", vision: "看图", drawing: "画图",
   reading: "读文档", ocr: "图片识字", fetching: "取本机文件", web: "联网搜索",
 };
+const ASSIGN_DESCRIPTIONS: Record<string, [string, string]> = {
+  text: ["Handles chats, other text jobs and scheduled tasks.", "处理对话、其他文字工作和定时任务。"],
+  web: ["Looks up current information and links to sources.", "查找最新信息，列出来源链接。"],
+  manual: ["Compares sources to answer a research question.", "对照资料，解答研究问题。"],
+  reading: ["Answers questions about documents you provide.", "根据你提供的文档回答问题。"],
+  vision: ["Describes photos and explains what they show.", "描述照片，解读图中内容。"],
+  drawing: ["Creates an image from your description.", "根据你的描述生成图片。"],
+  hearing: ["Turns a voice recording into text.", "将语音录音转为文字。"],
+  speaking: ["Reads a reply aloud when you press Play.", "点播放时朗读回复。"],
+  ocr: ["Extracts text from pictures and scanned pages.", "提取图片和扫描页中的文字。"],
+};
 
 // WHAT ONE PRESS REALLY DOES, said in front of the button instead of after it.
 // Two of these spend the Owner's own money on their own account, and finding
@@ -15918,7 +15929,7 @@ function CapabilitiesPanel({
           const job = TEXT_JOBS.find(item => item.id === id);
           if (job && (id === "text" || id === "manual")) {
             return <CapabilityRow key={id} id={id} title={zh ? job.zh : job.en}
-              state={id === "text" ? <small>{zh ? "含定时任务" : "Includes schedules"}</small> : undefined}>
+              note={ASSIGN_DESCRIPTIONS[id]?.[zh ? 1 : 0]}>
               {jobPicker(id)}
               {id === "text" && <SubscriptionBackup zh={zh} />}
               {exceptions(id)}
@@ -15933,6 +15944,7 @@ function CapabilitiesPanel({
 
           return (
             <CapabilityRow key={meta.id} id={meta.id} title={title}
+              note={ASSIGN_DESCRIPTIONS[id]?.[zh ? 1 : 0]}
               state={built ? <label className="ai-switch">
                 <span>{ceilingUnread ? (zh ? "未知" : "Unknown") : enabled === undefined || busy === meta.id ? "…" :
                   enabled ? (zh ? "开" : "On") : (zh ? "关" : "Off")}</span>

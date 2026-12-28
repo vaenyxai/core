@@ -170,7 +170,10 @@ test("AI settings separate assignments, provider management and personal app acc
   await button("App Server").click();
   await expect(page).toHaveURL(/ai=work/);
   await expect(work).toContainText("Local Component Ready");
-  await expect(work).toContainText("each work app");
+  await expect(work.getByRole("link")).toHaveAccessibleName("Manage Connections In Suite");
+  await expect(work).toContainText("allow the apps you use");
+  await expect(work).toContainText("Default Assign");
+  await expect(work).toContainText("Secondary stays unchanged");
   await expect(work.getByRole("link")).toHaveAttribute("rel", "noopener noreferrer");
   await expect(work.getByRole("link")).toHaveAttribute("target", "_blank");
   await page.screenshot({ path: info.outputPath("work-desktop.png"), scale: "css" });
@@ -195,7 +198,9 @@ test("AI settings separate assignments, provider management and personal app acc
   await button("Assign").click();
   await expect(page.locator(".ai-row")).toHaveCount(9);
   const row = (id) => page.locator("#capability-block-" + id);
-  await expect(row("text")).toContainText("Includes schedules");
+  await expect(row("text")).toContainText("scheduled tasks");
+  await expect(page.locator(".ai-row .assign-task > small")).toHaveCount(9);
+  await expect(row("ocr")).toContainText("scanned pages");
   await expect(page.locator('[id^="capability-block-schedule-"]')).toHaveCount(0);
   await expect(row("manual")).toContainText("gpt-6.2-sol");
   await expect(row("manual")).toContainText("claude-opus");

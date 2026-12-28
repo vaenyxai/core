@@ -40,6 +40,10 @@ export async function rehearsal(startLocalPlan, options = {}) {
       if (url === "https://api.openai.com/v1/models") {
         if (change.noModels) return reply({ models: [] });
         assert(init.headers.Authorization === "Bearer " + expected);
+        assert.equal(init.cache, "no-store");
+        assert.equal(init.credentials, "omit");
+        assert.equal(init.method, "GET");
+        if (change.catalogue) return reply({ models: await change.catalogue(owner) });
         return reply({
           models: [
             { slug: model, visibility: "list" },

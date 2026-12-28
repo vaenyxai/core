@@ -55,6 +55,9 @@
   line-height: 1.6;
 }
 .work-entry .work-open {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
   display: inline-flex;
   gap: 8px;
   align-items: center;
@@ -510,7 +513,7 @@
 .assign-list .assign-exceptions { margin-top: 4px; font-size: var(--fs-sm); }
 .assign-exceptions summary { line-height: var(--tap-min); color: var(--accent); cursor: pointer; }
 .assign-exceptions > div { margin-block: 6px; }
-#capability-block-text .assign-title small, .assign-subscription small {
+.assign-subscription small {
   font-size: var(--fs-label);
   color: var(--text-muted);
 }

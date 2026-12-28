@@ -41,7 +41,7 @@ export function planWorker(
           typeof grant.access === "string" &&
           grant.access.length > 0,
       );
-      const models = new Set(
+      let models = new Set(
         grant.models.filter(
           (m) => typeof m === "string" && /^[\w.-]{1,160}$/.test(m),
         ),
@@ -79,7 +79,19 @@ export function planWorker(
       const mcp = await call("mcpServerStatus/list", { limit: 1 });
       requirePlan(valid() && mcp.data?.length === 0 && !mcp.nextCursor);
       return {
-        models: [...models],
+        get models() {
+          return [...models];
+        },
+        async refreshModels(verify) {
+          requirePlan(valid() && typeof grant.readModels === "function");
+          const fresh = await grant.readModels(
+            globalThis.AbortSignal.timeout(10000),
+          );
+          requirePlan(valid());
+          await verify();
+          requirePlan(valid());
+          models = new Set(fresh);
+        },
         async execute(model, input) {
           try {
             requirePlan(valid() && models.has(model));

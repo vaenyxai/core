@@ -26,8 +26,8 @@ let secret = "",
 onAction(shell, "version", () =>
   alert(
     t(
-      "Open your work site's App Server settings from Lite on this computer.",
-      "现在可以从 Lite 打开本机的工作 App Server 设置。",
+      "Refresh your ChatGPT model list in Suite. Company recommendations update Primary only.",
+      "可以在 Suite 刷新本人的 ChatGPT 型号。公司建议仅更新主用型号。",
     ),
   ),
 );
@@ -255,14 +255,18 @@ function showWork(work) {
     return;
   }
   panel.append(el("p", t(
-    "On this computer, choose Lite in Suite and connect your own ChatGPT plan. Allow each app separately and keep the Suite tab open.",
-    "在本机打开 Suite，选 Lite，连接自己的 ChatGPT 订阅。逐个授权应用，保持 Suite 标签页打开。",
+    "On this computer, choose Lite in Suite and connect your own ChatGPT plan. Allow your apps and keep Suite open. Review and test each Primary in the app’s Assign tab. Your Secondary stays unchanged.",
+    "在本机的 Suite 选 Lite，连接自己的 ChatGPT，允许需要的 App。保留 Suite 标签页，回到 App 的「分配」核对并测试主用型号。备用保持不变。",
   ), "notice"));
-  const link = el("a", t("Open Suite", "打开 Suite") + " · " + site.host, "vf-button");
+  panel.append(el("p", t(
+    "Text tasks use your plan allowance and may use extra credits if enabled.",
+    "文字任务使用你的订阅额度，启用额外点数后也可能消耗点数。",
+  ), "notice"));
+  const link = el("a", t("Manage Connections In Suite", "在 Suite 中管理连接"), "vf-button");
   link.href = site.href;
   link.target = "_blank";
   link.rel = "noopener noreferrer";
-  panel.append(link);
+  panel.append(link, el("p", site.host, "notice"));
 }
 async function call(body = { action: "list" }, note = "") {
   if (busy) return;

@@ -63,7 +63,7 @@ export function WorkSettings({ zh, compact = false }: {
         </div>
         {site ? (
           <a className="work-open" href={site.href} target="_blank" rel="noopener noreferrer">
-            {t("打开 Suite", "Open Suite")} <span aria-hidden="true">↗</span>
+            {t("在 Suite 中管理连接", "Manage Connections In Suite")} <span aria-hidden="true">↗</span>
           </a>
         ) : state !== "remote" && (
           <button type="button" disabled={state === "checking"} onClick={() => {
@@ -74,9 +74,9 @@ export function WorkSettings({ zh, compact = false }: {
       </div>
       {!compact && <>
         <ol>
-          <li>{t("在本机打开 Suite，选择 Core，登录自己的 ChatGPT 账号。", "Open Suite on this computer, select Core and sign in with your own ChatGPT account.")}</li>
-          <li>{t("在 Suite 确认连接，逐个允许工作应用。使用时保留该标签页。", "Check the connection in Suite and allow each work app individually. Keep that tab open.")}</li>
-          <li>{t("回到应用的「分配」测试任务。在 Suite 可随时撤销授权或断开连接。", "Test each task in the app’s Assign tab. Revoke access or disconnect in Suite.")}</li>
+          <li>{t("在本机的 Suite 选择 Core，连接自己的 ChatGPT，允许需要的 App。", "In Suite on this computer, select Core, connect your own ChatGPT account and allow the apps you use.")}</li>
+          <li>{t("保留 Suite 标签页，回到 App 的「分配」核对并测试主用型号。", "Keep Suite open. In the app, review and test your Primary model under Assign.")}</li>
+          <li>{t("公司 Owner 可以在 Suite 的「默认分配」发布主用建议。备用仍由你选择。", "Company owners can publish Primary recommendations under Default Assign in Suite. Your Secondary stays unchanged.")}</li>
         </ol>
         <p className="ai-hint">{t("仅限本机文字任务。内容发给 OpenAI，使用你的订阅额度，启用额外点数后也可能消耗点数。个人 CLI 和 App Relay 保持独立。", "Text tasks on this computer go to OpenAI and use your plan allowance, including extra credits if enabled. Your personal CLI and App Relay stay separate.")}</p>
       </>}

@@ -6,10 +6,25 @@ import { Buffer } from "node:buffer";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { URL, URLSearchParams } from "node:url";
+import { visibleModels } from "./work-models.mjs";
 
 const issuer = "https://auth.openai.com",
   resource = "https://api.openai.com/v1";
 const random = () => randomBytes(32).toString("base64url");
+// This closure has no access to the login response, identity token or
+// verifier. It is held by this worker only, for the current grant lifetime.
+const catalogueReader = (request, access) => async (signal) => {
+  const response = await request(resource + "/models", {
+    method: "GET",
+    headers: { Authorization: "Bearer " + access },
+    credentials: "omit",
+    redirect: "error",
+    cache: "no-store",
+    signal,
+  });
+  check(response.ok && !response.redirected);
+  return visibleModels(await response.json());
+};
 const subjectScope = "chatgpt.tokens.use.direct";
 const check = (ok) => {
   if (!ok) throw Error("invalid_plan_authorization");
@@ -226,12 +241,9 @@ export async function startLocalPlan({
         );
       }
       progress("catalogue");
-      const data = await json(resource + "/models", {
-        headers: { Authorization: "Bearer " + token.access_token },
-      });
-      const models = data.models
-        .filter((m) => m.visibility === "list" && typeof m.slug === "string")
-        .map((m) => m.slug);
+      check(!finished && current(owner) === true);
+      const readModels = catalogueReader(request, token.access_token);
+      const models = await readModels(controller.signal);
       const expires = issued + Math.min(3600, token.expires_in) * 1000;
       check(
         !finished &&
@@ -250,6 +262,7 @@ export async function startLocalPlan({
         scopes,
         access: token.access_token,
         models,
+        readModels,
         expires,
       });
     } catch {

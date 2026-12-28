@@ -12,6 +12,21 @@ import { rehearsal } from "./issuer.mjs";
 import { startLocalPlan } from "../../packages/suite-host/plan-login.mjs";
 import { createHost } from "./suite-pilot.mjs";
 import { workSettings } from "../../packages/suite-host/suite-route.mjs";
+import { visibleModels, workChoices } from "../../packages/suite-host/work-models.mjs";
+
+const listed = (slug) => ({ slug, visibility: "list" });
+test("recommend only visible text models, newest numbered releases first", () => {
+  const data = { models: [
+    listed("gpt-4.9"), listed("gpt-4.10"), listed("gpt-4.10"),
+    listed("gpt-4.10-mini"), listed("gpt-image-1"), listed("../other"),
+    listed(42), null, { slug: "gpt-5", visibility: "hide" },
+  ] };
+  const choices = workChoices(visibleModels(data));
+  assert.deepEqual(choices.map(row => row.id), ["gpt-4.10", "gpt-4.10-mini", "gpt-4.9"]);
+  assert.deepEqual(choices.map(row => row.recommended_for), [["balanced", "quality"], ["fast"], []]);
+  for (const invalid of [{}, { models: [] }, { models: [listed("gpt-image-1")] }])
+    assert.throws(() => visibleModels(invalid));
+});
 
 const suiteOrigin = "https://workspace.invalid";
 test("local settings expose only the configured HTTPS work page", () => {
@@ -80,9 +95,15 @@ for (const edition of ["core", "lite"])
         leases = new Map(),
         engine = "openai-app-server";
       const token = () => randomBytes(32).toString("base64url");
+      let listing = [listed("fictional-text")], lookups = 0, duringRefresh;
       const host = await createHost({
         edition,
         suiteOrigin,
+        async catalogue(member) {
+          lookups++;
+          await duringRefresh?.();
+          return member.member === "one" ? listing : [listed("other-text")];
+        },
         request: async (url, options) => {
           const body = JSON.parse(options.body);
           assert.equal(body.edition, edition);
@@ -150,6 +171,48 @@ for (const edition of ["core", "lite"])
       };
       await assert.rejects(host.invoke(issue("run", run)));
       assert.equal((await host.invoke(issue("test", choice))).status, "ok");
+      const refresh = (overrides) => issue("models", undefined, { app: "suite", ...overrides });
+      const ids = async () => (await host.invoke(issue("models"))).engines[0].models;
+      const prior = await ids();
+      assert.equal(prior[0].recommended_for, undefined);
+      for (const invalid of [
+        { member: "two" }, { company: "elsewhere" }, { session: "other" },
+        { workspace: "elsewhere" }, { project: "wrong" }, { probe: true },
+        { method: "classify" }, { edition: "wrong" },
+      ]) await assert.rejects(host.invoke(refresh(invalid)));
+      await assert.rejects(host.invoke({ ...refresh(), payload: { model: "wrong" } }));
+      assert.equal(lookups, 1);
+      listing = [listed("fictional-text"), listed("fictional-mini")];
+      const ticket = refresh();
+      const fresh = (await host.invoke(ticket)).engines[0];
+      assert.deepEqual(fresh.models[1].recommended_for, ["fast"]);
+      assert.deepEqual(fresh.capabilities, ["structured_output", "text_analysis"]);
+      await assert.rejects(host.invoke(ticket));
+      assert.equal(lookups, 2);
+      assert.equal((await ids()).length, 2);
+      assert.equal((await host.invoke(issue("run", run))).text, "ACK");
+      await assert.rejects(host.invoke(issue("run", { ...run, model: "fictional-mini" })));
+      listing = [];
+      await assert.rejects(host.invoke(refresh()));
+      assert.equal((await ids()).length, 2);
+      // Revoking the one-use request in flight must not install its response.
+      const revoked = refresh(), lease = tickets.get(revoked.ticket).lease;
+      listing = [listed("fictional-mini")];
+      duringRefresh = () => leases.delete(lease);
+      await assert.rejects(host.invoke(revoked));
+      assert.equal((await ids()).length, 2);
+      duringRefresh = undefined;
+      await host.invoke(refresh());
+      await assert.rejects(host.invoke(issue("run", run)));
+      listing.push(listed("fictional-text"));
+      await host.invoke(refresh());
+      await assert.rejects(host.invoke(issue("run", run)));
+      assert.equal((await host.invoke(issue("test", choice))).status, "ok");
+      await host.approve((await host.invoke(issue("connect", undefined, { member: "two" }))).url);
+      const otherMember = (await host.invoke(refresh({ member: "two" }))).engines[0].models;
+      assert.deepEqual(otherMember.map(m => m.id), ["other-text"]);
+      assert.equal((await ids()).length, 2);
+      await host.invoke(issue("disconnect", undefined, { member: "two" }));
       await assert.rejects(
         host.invoke(issue("run", { ...run, task: "other" })),
       );

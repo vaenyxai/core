@@ -10,7 +10,9 @@ A local personal connector for one Windows user. Windows with Node.js 24 or late
 
 ## Work App Server
 
-After unlocking Lite on a configured computer, choose **AI App Server → Open Suite**. Select **Lite**, sign in with your own ChatGPT account and approve each app separately. Keep Suite open and test each task in the app. Only local text tasks are supported. Your plan allowance and any enabled extra credits may be used. Disconnect in Suite. A restart requires reconnection. This does not grant other devices access or change the personal CLI.
+After unlocking Lite on a configured computer, choose **AI App Server → Manage Connections In Suite**. Select **Lite**, sign in with your own ChatGPT account and approve each app separately. Keep Suite open and test each task in the app. Only local text tasks are supported. Your plan allowance and any enabled extra credits may be used. Disconnect in Suite. A restart requires reconnection. This does not grant other devices access or change the personal CLI.
+
+Company owners can refresh the model list in Suite under **Default Assign**. Previewing does not change a selection. **Apply To All** publishes Primary recommendations for compatible tasks. Each person needs their own connection and a successful task test. Secondary choices stay unchanged.
 
 ## Optional ChatGPT Sign-In
 
