@@ -169,3 +169,58 @@ test("local connection requires same-site action and explicit use, never auto-ru
   assert.equal((await post("run")).status, 409);
   assert.equal(calls, 1);
 });
+
+test("single audience in either form; save only a verified registration even when catalogue fails", async () => {
+  const setup = await rehearsal(startLocalPlan, {
+    change: { stringAudience: true },
+  });
+  const prior = await setup.approve();
+  assert.ok(prior);
+  const events = [];
+  for (const claims of [
+    { aud: [prior.registration, "other"] },
+    { aud: [] },
+    { aud: [[prior.registration]] },
+    { azp: "wrong" },
+    { azp: null },
+  ]) {
+    const bad = await rehearsal(startLocalPlan, {
+      hostId: prior.hostId,
+      prior,
+      change: { claims },
+      progress: (event) => events.push(event),
+    });
+    assert.equal(await bad.approve(), null);
+    assert.equal(events.at(-1), "identity");
+  }
+  let saved;
+  const remember = (meta) => {
+    saved = meta;
+    return true;
+  };
+  const wrong = await rehearsal(startLocalPlan, {
+    remember,
+    change: { claims: { nonce: "bad" } },
+  });
+  assert.equal(await wrong.approve(), null);
+  assert.equal(saved, undefined);
+  const denied = await rehearsal(startLocalPlan, {
+    remember,
+    change: { noModels: true },
+    progress: (event) => events.push(event),
+  });
+  assert.equal(await denied.approve(), null);
+  assert.equal(events.at(-1), "catalogue");
+  assert.deepEqual(Object.keys(saved).sort(), [
+    "company",
+    "hostId",
+    "member",
+    "registration",
+    "subject",
+  ]);
+  const back = await rehearsal(startLocalPlan, {
+    hostId: saved.hostId,
+    prior: saved,
+  });
+  assert.equal((await back.approve()).registration, saved.registration);
+});

@@ -20,7 +20,7 @@ export function localPlanReview(
     old?.connection?.host.close();
     old?.transport?.close();
   }
-  async function connect(port, openBrowser) {
+  async function connect(port, openBrowser, progress) {
     const seat = (active = {});
     const base = {
       company: "local",
@@ -31,6 +31,7 @@ export function localPlanReview(
       engine: "openai-app-server",
     };
     const alive = () => active === seat && base.sessionExpires > Date.now();
+    let remembered;
     let count = 0,
       binding;
     const connection = (seat.connection = createWorkConnection(
@@ -47,7 +48,14 @@ export function localPlanReview(
           alive() && Object.entries(base).every(([k, v]) => g[k] === v),
         openBrowser: (_, url) => openBrowser(url),
         async bind(owner, generation, meta) {
-          if (!alive() || !(await save({ ...owner, ...meta })) || !alive())
+          if (
+            !alive() ||
+            (remembered
+              ? remembered.registration !== meta.registration ||
+                remembered.subject !== meta.subject
+              : !(await save({ ...owner, ...meta }))) ||
+            !alive()
+          )
             return false;
           binding = meta;
           return true;
@@ -56,7 +64,16 @@ export function localPlanReview(
       },
       {
         start: (opts) =>
-          (adapters.start ?? startLocalPlan)({ ...opts, returnPort: port }),
+          (adapters.start ?? startLocalPlan)({
+            ...opts,
+            returnPort: port,
+            progress,
+            async remember(meta) {
+              if (!alive() || !(await save(meta)) || !alive()) return false;
+              remembered = meta;
+              return true;
+            },
+          }),
         launch: adapters.launch,
       },
     ));
@@ -83,6 +100,7 @@ export function localPlanReview(
     if (!generation || (await send("confirm")).state !== "ready")
       throw Error("login_failed");
     const { models, engine } = await send("models");
+    progress("selection");
     const model = choose([...models]);
     if (engine !== base.engine || !model || !models.includes(model))
       throw Error("model_unavailable");

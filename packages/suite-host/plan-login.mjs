@@ -43,11 +43,17 @@ async function identify(token, registration, nonce, keys) {
   );
   const claims = parse(payload),
     now = Date.now() / 1000;
+  // OpenAI also emits a one-element OIDC audience array. Only this
+  // registration is trusted; never coerce objects or allow extra audiences.
+  const audience = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+  check(
+    audience.length === 1 &&
+      audience[0] === registration &&
+      (claims.azp === undefined || claims.azp === registration),
+  );
   check(
     claims.iss === issuer &&
       claims.nonce === nonce &&
-      claims.aud === registration &&
-      (!claims.azp || claims.azp === registration) &&
       Number.isFinite(claims.exp) &&
       claims.exp > now &&
       (claims.nbf === undefined ||
@@ -67,6 +73,8 @@ export async function startLocalPlan({
   prior,
   current,
   returnPort,
+  progress = () => {},
+  remember,
   request = globalThis.fetch,
 }) {
   if (returnPort !== undefined)
@@ -170,6 +178,7 @@ export async function startLocalPlan({
         check(response.ok);
         return response.json();
       };
+      progress("exchange");
       const issued = Date.now();
       const token = await json(issuer + "/api/accounts/oauth/token", {
         method: "POST",
@@ -190,13 +199,25 @@ export async function startLocalPlan({
           typeof token.access_token === "string" &&
           !!token.access_token,
       );
+      progress("permission");
       const scopes = token.scope.split(/\s+/);
       check(
         scopes.includes(subjectScope) && scopes.includes("resource.invoke"),
       );
+      progress("identity");
       const { keys } = await json(issuer + "/.well-known/jwks.json");
       const subject = await identify(token.id_token, registration, nonce, keys);
+      progress("account");
       check(!prior || subject === prior.subject);
+      if (!prior && remember) {
+        progress("binding");
+        check(!finished && current(owner) === true);
+        check(
+          (await remember({ ...owner, subject, registration, hostId })) ===
+            true,
+        );
+      }
+      progress("catalogue");
       const data = await json(resource + "/models", {
         headers: { Authorization: "Bearer " + token.access_token },
       });
@@ -210,6 +231,7 @@ export async function startLocalPlan({
           current(owner) === true &&
           expires > Date.now(),
       );
+      progress("worker");
       end(200, "Authorized. Return to Vaenyx to test your model.");
       stop({
         company: owner.company,

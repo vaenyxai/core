@@ -12,8 +12,22 @@ const copy = {
   running: "正在测试。刷新不会重复提交。",
   done: "测试已完成。临时连接已关闭。",
   failed: "未能完成测试，已停止。不会自动重试。",
-  expired: "登录未完成或已过期。请重新登录。",
+  expired: "连接未完成",
 };
+const issues = new Map(
+  Object.entries({
+    login: "没有收到有效授权，可能已取消或超时。",
+    exchange: "授权码兑换失败。请检查网络后重试。",
+    permission: "此连接未获准使用 ChatGPT 订阅。",
+    identity: "无法核验 OpenAI 的身份信息。请勿重复注册。",
+    account: "与原来登录的账号不一致。请使用原账号。",
+    binding: "无法保存本机连接信息。",
+    catalogue: "无法读取此账号的可用模型列表。",
+    worker: "身份已验证，但 App Server 未能连接。",
+    selection: "此账号没有所需型号，未切换到其他模型。",
+    startup: "本机测试服务未就绪。",
+  }),
+);
 const escape = (s) =>
   String(s).replace(
     /[&<>"]/g,
@@ -131,28 +145,38 @@ ${action}</main></html>`;
     if (req.url === "/connect" && ["idle", "expired"].includes(phase)) {
       browser = match;
       phase = "login";
+      let step = "startup";
+      summary = "";
       const retry = () => {
         if (!closed) {
           phase = "expired";
+          summary = issues.get(step);
           release();
           back();
         }
       };
       try {
-        const model = await connect(port, (url) => {
-          const target = new URL(url);
-          if (
-            closed ||
-            phase !== "login" ||
-            target.origin !== "https://auth.openai.com" ||
-            target.pathname !== "/api/accounts/authorize" ||
-            target.username ||
-            target.password ||
-            res.headersSent
-          )
-            throw Error("denied");
-          send(303, "", { Location: target.href });
-        });
+        const model = await connect(
+          port,
+          (url) => {
+            const target = new URL(url);
+            if (
+              closed ||
+              phase !== "login" ||
+              target.origin !== "https://auth.openai.com" ||
+              target.pathname !== "/api/accounts/authorize" ||
+              target.username ||
+              target.password ||
+              res.headersSent
+            )
+              throw Error("denied");
+            step = "login";
+            send(303, "", { Location: target.href });
+          },
+          (next) => {
+            if (issues.has(next)) step = next;
+          },
+        );
         if (!closed && model && res.headersSent) {
           summary = "Using ChatGPT plan · " + model;
           phase = "ready";

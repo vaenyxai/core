@@ -30,12 +30,15 @@ export async function rehearsal(startLocalPlan, options = {}) {
     prior,
     current,
     returnPort: options.returnPort,
+    progress: options.progress,
+    remember: options.remember,
     request: async (url, init) => {
       assert.equal(init.redirect, "error");
       const reply = (value) => new Response(JSON.stringify(value));
       if (url === issuer + "/.well-known/jwks.json")
         return reply({ keys: [{ kid, ...key }] });
       if (url === "https://api.openai.com/v1/models") {
+        if (change.noModels) return reply({ models: [] });
         assert(init.headers.Authorization === "Bearer " + expected);
         return reply({
           models: [
@@ -61,7 +64,7 @@ export async function rehearsal(startLocalPlan, options = {}) {
         "." +
         encode({
           iss: issuer,
-          aud: registration,
+          aud: change.stringAudience ? registration : [registration],
           nonce: p.get("nonce"),
           sub: subject,
           exp: Date.now() / 1000 + 60,
@@ -88,6 +91,7 @@ export async function rehearsal(startLocalPlan, options = {}) {
     prior?.registration ?? "dynamic_agent_client",
   );
   assert.equal(p.get("ext_agent_host_id"), hostId);
+  assert.equal(p.get("agent_name_hint"), prior ? null : "Vaenyx");
   const callback = new URL(p.get("redirect_uri"));
   assert.equal(callback.hostname, "127.0.0.1");
   callback.search = new URLSearchParams({
