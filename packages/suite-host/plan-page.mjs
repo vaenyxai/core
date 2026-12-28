@@ -36,6 +36,7 @@ const escape = (s) =>
 const key = () => randomBytes(24).toString("base64url");
 
 export async function localPlanPage({
+  work = false,
   description,
   connect,
   run,
@@ -49,6 +50,7 @@ export async function localPlanPage({
     closed = false,
     timer,
     summary = "";
+  const entry = work ? "/approve/" + key() : "/";
   const name = "vxPlan" + key();
   const stop = () => {
     if (closed) return;
@@ -93,6 +95,19 @@ export async function localPlanPage({
       .find((c) => c.startsWith(name + "="))
       ?.slice(name.length + 1);
     const present = /^[\w-]{32}$/.test(match ?? "");
+    if (work && !browser) {
+      if (req.method !== "GET" || req.url !== entry) return send(403);
+      browser = key();
+      return send(303, "", {
+        Location: "/",
+        "Referrer-Policy": "no-referrer",
+        "Set-Cookie":
+          name +
+          "=" +
+          browser +
+          "; HttpOnly; SameSite=Lax; Path=/; Max-Age=600",
+      });
+    }
     if (browser && browser !== match) return send(403);
     if (req.method === "GET" && req.url === "/") {
       const working = ["login", "running"].includes(phase);
@@ -104,7 +119,9 @@ export async function localPlanPage({
         "</button></form>";
       const action =
         phase === "ready"
-          ? form("run", "Got it · 开始测试")
+          ? work
+            ? ""
+            : form("run", "Got it · 开始测试")
           : ["idle", "expired"].includes(phase)
             ? form("connect", "Continue with ChatGPT")
             : "";
@@ -112,7 +129,7 @@ export async function localPlanPage({
 <title>Vaenyx · App Server</title>
 <style>body{margin:0;background:#191917;color:#f6f4ef;font:16px/1.6 system-ui;display:grid;min-height:100svh;place-items:center}main{margin:18px;padding:clamp(20px,4vw,36px);max-width:450px;background:#232220;border:1px solid #403f39;border-radius:22px}small,a{color:#9fdfc4}h1{font-size:24px;margin:.4em 0}p{color:#d9d5cf}button{cursor:pointer;background:#fff;color:#161616;border:0;border-radius:24px;font:600 16px system-ui;min-height:48px;width:100%;margin:8px 0}button:active{opacity:.75}details{margin:1em 0}output{white-space:pre-wrap;overflow-wrap:anywhere}</style>
 <main><small>Vaenyx / App Server</small>
-<h1>${phase === "ready" ? "You’re using your ChatGPT plan" : copy[phase]}</h1>
+<h1>${phase === "ready" ? "You’re using your ChatGPT plan" : work && phase === "failed" ? "连接未完成，请返回工作窗口断开后重连。" : copy[phase]}</h1>
 <p>${escape(description)}</p>
 <output>${escape(summary)}</output>
 <p>会使用 ChatGPT 订阅额度。若允许使用额外点数，也可能消耗点数。请先确认额度设置。不会切换到 API Key。</p>
@@ -149,9 +166,9 @@ ${action}</main></html>`;
       summary = "";
       const retry = () => {
         if (!closed) {
-          phase = "expired";
+          phase = work ? "failed" : "expired";
           summary = issues.get(step);
-          release();
+          if (!work) release();
           back();
         }
       };
@@ -186,7 +203,7 @@ ${action}</main></html>`;
       }
       return;
     }
-    if (req.url === "/run" && phase === "ready") {
+    if (!work && req.url === "/run" && phase === "ready") {
       phase = "running";
       back();
       try {
@@ -216,5 +233,5 @@ ${action}</main></html>`;
   await once(server, "listening");
   port = server.address().port;
   timer = globalThis.setTimeout(stop, lifetime);
-  return { url: "http://127.0.0.1:" + port + "/", status: () => phase, stop };
+  return { url: "http://127.0.0.1:" + port + entry, status: () => phase, stop };
 }

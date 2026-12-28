@@ -27,7 +27,11 @@ try {
   }
   & "$env:SystemRoot\System32\tar.exe" -xf $archive -C $work $member
   if ($LASTEXITCODE) { throw 'Could not unpack the Codex component.' }
-  & (Join-Path $PSScriptRoot 'Vaenyx-Verify-WindowsSignatures.ps1') -Path $exe -ExpectedPublisher 'OpenAI OpCo, LLC'
+  $validator = Join-Path $PSScriptRoot 'Vaenyx-Verify-WindowsSignatures.ps1'
+  if (!(Test-Path -LiteralPath $validator)) {
+    $validator = Join-Path (Split-Path -Parent $PSScriptRoot) 'Vaenyx-Verify-WindowsSignatures.ps1'
+  }
+  & $validator -Path $exe -ExpectedPublisher 'OpenAI OpCo, LLC'
   if (Test-Path -LiteralPath $target) {
     if ((Get-Item -LiteralPath $target).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected component link.' }
     # Windows PowerShell 5.1 coerces a null backup path to an invalid empty path.

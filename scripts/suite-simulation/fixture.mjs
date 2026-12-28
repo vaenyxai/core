@@ -131,6 +131,7 @@ export async function fixture(t, edition, tasks, createOfflineHost) {
       port: 0,
       version: "test",
       workHost: host,
+      suite: connection.suite,
     }));
     stop = () => new Promise((resolve) => server.close(resolve));
     await once(server, "listening");
@@ -163,6 +164,7 @@ export async function fixture(t, edition, tasks, createOfflineHost) {
         publishServiceUrl: null,
       },
       host,
+      connection.suite,
     );
     stop = () => app.close();
     await app.listen({ host: "127.0.0.1", port: 0 });

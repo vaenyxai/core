@@ -1151,9 +1151,15 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.71-dev** · last updated 2026-12-28.
+Manual for **v0.4.14.77-dev** · last updated 2026-12-28.
 Keep this file up to date whenever a feature changes.
 
+
+## Work App Server
+
+- On a computer configured for your work site, open its connection settings on the same computer. Choose Core or Lite, sign in with your own ChatGPT account and allow each App separately.
+- Test the model for each task before use. The connection uses your plan allowance and may use extra credits if enabled. No automatic switch to the personal CLI or API keys.
+- Disconnect from the work site when finished. A restart, expiry or loss of authorization requires reconnection. This local channel accepts text only. Your account binding stays on this computer without login tokens.
 
 ## App Relay And Direct API
 

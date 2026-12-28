@@ -95,7 +95,7 @@ export async function startLocalPlan({
         prior.member === owner.member &&
         id(prior.registration) &&
         prior.registration !== "dynamic_agent_client" &&
-        prior.subject &&
+        (prior.subject || /^[0-9a-f]{64}$/.test(prior.subjectFingerprint)) &&
         prior.hostId === hostId,
     );
   owner = Object.freeze({ company: owner.company, member: owner.member });
@@ -103,6 +103,7 @@ export async function startLocalPlan({
     prior = Object.freeze({
       registration: prior.registration,
       subject: prior.subject,
+      subjectFingerprint: prior.subjectFingerprint,
     });
   const state = random(),
     nonce = random(),
@@ -208,7 +209,14 @@ export async function startLocalPlan({
       const { keys } = await json(issuer + "/.well-known/jwks.json");
       const subject = await identify(token.id_token, registration, nonce, keys);
       progress("account");
-      check(!prior || subject === prior.subject);
+      check(
+        !prior ||
+          (prior.subjectFingerprint
+            ? createHash("sha256")
+                .update(JSON.stringify([hostId, subject]))
+                .digest("hex") === prior.subjectFingerprint
+            : subject === prior.subject),
+      );
       if (!prior && remember) {
         progress("binding");
         check(!finished && current(owner) === true);

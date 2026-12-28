@@ -25,7 +25,10 @@ import { seedLibraryIfEmpty } from "./modules/core/library-seed.js";
 import { setDrawingToolsDirectory } from "./modules/core/drawing-local.js";
 import { setVisionToolsDirectory } from "./modules/core/vision-local.js";
 import { materializeAssignments } from "./modules/models/engine-slots.js";
-import { bindAssignmentEvidence, initModelRegistry } from "./modules/models/registry.js";
+import {
+  bindAssignmentEvidence,
+  initModelRegistry,
+} from "./modules/models/registry.js";
 import { normalizeEngineConnections } from "./modules/models/provider-settings.js";
 import { startFunnelDnsSentinel } from "./modules/core/phone-access.js";
 import { initPushService } from "./modules/core/push.js";
@@ -58,6 +61,7 @@ import { postInboxNote } from "./modules/core/inbox-thread.js";
 export async function buildApp(
   config: AppConfig = loadConfig(),
   workHost?: WorkHost,
+  suite?: import("../../../packages/suite-host/suite-route.mjs").SuiteTransport,
 ): Promise<FastifyInstance> {
   configureOwnerErrorLog(config.dataDirectory);
   const app = Fastify({
@@ -378,7 +382,8 @@ export async function buildApp(
   });
 
   app.addHook("onRequest", async (request, reply) => {
-    renewSessionOnUse(database, request, reply);
+    if (request.url !== "/v1/work/plan")
+      renewSessionOnUse(database, request, reply);
   });
 
   // THE CSP SCRIPT HASH IS COMPUTED, NOT WRITTEN DOWN.
@@ -473,6 +478,31 @@ export async function buildApp(
     return reply.code(statusCode >= 500 ? 500 : statusCode).send(safe);
   });
 
+  if (suite) {
+    const { planPath, planRequest } =
+      await import("../../../packages/suite-host/suite-route.mjs");
+    app.addHook("onClose", async () => suite.close());
+    await app.register(async (scope) => {
+      scope.setErrorHandler(async (_error, _request, reply) =>
+        reply
+          .header("cache-control", "no-store")
+          .code(403)
+          .send({ error: "work_denied" }),
+      );
+      scope.route({
+        method: ["OPTIONS", "POST"],
+        url: planPath,
+        logLevel: "silent",
+        bodyLimit: 100000,
+        config: { cors: false },
+        async handler(req, reply) {
+          const out = await planRequest(suite, req.raw, () => req.body);
+          return reply.headers(out.headers).code(out.status).send(out.body);
+        },
+      });
+    });
+  }
+
   if (config.corsOrigins.length > 0) {
     await app.register(cors, {
       origin: config.corsOrigins,
@@ -487,15 +517,18 @@ export async function buildApp(
   // Installed only by a trusted launcher with its own member authority.
   // The ordinary personal server has no work endpoint or fallback.
   if (workHost) {
-    const { workPath, workRequest } = await import(
-      "../../../packages/suite-host/work-route.mjs"
-    );
+    const { workPath, workRequest } =
+      await import("../../../packages/suite-host/work-route.mjs");
     app.addHook("onClose", async () => workHost.close());
-    app.post(workPath, { bodyLimit: 1024, config: { cors: false } }, async (req, reply) => {
-      reply.header("cache-control", "no-store");
-      const out = await workRequest(workHost, req.raw, req.body);
-      return reply.code(out.error ? 403 : 200).send(out);
-    });
+    app.post(
+      workPath,
+      { bodyLimit: 1024, config: { cors: false } },
+      async (req, reply) => {
+        reply.header("cache-control", "no-store");
+        const out = await workRequest(workHost, req.raw, req.body);
+        return reply.code(out.error ? 403 : 200).send(out);
+      },
+    );
   }
 
   if (existsSync(config.webDistDirectory)) {

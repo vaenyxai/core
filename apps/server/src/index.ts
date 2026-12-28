@@ -20,7 +20,13 @@ try {
 process.env.VAENYX_INSTANCE_LOCK_TOKEN = instanceLock.token;
 process.env.VAENYX_INSTANCE_LOCK_PATH = config.instanceLockPath;
 
-const app = await buildApp(config).catch((error: unknown) => {
+const { installedSuite } =
+  await import("../../../packages/suite-host/installed.mjs");
+const suite =
+  config.mode === "test" || config.updateProbe
+    ? undefined
+    : installedSuite("core", config.version, config.repositoryRoot);
+const app = await buildApp(config, undefined, suite).catch((error: unknown) => {
   instanceLock.release();
   throw error;
 });

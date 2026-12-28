@@ -1,7 +1,7 @@
 // Main-process only. The caller supplies the verified grant for this specific
 // company/member, never a token, model catalog or URL from an App request.
-import { launchPlan, off } from "../../lite/codex-pipe.mjs";
-import { runTurn } from "../../lite/personal.mjs";
+import { launchPlan, off } from "./codex-pipe.mjs";
+import { runTurn } from "./personal.mjs";
 
 const provider = "openai_chatgpt_plan";
 function requirePlan(ok) {

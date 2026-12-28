@@ -1,3 +1,4 @@
+import { planPath, planRequest } from "../packages/suite-host/suite-route.mjs";
 import { workPath, workRequest } from "../packages/suite-host/work-route.mjs";
 import { phoneAccess } from "./phone.mjs";
 import http from "node:http";
@@ -51,6 +52,7 @@ export function startLite({
   now,
   showCode = () => {},
   workHost,
+  suite,
 } = {}) {
   const registry = sessions({ fetcher, now, version });
   const pairing = createPairing({ showCode, now });
@@ -81,6 +83,12 @@ export function startLite({
           req.headers["x-forwarded-host"]
         )
           return send(403, { error: "local_only" });
+        if (suite && path === planPath) {
+          const out = await planRequest(suite, req, () => read(req));
+          for (const [key, value] of Object.entries(out.headers))
+            res.setHeader(key, value);
+          return send(out.status, out.body);
+        }
         if (req.method === "GET") {
           if (path === "/health") return send(200, { status: "ok" });
           if (path === "/v1/companion") return send(200, info);
@@ -185,6 +193,7 @@ export function startLite({
   server.once("close", () => {
     globalThis.clearInterval(cleanup);
     workHost?.close();
+    suite?.close();
     phones.stop();
     registry.close();
   });
@@ -200,7 +209,14 @@ if (
   );
   if (!process.stdout.isTTY)
     throw Error("Start Lite from an interactive console.");
+  const { installedSuite } =
+    await import("../packages/suite-host/installed.mjs");
+  const root = resolve(
+    process.env.VAENYX_LITE_TOOLS || import.meta.dirname,
+    "..",
+  );
   const { server } = startLite({
+    suite: installedSuite("lite", version, root),
     version,
     showCode: (code) =>
       process.stdout.write(
