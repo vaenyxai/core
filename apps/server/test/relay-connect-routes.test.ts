@@ -573,6 +573,20 @@ describe("relay connection HTTP boundary", () => {
     expect(await models()).toEqual(["gpt-6.3-astra", "gpt-6.2-sol", "alpha", "beta"]);
     const menu = await app.inject({ url: "/v1/relay/models?providers=all", headers: a.headers });
     expect(menu.json().engines[0].default_model).toBe("alpha");
+    const status = await app.inject({ url: "/v1/relay/profile", headers: a.headers });
+    expect(status.statusCode).toBe(200);
+    const subscription = status.json().engines.find(
+      (entry: { id: string }) => entry.id === "openai-cli",
+    );
+    expect(subscription.capabilities).toContain("text_analysis");
+    expect(subscription.capabilities).toContain("structured_output");
+    for (const path of ["/v1/relay/models", "/v1/relay/models?providers=all"]) {
+      const result = await app.inject({ url: path, headers: a.headers });
+      expect(result.json().engines[0]).toMatchObject({
+        engine: subscription.id,
+        capabilities: subscription.capabilities,
+      });
+    }
     expect(await models()).not.toContain("gamma");
     admission.mockResolvedValueOnce({ answer: "PONG", model: "alpha" });
     expect((await ownerModel("test", "gamma", { join: true })).json().status).toBe("failed");

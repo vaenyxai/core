@@ -295,6 +295,7 @@ export function relayModelProofs(database: DatabaseHandle, profileId: string) {
 }
 export interface RelayModelCatalogueEngine {
   engine: RelayEngine;
+  capabilities?: RelaySafeCapability[];
   login_status: "connected" | "not_connected";
   catalogue_status: "ok" | "not_connected" | "unavailable";
   unavailable_reason: string | null;
@@ -371,6 +372,8 @@ export async function relayModelCatalogue(
       : listed;
     engines.push({
       engine,
+      // Catalogue support matches /profile. Verification remains per model and task.
+      capabilities: [...ENGINE_CAPABILITIES[engine]],
       login_status: "connected",
       catalogue_status: "ok",
       unavailable_reason: null,
