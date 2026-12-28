@@ -49,7 +49,10 @@ export function startLite({
   fetcher,
   now,
   showCode = () => {},
+  testDispatch,
 } = {}) {
+  if (testDispatch && (process.env.NODE_ENV !== "test" || port !== 0))
+    throw Error("Test host requires an ephemeral test listener");
   const registry = sessions({ fetcher, now, version });
   const pairing = createPairing({ showCode, now });
   const info = { product: "Vaenyx", edition: "lite", version };
@@ -92,6 +95,12 @@ export function startLite({
             });
             return res.end(data);
           }
+        }
+        // Only the source-tree integration harness can supply an offline dispatcher.
+        if (testDispatch && path === "/__test/suite" && req.method === "POST") {
+          if (origin !== "http://" + host) return send(403, { error: "local_only" });
+          const out = await testDispatch(req.headers.authorization, await read(req));
+          return send(out.error ? 403 : 200, out);
         }
         if (path === "/pair" && req.method === "POST") {
           if (origin !== "http://" + host)

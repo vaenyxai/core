@@ -24,6 +24,7 @@ const files = [
   "TRADEMARKS.md",
   "lite/Vaenyx-Lite.cmd",
   "lite/README.md",
+  "packages/suite-host/host.mjs",
   ...[
     "server",
     "pairing",
