@@ -89,6 +89,7 @@ test("only one active member may hold a verified subject; cancelling a pending l
       op,
       member,
       company: "c",
+      engine: "openai-app-server",
       session: member,
       app: "mail",
       generation,
@@ -114,4 +115,37 @@ test("only one active member may hold a verified subject; cancelling a pending l
   cancel = false;
   assert.equal((await login("b")).state, "ready");
   assert.equal(launches, 2);
+});
+
+test("work tickets expire, keep the verified operation, and cannot select a personal account", async (t) => {
+  const { workTickets } =
+    await import("../../packages/suite-host/work-connection.mjs");
+  let clock = 1;
+  const tickets = workTickets({
+    now: () => clock,
+    allowed: (g) => g.member === "sam",
+  });
+  t.after(tickets.close);
+  const grant = {
+    engine: "openai-app-server",
+    member: "sam",
+    sessionExpires: 200000,
+    model: "original",
+  };
+  assert.equal(tickets.issue({ ...grant, engine: "openai-cli" }), null);
+  assert.equal(tickets.issue({ ...grant, member: "wrong" }), null);
+  const key = tickets.issue(grant);
+  grant.model = "replacement";
+  assert.equal(tickets.consume(key).model, "original");
+  assert.equal(tickets.consume(key), null);
+  const a = tickets.issue(grant),
+    b = tickets.issue({ ...grant, sessionExpires: 100 });
+  clock = 100;
+  assert.equal(tickets.consume(b), null);
+  clock = 60001;
+  assert.equal(tickets.consume(a), null);
+  const c = tickets.issue(grant);
+  tickets.close();
+  assert.equal(tickets.consume(c), null);
+  assert.equal(tickets.issue(grant), null);
 });

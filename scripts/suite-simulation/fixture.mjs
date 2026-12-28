@@ -3,13 +3,13 @@ import { once } from "node:events";
 import { cpSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import process from "node:process";
 import assert from "node:assert/strict";
 
 const root = resolve(import.meta.dirname, "../..");
-const endpoint = "/__test/suite";
+const endpoint = "/v1/work/openai/app-server";
 
 export async function fixture(t, edition, tasks, createOfflineHost) {
   const dir = mkdtempSync(resolve(tmpdir(), "vaenyx-multi-test-"));
@@ -46,7 +46,7 @@ export async function fixture(t, edition, tasks, createOfflineHost) {
       return ticket && now < ticket.deadline ? ticket.grant : null;
     },
   };
-  const host = createOfflineHost
+  const connection = createOfflineHost
     ? await createOfflineHost({ base, workers, exits, dir, authority })
     : createHost({
         ...authority,
@@ -113,6 +113,7 @@ export async function fixture(t, edition, tasks, createOfflineHost) {
           };
         },
       });
+  const host = createOfflineHost ? connection.host : connection;
   let stop;
   t.after(async () => {
     host.close();
@@ -129,7 +130,7 @@ export async function fixture(t, edition, tasks, createOfflineHost) {
     ({ server } = startLite({
       port: 0,
       version: "test",
-      testDispatch: host.dispatch,
+      workHost: host,
     }));
     stop = () => new Promise((resolve) => server.close(resolve));
     await once(server, "listening");
@@ -149,28 +150,21 @@ export async function fixture(t, edition, tasks, createOfflineHost) {
     });
     const { buildApp } = await import("../../apps/server/dist/app.js");
     const { loadConfig } = await import("../../apps/server/dist/config.js");
-    const app = await buildApp({
-      ...loadConfig(),
-      mode: "test",
-      port: 0,
-      updateProbe: true,
-      logLevel: "silent",
-      webDistDirectory: resolve(dir, "no-web"),
-      localFileAllowlistPath: undefined,
-      catalogueBaseUrl: "https://example.invalid",
-      publishServiceUrl: null,
-    });
+    const app = await buildApp(
+      {
+        ...loadConfig(),
+        mode: "test",
+        port: 0,
+        updateProbe: true,
+        logLevel: "silent",
+        webDistDirectory: resolve(dir, "no-web"),
+        localFileAllowlistPath: undefined,
+        catalogueBaseUrl: "https://example.invalid",
+        publishServiceUrl: null,
+      },
+      host,
+    );
     stop = () => app.close();
-    app.post(endpoint, async (req, reply) => {
-      reply.header("cache-control", "no-store");
-      if (
-        req.headers.host !== "127.0.0.1:" + app.server.address().port ||
-        req.headers.origin !== "http://" + req.headers.host
-      )
-        return reply.code(403).send({ error: "denied" });
-      const out = await host.dispatch(req.headers.authorization, req.body);
-      return reply.code(out.error ? 403 : 200).send(out);
-    });
     await app.listen({ host: "127.0.0.1", port: 0 });
     server = app.server;
   }
@@ -178,8 +172,9 @@ export async function fixture(t, edition, tasks, createOfflineHost) {
   const info = await (await fetch(url + "/v1/companion")).json();
   assert.equal(info.edition, edition);
   const issue = (u, op, job, options = {}) => {
-    const key = "Bearer " + randomUUID();
+    const key = "Bearer vxw1." + randomBytes(32).toString("base64url");
     const grant = {
+      engine: "openai-app-server",
       active: true,
       seat: true,
       permission: true,
@@ -199,13 +194,23 @@ export async function fixture(t, edition, tasks, createOfflineHost) {
           : undefined,
       ...options,
     };
+    if (createOfflineHost) {
+      const ticket = connection.issue(grant);
+      assert(ticket);
+      return ticket;
+    }
     tickets.set(key, { deadline: now + 60000, grant });
     return key;
   };
-  async function send(authorization, body, origin = url) {
+  async function send(authorization, body, origin = url, extra = {}) {
     const res = await fetch(url + endpoint, {
       method: "POST",
-      headers: { authorization, origin, "content-type": "application/json" },
+      headers: {
+        authorization,
+        origin,
+        "content-type": "application/json",
+        ...extra,
+      },
       body: JSON.stringify(body),
     });
     assert.equal(res.headers.get("cache-control"), "no-store");
@@ -235,6 +240,7 @@ export async function fixture(t, edition, tasks, createOfflineHost) {
     assert.equal((await request(u, "confirm")).state, "ready");
   }
   return {
+    url,
     workers,
     request,
     send,
@@ -262,7 +268,7 @@ export function member(n) {
   return {
     company: "company",
     member: "user" + n,
-    session: randomUUID(),
+    session: randomBytes(32).toString("base64url"),
     app,
     method,
   };

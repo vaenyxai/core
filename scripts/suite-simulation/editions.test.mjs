@@ -30,6 +30,8 @@ for (const edition of ["core", "lite"]) {
           await denied(request(a, "begin"));
           for (const change of [
             { active: false },
+            { engine: "openai-cli" },
+            { engine: "other" },
             { seat: false },
             { permission: false },
             { app: "log" },
@@ -51,10 +53,31 @@ for (const edition of ["core", "lite"]) {
             { op: "begin" },
             "https://example.invalid",
           );
-          assert.equal(
-            foreign.error,
-            edition === "lite" ? "local_only" : "denied",
+          assert.equal(foreign.error, "denied");
+          await denied(
+            send(
+              issue(a, "begin", undefined, { consent: true }),
+              { op: "begin" },
+              f.url,
+              { "X-Forwarded-Proto": "https" },
+            ),
           );
+          await denied(
+            send(issue(a, "begin", undefined, { consent: true }), {
+              op: "begin",
+              engine: "openai-cli",
+            }),
+          );
+          const wrong = await fetch(f.url + "/v1/ai/run", {
+            method: "POST",
+            headers: {
+              origin: "https://example.invalid",
+              authorization: issue(a, "begin", undefined, { consent: true }),
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ op: "begin" }),
+          });
+          assert([400, 401, 403].includes(wrong.status), String(wrong.status));
           const stale = issue(a, "begin", undefined, { consent: true });
           f.advance(60000);
           await denied(send(stale, { op: "begin" }));
@@ -74,6 +97,12 @@ for (const edition of ["core", "lite"]) {
             request({ ...a, app: "mail", method: "draft" }, "confirm"),
           );
           await confirm(a, wa);
+          assert.deepEqual(await request(a, "models"), {
+            engine: "openai-app-server",
+            models: ["fictional-text"],
+          });
+          await denied(request({ ...a, generation: b.generation }, "models"));
+          await denied(request(a, "submit", "wrong", { model: "unlisted" }));
           await denied(
             request(
               { ...b, app: "chat", method: "summary" },

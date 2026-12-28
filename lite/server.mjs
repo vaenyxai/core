@@ -1,3 +1,4 @@
+import { workPath, workRequest } from "../packages/suite-host/work-route.mjs";
 import { phoneAccess } from "./phone.mjs";
 import http from "node:http";
 import { spawn } from "node:child_process";
@@ -28,14 +29,14 @@ const routes = new Map([
   ["/v1/relay/routing", "GET"],
 ]);
 
-export async function read(req) {
+export async function read(req, limit = 100000) {
   if (req.headers["content-type"]?.split(";")[0] !== "application/json")
     throw Error();
   const parts = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 100000) throw Error();
+    if (size > limit) throw Error();
     parts.push(chunk);
   }
   const body = JSON.parse(Buffer.concat(parts).toString("utf8"));
@@ -49,10 +50,8 @@ export function startLite({
   fetcher,
   now,
   showCode = () => {},
-  testDispatch,
+  workHost,
 } = {}) {
-  if (testDispatch && (process.env.NODE_ENV !== "test" || port !== 0))
-    throw Error("Test host requires an ephemeral test listener");
   const registry = sessions({ fetcher, now, version });
   const pairing = createPairing({ showCode, now });
   const info = { product: "Vaenyx", edition: "lite", version };
@@ -96,10 +95,8 @@ export function startLite({
             return res.end(data);
           }
         }
-        // Only the source-tree integration harness can supply an offline dispatcher.
-        if (testDispatch && path === "/__test/suite" && req.method === "POST") {
-          if (origin !== "http://" + host) return send(403, { error: "local_only" });
-          const out = await testDispatch(req.headers.authorization, await read(req));
+        if (workHost && path === workPath && req.method === "POST") {
+          const out = await workRequest(workHost, req, await read(req, 1024));
           return send(out.error ? 403 : 200, out);
         }
         if (path === "/pair" && req.method === "POST") {
@@ -187,6 +184,7 @@ export function startLite({
   cleanup.unref();
   server.once("close", () => {
     globalThis.clearInterval(cleanup);
+    workHost?.close();
     phones.stop();
     registry.close();
   });

@@ -80,7 +80,11 @@ export function createHost({ consume, allowed, open, now = Date.now }) {
     b.state = "checking";
     try {
       const route = await b.worker.connect();
-      if (!valid(b, g) || !route.models.includes(g.model)) {
+      if (
+        !valid(b, g) ||
+        !route.models.length ||
+        (g.model != null && !route.models.includes(g.model))
+      ) {
         retire(b);
         return deny();
       }
@@ -97,7 +101,9 @@ export function createHost({ consume, allowed, open, now = Date.now }) {
     return {
       job: job.id,
       state: job.state,
-      ...(job.answer ? { answer: job.answer } : {}),
+      ...(job.answer
+        ? { answer: job.answer, model: job.model, fallback_occurred: false }
+        : {}),
     };
   }
 
@@ -169,9 +175,11 @@ export function createHost({ consume, allowed, open, now = Date.now }) {
       Object.keys(request).some((k) => !["op", "generation", "job"].includes(k))
     )
       return deny();
-    const g = consume(ticket);
+    const g = await consume(ticket);
     if (
+      closed ||
       !g ||
+      g.engine !== "openai-app-server" ||
       g.op !== op ||
       ![g.company, g.member, g.app, g.session].every(id) ||
       !Number.isFinite(g.sessionExpires) ||
@@ -187,6 +195,10 @@ export function createHost({ consume, allowed, open, now = Date.now }) {
     if (op === "status") return { state: b.state, generation: b.generation };
     if (generation !== b.generation || g.generation !== generation)
       return deny();
+    if (op === "models") {
+      if (b.state !== "ready" || job) return deny();
+      return { engine: g.engine, models: [...b.route.models] };
+    }
     if (op === "disconnect") {
       retire(b);
       return { state: "disconnected" };

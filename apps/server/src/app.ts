@@ -1,3 +1,4 @@
+import type { WorkHost } from "../../../packages/suite-host/work-route.mjs";
 import { existsSync, rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -56,6 +57,7 @@ import { postInboxNote } from "./modules/core/inbox-thread.js";
 
 export async function buildApp(
   config: AppConfig = loadConfig(),
+  workHost?: WorkHost,
 ): Promise<FastifyInstance> {
   configureOwnerErrorLog(config.dataDirectory);
   const app = Fastify({
@@ -481,6 +483,20 @@ export async function buildApp(
     config,
     database,
   });
+
+  // Installed only by a trusted launcher with its own member authority.
+  // The ordinary personal server has no work endpoint or fallback.
+  if (workHost) {
+    const { workPath, workRequest } = await import(
+      "../../../packages/suite-host/work-route.mjs"
+    );
+    app.addHook("onClose", async () => workHost.close());
+    app.post(workPath, { bodyLimit: 1024, config: { cors: false } }, async (req, reply) => {
+      reply.header("cache-control", "no-store");
+      const out = await workRequest(workHost, req.raw, req.body);
+      return reply.code(out.error ? 403 : 200).send(out);
+    });
+  }
 
   if (existsSync(config.webDistDirectory)) {
     await app.register(fastifyStatic, {

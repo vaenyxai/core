@@ -124,6 +124,7 @@ export function planWorker(
             requirePlan(valid());
             return {
               ...result,
+              engine: "openai-app-server",
               model_reported_by_engine: false,
               model_evidence: "thread_config_echo_and_turn_completed",
             };

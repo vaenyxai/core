@@ -109,8 +109,8 @@ export async function offline(t, edition, count, tasks) {
     edition,
     tasks,
     async ({ base, workers, exits, dir, authority }) => {
-      const { createPlanHost } = await import(
-        base + "packages/suite-host/plan-host.mjs"
+      const { createWorkConnection } = await import(
+        base + "packages/suite-host/work-connection.mjs"
       );
       const { transport, planSettings } = await import(
         base + "lite/codex-pipe.mjs"
@@ -121,7 +121,7 @@ export async function offline(t, edition, count, tasks) {
       const records = new Map(),
         logins = new Map();
       const identity = (o) => JSON.stringify([o.company, o.member]);
-      return createPlanHost(
+      return createWorkConnection(
         {
           ...authority,
           version: "1.0.0",
