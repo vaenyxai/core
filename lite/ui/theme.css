@@ -40,6 +40,16 @@ body {
 #status:empty {
   padding: 0;
 }
+#work {
+  margin: 12px 0;
+}
+#work a {
+  max-width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 #list,
 article,
 details[open] > *,

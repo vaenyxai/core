@@ -11,7 +11,7 @@
 }
 .ai-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   padding: 4px;
   gap: 4px;
   background: var(--bg-raised);
@@ -19,6 +19,8 @@
   border-radius: 14px;
 }
 .ai-tabs button {
+  min-width: 0;
+  white-space: normal;
   border-radius: 10px;
   background: transparent;
   border: none;
@@ -30,6 +32,46 @@
 .ai-tabs button[aria-pressed="true"] {
   background: var(--accent);
   color: var(--on-accent);
+}
+.ai-settings .work-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.work-summary > div {
+  min-width: 0;
+  flex: 1 1 210px;
+}
+.ai-settings .work-entry .ai-hint { margin: 3px 0 0; }
+.work-entry ol {
+  padding-inline-start: 1.4em;
+  margin: 14px 0;
+  line-height: 1.6;
+}
+.work-entry .work-open {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.work-open:hover { filter: brightness(1.08); }
+.work-open:active { transform: scale(.97); }
+.work-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (max-width: 560px) {
+  .ai-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .ai-settings :is(button, summary, .ai-switch, .picker-button) {
   min-height: var(--tap-min);

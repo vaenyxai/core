@@ -1,4 +1,26 @@
 export const planPath = "/v1/work/plan";
+// Only called after the local settings owner has authenticated. Never use a
+// browser-provided destination, expose member sessions or issue a work ticket.
+export function workSettings(host, req) {
+  const h = req.headers;
+  if (
+    req.socket.remoteAddress !== "127.0.0.1" ||
+    !["127.0.0.1", "localhost"].some(
+      (name) => h.host === name + ":" + req.socket.localPort,
+    ) ||
+    (h.origin && h.origin !== "http://" + h.host) ||
+    (h["sec-fetch-site"] && h["sec-fetch-site"] !== "same-origin") ||
+    Object.keys(h).some((k) =>
+      /^(?:forwarded$|via$|x-real-ip$|x-forwarded-|tailscale-|cf-)/.test(k),
+    )
+  )
+    return null;
+  const origin = host?.suiteOrigin;
+  if (!origin) return { site: null };
+  const url = new globalThis.URL(origin);
+  if (url.origin !== origin || url.protocol !== "https:") return null;
+  return { site: origin + "/#ai" };
+}
 export async function planRequest(host, req, read) {
   const h = req.headers;
   const headers = { "Cache-Control": "no-store", Vary: "Origin" };

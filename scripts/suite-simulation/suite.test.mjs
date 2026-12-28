@@ -11,8 +11,32 @@ import {
 import { rehearsal } from "./issuer.mjs";
 import { startLocalPlan } from "../../packages/suite-host/plan-login.mjs";
 import { createHost } from "./suite-pilot.mjs";
+import { workSettings } from "../../packages/suite-host/suite-route.mjs";
 
 const suiteOrigin = "https://workspace.invalid";
+test("local settings expose only the configured HTTPS work page", () => {
+  const local = { host: "127.0.0.1:3000" };
+  const req = {
+    headers: local,
+    socket: { remoteAddress: "127.0.0.1", localPort: 3000 },
+  };
+  const host = { suiteOrigin, member: "never disclose", invoke: assert.fail };
+  assert.deepEqual(workSettings(host, req), { site: suiteOrigin + "/#ai" });
+  assert.deepEqual(workSettings(undefined, req), { site: null });
+  for (const extra of [
+    { "x-forwarded-for": "127.0.0.1" },
+    { "tailscale-user-login": "someone" },
+    { "cf-ray": "proxy" },
+    { "sec-fetch-site": "cross-site" },
+    { host: "localhost:3196" },
+    { origin: suiteOrigin },
+  ]) assert.equal(workSettings(host, { ...req, headers: { ...local, ...extra } }), null);
+  assert.equal(workSettings(host, {
+    ...req, socket: { ...req.socket, remoteAddress: "192.0.2.1" },
+  }), null);
+  for (const origin of ["http://site.invalid", "https://bad@site.invalid", suiteOrigin + "/?bad"])
+    assert.equal(workSettings({ suiteOrigin: origin }, req), null);
+});
 test("local registration binds on first verification, survives restart, excludes tokens and rejects another account", async (t) => {
   const dir = mkdtempSync(resolve(tmpdir(), "work-identity-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -135,7 +159,23 @@ for (const edition of ["core", "lite"])
         host.invoke({ ...altered, payload: { ...run, prompt: "changed" } }),
       );
       assert.equal((await host.invoke(issue("run", run))).text, "ACK");
+      // Even matching task, model and revision labels in a second application
+      // cannot carry over a proof. Both apps keep working once tested separately.
+      const second = { app: "other-app" };
+      const other = await host.invoke(issue("routing", undefined, second));
+      assert.notEqual(other.revision, revision);
+      const next = { ...run, routing_revision: other.revision };
+      await assert.rejects(host.invoke(issue("run", next, second)));
+      assert.equal((await host.invoke(issue("test", choice, second))).status, "ok");
+      await assert.rejects(host.invoke(issue("run", run, second)));
+      assert.equal((await host.invoke(issue("run", next, second))).text, "ACK");
+      for (const change of [
+        { member: "other" }, { company: "other" }, { project: "other" },
+        { workspace: "other" }, { revision: "changed" },
+      ]) await assert.rejects(host.invoke(issue("run", run, change)));
+      assert.equal((await host.invoke(issue("run", run))).text, "ACK");
       await host.invoke(issue("disconnect"));
       await assert.rejects(host.invoke(issue("run", run)));
+      await assert.rejects(host.invoke(issue("run", next, second)));
     },
   );

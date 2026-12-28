@@ -6,6 +6,33 @@ import { sessions } from "./sessions.mjs";
 import { requestLite } from "./client.mjs";
 import { connect, SEARCH, TEXT } from "./adapters.mjs";
 
+test("work page visible only to the paired local Lite owner", async (t) => {
+  let code;
+  const suite = { suiteOrigin: "https://team.invalid", invoke: assert.fail, close() {} };
+  const { server } = startLite({ port: 0, suite, showCode: value => { code = value; } });
+  t.after(() => server.close());
+  await once(server, "listening");
+  const origin = "http://127.0.0.1:" + server.address().port;
+  const post = async (path, body, extra) => {
+    const res = await globalThis.fetch(origin + path, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json", ...extra },
+      body: JSON.stringify(body),
+    });
+    assert.equal(res.headers.get("cache-control"), "no-store");
+    return res.json();
+  };
+  const list = { action: "list" };
+  assert.equal((await post("/manage", list)).error, "unauthorized");
+  await post("/pair", { action: "ready" });
+  const { token } = await post("/pair", { code });
+  const auth = { authorization: "Bearer " + token };
+  const result = await post("/manage", list, auth);
+  assert.deepEqual(result.work, { site: suite.suiteOrigin + "/#ai" });
+  assert.equal((await post("/manage", list, { ...auth, via: "proxy" })).work, null);
+  assert.equal((await post("/manage", list, { ...auth, origin: suite.suiteOrigin })).error, "unauthorized");
+});
+
 test("local Lite HTTP, one-time approval, scope and expiry", async (t) => {
   let now = Date.now(),
     invoked = 0;

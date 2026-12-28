@@ -8,6 +8,10 @@ A local personal connector for one Windows user. Windows with Node.js 24 or late
 3. Choose **Ask a Question** or **Search the Web** directly in Lite, or request a connection in a compatible app. Check the exact site, request number and operation in Lite. Connect one source, select the model, test and explicitly approve. Each test calls the selected model and can cost money. A web test requires a real W3C result. Local models support text only at an OpenAI-compatible loopback service. Verify your local service is trusted and where it processes data.
 4. Enter your question in Lite, or return to the requesting app within one minute. Access lasts ten minutes or ten calls, whichever comes first. Decline or revoke access from Lite. In-flight provider calls may finish and be billed. The tested connection stays in memory only for that exact origin and capability. Direct ChatGPT sign-in ends with that one grant. A new request requires approval again. Revoke or Forget clears the connection. Closing Lite clears everything. There is no automatic retry. Never retry an ambiguous result without checking first.
 
+## Work App Server
+
+After unlocking Lite on a configured computer, choose **AI App Server → Open Suite**. Select **Lite**, sign in with your own ChatGPT account and approve each app separately. Keep Suite open and test each task in the app. Only local text tasks are supported. Your plan allowance and any enabled extra credits may be used. Disconnect in Suite. A restart requires reconnection. This does not grant other devices access or change the personal CLI.
+
 ## Optional ChatGPT Sign-In
 
 - Only for your personal, non-commercial use in Lite or a trusted personal app on this computer's HTTP loopback. No hosted service, shared account, phone, or commercial access to this login. Check [OpenAI's app-server guidance](https://developers.openai.com/codex/app-server/#auth-endpoints) before use. Lite does not implement direct Claude subscription login.

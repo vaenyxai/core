@@ -14,7 +14,7 @@ import { setCodexToolsDirectory } from "./modules/harness/codex.js";
 import { installWantedComponent } from "./modules/core/install-components.js";
 import { startWantedComponents } from "./modules/core/wanted-components.js";
 import { runFactExtractionPass } from "./modules/core/facts-runner.js";
-import { getOwner } from "./modules/guard/auth.js";
+import { authenticateOwner, getOwner } from "./modules/guard/auth.js";
 import { claudeMachineLogin } from "./modules/models/claude-login.js";
 import {
   restoreClaudeSdkForConnectedInstance,
@@ -478,9 +478,18 @@ export async function buildApp(
     return reply.code(statusCode >= 500 ? 500 : statusCode).send(safe);
   });
 
+  const { planPath, planRequest, workSettings } =
+    await import("../../../packages/suite-host/suite-route.mjs");
+  app.get("/v1/settings/work", { config: { cors: false } }, async (req, reply) => {
+    reply.header("cache-control", "no-store");
+    const owner = authenticateOwner(database, req);
+    if (!owner) return reply.code(401).send({ error: "unauthorized" });
+    const info = !owner.modeId && workSettings(suite, req.raw);
+    if (!info) return reply.code(403).send({ error: "local_owner_only" });
+    return info;
+  });
+
   if (suite) {
-    const { planPath, planRequest } =
-      await import("../../../packages/suite-host/suite-route.mjs");
     app.addHook("onClose", async () => suite.close());
     await app.register(async (scope) => {
       scope.setErrorHandler(async (_error, _request, reply) =>

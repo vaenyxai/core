@@ -1,4 +1,4 @@
-import { planPath, planRequest } from "../packages/suite-host/suite-route.mjs";
+import { planPath, planRequest, workSettings } from "../packages/suite-host/suite-route.mjs";
 import { workPath, workRequest } from "../packages/suite-host/work-route.mjs";
 import { phoneAccess } from "./phone.mjs";
 import http from "node:http";
@@ -141,7 +141,11 @@ export function startLite({
             200,
             managed?.answer
               ? managed
-              : { ...registry.list(), selected: managed?.selected },
+              : {
+                  ...registry.list(),
+                  selected: managed?.selected,
+                  work: workSettings(suite, req),
+                },
           );
         }
         if (!routes.has(path)) return send(404, { error: "not_found" });

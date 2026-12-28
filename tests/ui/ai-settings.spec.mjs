@@ -158,8 +158,40 @@ test("AI settings separate assignments, provider management and personal app acc
   await page.getByRole("button", { name: /Start Using Vaenyx/ }).click();
   await page.locator(".sidebar-settings-button").click();
   await button("AI Settings").click();
-  await expect(page.locator(".ai-tabs button")).toHaveText(["Connection", "Assign", "App Relay"]);
+  await expect(page.locator(".ai-tabs button")).toHaveText(["Connection", "Assign", "App Relay", "App Server"]);
   await expect(button("Connection")).toHaveAttribute("aria-pressed","true");
+  const work = page.locator(".work-entry:visible");
+  await expect(work).toContainText("Ask your administrator");
+  await expect(work.getByRole("link")).toHaveCount(0);
+  const installed = { site: "https://workspace.invalid/#ai" };
+  await json("settings/work", installed);
+  await work.getByRole("button", { name: "Check Again" }).click();
+  await expect(work.getByRole("link")).toHaveAttribute("href", installed.site);
+  await button("App Server").click();
+  await expect(page).toHaveURL(/ai=work/);
+  await expect(work).toContainText("Local Component Ready");
+  await expect(work).toContainText("each work app");
+  await expect(work.getByRole("link")).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(work.getByRole("link")).toHaveAttribute("target", "_blank");
+  await page.screenshot({ path: info.outputPath("work-desktop.png"), scale: "css" });
+  for (const width of [390, 320]) {
+    await page.setViewportSize({width, height: 840});
+    for (const element of [work, page.locator(".ai-tabs")]) {
+      expect(await element.evaluate(el=>el.scrollWidth <= el.clientWidth+1)).toBe(true);
+    }
+    await page.screenshot({ path: info.outputPath("work-" + width + ".png"), scale: "css" });
+  }
+  await page.setViewportSize({width: 1440, height: 1040});
+  await page.unroute("**/v1/settings/work");
+  await json("settings/work", {site:"https://workspace.invalid/#ai?login=unsafe"});
+  await button("Connection").click();
+  await button("App Server").click();
+  await expect(work).toContainText("Could not check");
+  await expect(work.getByRole("link")).toHaveCount(0);
+  await page.unroute("**/v1/settings/work");
+  await json("settings/work", installed);
+  await work.getByRole("button", { name: "Check Again" }).click();
+  await expect(work.getByRole("link")).toHaveAttribute("href", installed.site);
   await button("Assign").click();
   await expect(page.locator(".ai-row")).toHaveCount(9);
   const row = (id) => page.locator("#capability-block-" + id);
@@ -239,7 +271,7 @@ test("AI settings separate assignments, provider management and personal app acc
   await expect(page.locator("#ai-diagnostics")).toHaveCount(0);
   const models = page.locator(".ai-models");
   await expect(models.locator(".ai-group")).toHaveText([
-    "1 · Subscription", "2 · API", "3 · Local Model",
+    "1 · Subscription", "2 · API", "3 · AI App Server", "4 · Local Model",
   ]);
   const codex = models.locator("#model-card-codex");
   const local = models.locator("#model-card-local");
@@ -828,7 +860,7 @@ test("AI settings separate assignments, provider management and personal app acc
   });
   await page.setViewportSize({width: 1440, height: 960});
   await page.goto("/?view=settings&ai=models");
-  await expect(models.locator(".ai-group")).toHaveCount(3);
+  await expect(models.locator(".ai-group")).toHaveCount(4);
   await expect(models.getByText("Not Connected")).toHaveCount(3);
   await codex.getByRole("button", {name:"Connect", exact:true}).click();
   await expect(button("Sign In With ChatGPT")).toBeVisible();
@@ -876,7 +908,7 @@ test("AI settings separate assignments, provider management and personal app acc
   await page.evaluate(() => localStorage.setItem("vaenyx.lang", "zh"));
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/?view=settings&ai=models");
-  await expect(models.locator(".ai-group")).toHaveText(["1 · 订阅", "2 · API", "3 · 本机模型"]);
+  await expect(models.locator(".ai-group")).toHaveText(["1 · 订阅", "2 · API", "3 · AI App Server", "4 · 本机模型"]);
   await page.goto("/?view=settings&ai=apps");
   await expect(button("生成并复制连接码")).toBeVisible();
   await expect(page.getByPlaceholder("https://app.example")).toHaveCount(0);

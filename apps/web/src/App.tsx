@@ -1,6 +1,7 @@
 import { clipType, clipAccept, prepareClip, type ChatClip } from "./chat-clip";
 import { TEXT_JOBS, isTextJob, newestModels, assignmentGroup, sameAssignments } from "@vaenyx/contracts";
 import { AppRelayPair } from "./AppRelayPair";
+import { WorkSettings } from "./WorkSettings";
 import { silentRecording } from "./voice-silence";
 import { RelayUsage } from "./RelayUsage.js";
 import { RelayConnectPanel } from "./RelayConnectPanel.js";
@@ -16851,8 +16852,9 @@ function ModelsPanel({
           {available.filter((p) => p.id === addTargetId).map(renderProvider)}
         </div>
       </section>
+      <WorkSettings zh={zh} compact />
       <section>
-        <h3 className="ai-group">{zh ? "3 · 本机模型" : "3 · Local Model"}</h3>
+        <h3 className="ai-group">{zh ? "4 · 本机模型" : "4 · Local Model"}</h3>
         <div className="model-cards">
           {local && renderProvider(local)}
           {localTts && (
@@ -18016,12 +18018,12 @@ function SettingsPanel({
   // it, and the next visit re-reads the status and picks a download back up.
   const [localTts, setLocalTts] = useState<LocalTtsStatus | null>(null);
   // Preserve existing URLs and setup intents when changing the tab order.
-  type AiPage = "capabilities" | "models" | "apps";
+  type AiPage = "capabilities" | "models" | "apps" | "work";
   const [aiPage, setAiPage] = useState<AiPage>(() => {
     if (localStorage.getItem(CONNECT_MODEL_INTENT)) return "models";
     if (localStorage.getItem("vaenyx.toolsIntent")) return "capabilities";
     const value = new URLSearchParams(window.location.search).get("ai");
-    return value === "capabilities" || value === "apps" ? value : "models";
+    return value === "capabilities" || value === "apps" || value === "work" ? value : "models";
   });
   const [visited, setVisited] = useState<Set<AiPage>>(() => new Set([aiPage]));
   function visit(page: AiPage) {
@@ -18047,7 +18049,7 @@ function SettingsPanel({
       initialTab ??
       (localStorage.getItem(CONNECT_MODEL_INTENT) ||
       localStorage.getItem("vaenyx.toolsIntent") ||
-      ["capabilities", "models", "apps"].includes(new URLSearchParams(window.location.search).get("ai") ?? "")
+      ["capabilities", "models", "apps", "work"].includes(new URLSearchParams(window.location.search).get("ai") ?? "")
         ? "ai"
         : "user"),
   );
@@ -18613,9 +18615,9 @@ function SettingsPanel({
       ) : null}
       {activeTab === "ai" && <>
         <nav className="ai-tabs" aria-label={lang === "zh" ? "AI 设置" : "AI Settings"}>
-          {(["models", "capabilities", "apps"] as const).map((page, i) => (
+          {(["models", "capabilities", "apps", "work"] as const).map((page, i) => (
             <button key={page} type="button" aria-pressed={page === aiPage} onClick={()=>visit(page)}>
-              {(lang === "zh" ? ["连接", "分配", "连接 App"] : ["Connection", "Assign", "App Relay"])[i]}
+              {(lang === "zh" ? ["连接", "分配", "连接 App", "App Server"] : ["Connection", "Assign", "App Relay", "App Server"])[i]}
             </button>
           ))}
         </nav>
@@ -18642,6 +18644,9 @@ function SettingsPanel({
               onLocalTtsChanged={setLocalTts} refreshKey={modelsChanged} />
           </AiAssignments>
           <SubscriptionDoorPanel />
+        </div>}
+        {aiPage === "work" && <div className="ai-pane">
+          <WorkSettings zh={lang === "zh"} />
         </div>}
         <small className="ai-version">v{settings.version}</small>
       </>}

@@ -5,6 +5,10 @@ export interface SuiteTransport {
   close(): void;
 }
 export const planPath: string;
+export function workSettings(
+  host: SuiteTransport | undefined,
+  req: IncomingMessage,
+): { site: string | null } | null;
 export function planRequest(
   host: SuiteTransport,
   req: IncomingMessage,

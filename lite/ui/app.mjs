@@ -26,8 +26,8 @@ let secret = "",
 onAction(shell, "version", () =>
   alert(
     t(
-      "Text and web search with short-lived app access.",
-      "新增文字和联网搜索，按应用限时授权。",
+      "Open your work site's App Server settings from Lite on this computer.",
+      "现在可以从 Lite 打开本机的工作 App Server 设置。",
     ),
   ),
 );
@@ -236,6 +236,34 @@ async function manage(body) {
     });
   return data;
 }
+function showWork(work) {
+  const panel = $("#work");
+  let site;
+  try {
+    const url = new globalThis.URL(work?.site);
+    if (url.protocol === "https:" && url.origin + "/#ai" === work.site)
+      site = url;
+  } catch { /* Unconfigured or unavailable on this device. */ }
+  if (panel.dataset.site === (site?.href || "")) return;
+  panel.dataset.site = site?.href || "";
+  panel.replaceChildren(el("h2", "AI App Server · ChatGPT"));
+  if (!site) {
+    panel.append(el("p", t(
+      "Work setup unavailable. Ask your administrator to check this Lite installation.",
+      "工作连接尚未就绪，请管理员检查这台电脑上的 Lite 配置。",
+    ), "notice"));
+    return;
+  }
+  panel.append(el("p", t(
+    "On this computer, choose Lite in Suite and connect your own ChatGPT plan. Allow each app separately and keep the Suite tab open.",
+    "在本机打开 Suite，选 Lite，连接自己的 ChatGPT 订阅。逐个授权应用，保持 Suite 标签页打开。",
+  ), "notice"));
+  const link = el("a", t("Open Suite", "打开 Suite") + " · " + site.host, "vf-button");
+  link.href = site.href;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  panel.append(link);
+}
 async function call(body = { action: "list" }, note = "") {
   if (busy) return;
   busy = true;
@@ -245,6 +273,7 @@ async function call(body = { action: "list" }, note = "") {
   status.textContent = t("Working…", "处理中…");
   try {
     const data = await manage(body);
+    showWork(data.work);
     if (data.selected) selected = data.selected;
     if (!selected && data.items.filter((r) => !r.connected).length === 1)
       selected = data.items.find((r) => !r.connected).id;
@@ -359,6 +388,8 @@ async function call(body = { action: "list" }, note = "") {
   } catch (e) {
     if (e.status === 401) {
       secret = "";
+      $("#work").replaceChildren();
+      delete $("#work").dataset.site;
       list.replaceChildren();
       $("#phone").replaceChildren();
       $("#login").hidden = false;
