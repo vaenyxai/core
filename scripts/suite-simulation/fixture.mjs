@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 const root = resolve(import.meta.dirname, "../..");
 const endpoint = "/__test/suite";
 
-export async function fixture(t, edition) {
+export async function fixture(t, edition, tasks) {
   const dir = mkdtempSync(resolve(tmpdir(), "vaenyx-multi-test-"));
   const exits = [],
     workers = [],
@@ -22,11 +22,13 @@ export async function fixture(t, edition) {
   const { transport } = await import(base + "lite/codex-pipe.mjs");
   const { openPersonal } = await import(base + "lite/personal.mjs");
   let now = 1000;
-  const roles = new Map([
-    ["chat", "summary"],
-    ["estimate", "extract"],
-    ["mail", "draft"],
-  ]);
+  const roles = new Map(
+    tasks ?? [
+      ["chat", "summary"],
+      ["estimate", "extract"],
+      ["mail", "draft"],
+    ],
+  );
   const allowed = (g) =>
     g.active &&
     g.seat &&
@@ -178,7 +180,7 @@ export async function fixture(t, edition) {
       sessionExpires: 500000,
       project: "demo",
       revision: "v1",
-      model: "offline-test",
+      model: "fictional-text",
       ...u,
       op,
       job,

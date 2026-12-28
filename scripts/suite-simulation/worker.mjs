@@ -64,13 +64,13 @@ lines.on("line", (line) => {
       verificationUrl: "https://auth.openai.com/codex/device",
       userCode: "DEMO-0000",
     },
-    "model/list": { data: [{ model: "offline-test" }] },
+    "model/list": { data: [{ model: "fictional-text" }] },
     "account/rateLimits/read": { windows: quota },
     "thread/start": {
       thread: { id: "same", ephemeral: true },
       approvalPolicy: "never",
       sandbox: { type: "readOnly", networkAccess: false },
-      model: "offline-test",
+      model: "fictional-text",
       modelProvider: "openai",
     },
     "turn/start": { turn: { id: "same" } },
@@ -81,7 +81,7 @@ lines.on("line", (line) => {
     if (
       !signedIn ||
       pending ||
-      params.model !== "offline-test" ||
+      params.model !== "fictional-text" ||
       params.threadId !== "same"
     )
       process.exit(3);
