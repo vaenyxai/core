@@ -150,7 +150,14 @@ export async function openPersonal({ capability, version }, makePipe = launch) {
   }
 }
 
-async function runTurn(pipe, threadId, model, input, search) {
+export async function runTurn(
+  pipe,
+  threadId,
+  model,
+  input,
+  search,
+  permissions,
+) {
   let turnId,
     done,
     text = "",
@@ -215,15 +222,19 @@ async function runTurn(pipe, threadId, model, input, search) {
       threadId,
       model,
       approvalPolicy: "never",
-      sandboxPolicy: {
-        type: "readOnly",
-        access: {
-          type: "restricted",
-          includePlatformDefaults: false,
-          readableRoots: [pipe.cwd],
-        },
-        networkAccess: false,
-      },
+      ...(permissions
+        ? { permissions }
+        : {
+            sandboxPolicy: {
+              type: "readOnly",
+              access: {
+                type: "restricted",
+                includePlatformDefaults: false,
+                readableRoots: [pipe.cwd],
+              },
+              networkAccess: false,
+            },
+          }),
       input: [{ type: "text", text: input, text_elements: [] }],
     });
     turnId = start.turn?.id;

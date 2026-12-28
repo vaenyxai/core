@@ -9,12 +9,15 @@ const tools =
   process.env.VAENYX_LITE_TOOLS || resolve(import.meta.dirname, "..", "tools");
 const exe = resolve(tools, "codex.exe");
 export function available() {
+  return binaryAvailable(exe);
+}
+function binaryAvailable(file) {
   try {
     return (
       process.platform === "win32" &&
       /^[a-z]:\\/i.test(tools) &&
       !lstatSync(tools).isSymbolicLink() &&
-      lstatSync(exe).isFile()
+      lstatSync(file).isFile()
     );
   } catch {
     return false;
@@ -59,7 +62,40 @@ export function settings(search) {
   ];
 }
 export function launch(search) {
-  if (!available()) throw problem("codex_missing");
+  return isolated(settings(search));
+}
+
+// No URL, credentials from the machine, or additional flags are accepted
+// from a caller. Only the isolated child receives this account's access token.
+export function launchPlan(access) {
+  if (typeof access !== "string" || !access) throw problem("codex_refused");
+  return isolated(planSettings(), access);
+}
+export function planSettings() {
+  const key = "model_providers.openai_chatgpt_plan.";
+  return [
+    ...settings(false).filter(
+      (flag) =>
+        !flag.startsWith("forced_login_method=") &&
+        !flag.startsWith("sandbox_mode="),
+    ),
+    'model_provider="openai_chatgpt_plan"',
+    'default_permissions="vaenyx-isolated"',
+    'permissions.vaenyx-isolated.filesystem={ ":workspace_roots" = "read" }',
+    "permissions.vaenyx-isolated.network.enabled=false",
+    key + 'name="ChatGPT plan"',
+    key + 'base_url="https://api.openai.com/v1"',
+    key + 'env_key="ACCESS_TOKEN"',
+    key + 'wire_api="responses"',
+    key + "requires_openai_auth=false",
+    key + "supports_websockets=false",
+    key + "request_max_retries=0",
+    key + "stream_max_retries=0",
+  ];
+}
+function isolated(flags, access) {
+  const binary = access ? resolve(tools, "codex-plan.exe") : exe;
+  if (!binaryAvailable(binary)) throw problem("codex_missing");
   const root = mkdtempSync(resolve(tmpdir(), "vaenyx-lite-"));
   const cleanup = () => {
     try {
@@ -78,12 +114,12 @@ export function launch(search) {
       home = folder("home"),
       system = process.env.SystemRoot;
     const child = spawn(
-      exe,
+      binary,
       [
         "app-server",
         "--listen",
         "stdio://",
-        ...settings(search).flatMap((v) => ["-c", v]),
+        ...flags.flatMap((v) => ["-c", v]),
       ],
       {
         cwd,
@@ -91,6 +127,7 @@ export function launch(search) {
         shell: false,
         stdio: ["pipe", "pipe", "ignore"],
         env: {
+          ...(access ? { ACCESS_TOKEN: access } : {}),
           SYSTEMROOT: system,
           WINDIR: system,
           PATH: resolve(system, "System32"),

@@ -1,12 +1,14 @@
 # Download only when the subscriber selects the optional Lite component.
 # No npm install, user credentials or shell launchers are needed.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Tools)
+param([Parameter(Mandatory)][string]$Tools, [switch]$PlanWorker)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $file = 'codex-0.177.3-win32-x64.tgz'
+if ($PlanWorker) { $file = 'codex-0.180.0-win32-x64.tgz' }
 $url = 'https://registry.npmjs.org/@openai/codex/-/' + $file
 $digest = 'F519573DB75B9A5174D8E28339E7A5D523C663AB5D66B1FDAEE822092324DCC3'
+if ($PlanWorker) { $digest = 'A268036769577A16341C3ADFA83671AD659D18E955F8293EF803EF8ADA7774ED' }
 $member = 'package/vendor/x86_64-pc-windows-msvc/bin/codex.exe'
 $toolsDir = Get-Item -LiteralPath $Tools
 if (!$toolsDir.PSIsContainer -or ($toolsDir.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
@@ -16,6 +18,7 @@ $work = Join-Path $toolsDir.FullName ('download-' + [guid]::NewGuid().ToString('
 $archive = Join-Path $work $file
 $exe = Join-Path $work $member
 $target = Join-Path $toolsDir.FullName 'codex.exe'
+if ($PlanWorker) { $target = Join-Path $toolsDir.FullName 'codex-plan.exe' }
 $null = New-Item -Path $work -ItemType Directory
 try {
   Invoke-WebRequest -Uri $url -UseBasicParsing -OutFile $archive -TimeoutSec 300

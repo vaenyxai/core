@@ -14,6 +14,7 @@ export function createHost({ consume, allowed, open, now = Date.now }) {
   const active = (b) => bindings.get(b.key) === b;
   const valid = (b, grant) =>
     active(b) &&
+    b.worker?.valid?.() !== false &&
     now() < b.expires &&
     now() < grant.sessionExpires &&
     allowed(b.owner) === true &&

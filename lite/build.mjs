@@ -25,6 +25,8 @@ const files = [
   "lite/Vaenyx-Lite.cmd",
   "lite/README.md",
   "packages/suite-host/host.mjs",
+  "packages/suite-host/plan.mjs", "packages/suite-host/plan-host.mjs",
+  "packages/suite-host/plan-login.mjs",
   ...[
     "server",
     "pairing",

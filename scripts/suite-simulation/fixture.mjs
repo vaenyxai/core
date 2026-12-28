@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 const root = resolve(import.meta.dirname, "../..");
 const endpoint = "/__test/suite";
 
-export async function fixture(t, edition, tasks) {
+export async function fixture(t, edition, tasks, createOfflineHost) {
   const dir = mkdtempSync(resolve(tmpdir(), "vaenyx-multi-test-"));
   const exits = [],
     workers = [],
@@ -37,7 +37,7 @@ export async function fixture(t, edition, tasks) {
     roles.get(g.app) === g.method &&
     !blocked.has(g.company + "/" + g.member) &&
     (!g.job || !blocked.has(g.company + "/" + g.member + "/" + g.job));
-  const host = createHost({
+  const authority = {
     now: () => now,
     allowed,
     consume(key) {
@@ -45,73 +45,79 @@ export async function fixture(t, edition, tasks) {
       tickets.delete(key);
       return ticket && now < ticket.deadline ? ticket.grant : null;
     },
-    async open(generation) {
-      const cwd = mkdtempSync(resolve(dir, "worker-"));
-      const child = fork(resolve(import.meta.dirname, "worker.mjs"), [], {
-        cwd,
-        windowsHide: true,
-        silent: true,
-        execArgv: [],
-        env: {
-          NODE_ENV: "test",
-          SystemRoot: process.env.SystemRoot,
-          HOME: cwd,
-          USERPROFILE: cwd,
-          TMP: cwd,
-          TEMP: cwd,
-          CODEX_HOME: cwd,
+  };
+  const host = createOfflineHost
+    ? await createOfflineHost({ base, workers, exits, dir, authority })
+    : createHost({
+        ...authority,
+        async open(generation) {
+          const cwd = mkdtempSync(resolve(dir, "worker-"));
+          const child = fork(resolve(import.meta.dirname, "worker.mjs"), [], {
+            cwd,
+            windowsHide: true,
+            silent: true,
+            execArgv: [],
+            env: {
+              NODE_ENV: "test",
+              SystemRoot: process.env.SystemRoot,
+              HOME: cwd,
+              USERPROFILE: cwd,
+              TMP: cwd,
+              TEMP: cwd,
+              CODEX_HOME: cwd,
+            },
+          });
+          const exit = once(child, "close");
+          exits.push(exit);
+          const pipe = transport(child, cwd);
+          const w = {
+            child,
+            cwd,
+            exit,
+            generation,
+            started: 0,
+            async signal(action, value) {
+              const signal = AbortSignal.timeout(5000);
+              const ack = once(child, "message", { signal });
+              child.send({ action, value });
+              let [message] = await ack;
+              while (message.started)
+                [message] = await once(child, "message", { signal });
+              assert.equal(message.ack, action);
+            },
+          };
+          child.on("message", (m) => {
+            if (m.started) w.started++;
+          });
+          workers.push(w);
+          const login = await openPersonal(
+            { capability: "text_analysis", version: "test" },
+            () => pipe,
+          );
+          return {
+            close: login.close,
+            async connect() {
+              // stdout and the test control pipe are independent.
+              for (let i = 0; i < 100; i++) {
+                try {
+                  return await login.connect();
+                } catch (e) {
+                  if (e.code !== "codex_sign_in_pending") throw e;
+                  await delay(5);
+                }
+              }
+              throw Error("No matching completion event");
+            },
+            quota: async () =>
+              (await pipe.call("account/rateLimits/read")).windows,
+          };
         },
       });
-      const exit = once(child, "close");
-      exits.push(exit);
-      const pipe = transport(child, cwd);
-      const w = {
-        child,
-        cwd,
-        exit,
-        generation,
-        started: 0,
-        async signal(action, value) {
-          const signal = AbortSignal.timeout(5000);
-          const ack = once(child, "message", { signal });
-          child.send({ action, value });
-          let [message] = await ack;
-          while (message.started)
-            [message] = await once(child, "message", { signal });
-          assert.equal(message.ack, action);
-        },
-      };
-      child.on("message", (m) => {
-        if (m.started) w.started++;
-      });
-      workers.push(w);
-      const login = await openPersonal(
-        { capability: "text_analysis", version: "test" },
-        () => pipe,
-      );
-      return {
-        close: login.close,
-        async connect() {
-          // stdout and the test control pipe are independent.
-          for (let i = 0; i < 100; i++) {
-            try {
-              return await login.connect();
-            } catch (e) {
-              if (e.code !== "codex_sign_in_pending") throw e;
-              await delay(5);
-            }
-          }
-          throw Error("No matching completion event");
-        },
-        quota: async () => (await pipe.call("account/rateLimits/read")).windows,
-      };
-    },
-  });
   let stop;
   t.after(async () => {
     host.close();
     for (const { child } of workers)
-      if (child.exitCode === null && !child.killed) child.kill();
+      if (child && child.exitCode === null && !child.killed) child.kill();
     await Promise.all(exits);
     await stop?.();
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
