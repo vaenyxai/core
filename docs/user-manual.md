@@ -1151,9 +1151,15 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.79-dev** · last updated 2026-12-29.
+Manual for **v0.4.14.80-dev** · last updated 2026-12-29.
 Keep this file up to date whenever a feature changes.
 
+
+## Company Models
+
+- In Suite, the Owner connects a dedicated Mini PC in **AI Settings → Connection**. Keep the host token private. On Windows the local launcher reads a binding protected for the signed-in Windows account.
+- In **Assign**, select the approved local model, choose tasks and set the daily limit. **Apply To All** checks fictional examples before enabling the assignments for authorized members.
+- The local host runs independently of personal models and CLI sign-ins. It sends selected tasks and results through Suite. It stops when offline and never falls back to a paid service. Review drafts before sending.
 
 ## Work App Server
 

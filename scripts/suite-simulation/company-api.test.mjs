@@ -78,4 +78,16 @@ test("a failed request is never retried and does not expose provider errors",asy
   assert.equal(count,1);
   assert.equal(sent.at(-1).failed,true);
   assert(!JSON.stringify(sent).includes("private provider details"));
+  assert.equal(sent.at(-1).unbilled,undefined);
+});
+test("only a definitive refusal or a local failure releases a hold",async()=>{
+  for (const status of [429,403,503,200]) {
+    const {sent,transport}=harness();
+    await companyWorker(config,transport,async()=>Response.json({},{status}))();
+    assert.equal(sent.at(-1).failed,true);
+    assert.equal(sent.at(-1).unbilled,status===403||status===429?true:undefined);
+  }
+  const {sent,transport}=harness({...job,provider:"local",model:"test"});
+  await companyWorker({...config,keys:{},models:{local:["test"]},localBaseUrl:"http://127.0.0.1:18473/v1"},transport,async()=>{throw Error()})();
+  assert.equal(sent.at(-1).unbilled,true);
 });

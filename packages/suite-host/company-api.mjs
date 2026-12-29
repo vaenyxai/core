@@ -1,4 +1,5 @@
 import { invokeApi, apiModelHonoured } from "../relay-client/providers.mjs";
+import { ApiRelayError } from "../relay-client/provider-wire.mjs";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -12,7 +13,7 @@ function check(ok) {
 // This worker runs independently of the personal server. Only outbound HTTPS.
 export function companyWorker(config, transport = globalThis.fetch, providers = globalThis.fetch) {
   const { origin, company, token, keys = {}, models, localBaseUrl, efforts = {} } = config;
-  if (localBaseUrl) check(/^http:\/\/127\.0\.0\.1:(?:11434|1234)\/v1$/.test(localBaseUrl));
+  if (localBaseUrl) check(/^http:\/\/127\.0\.0\.1:(?:11434|1234|18473)\/v1$/.test(localBaseUrl));
   const url = new globalThis.URL(origin);
   check(url.protocol === "https:" && url.origin === origin && clean(company));
   check(typeof token === "string" && /^[\w-]{43}$/.test(token));
@@ -76,8 +77,11 @@ export function companyWorker(config, transport = globalThis.fetch, providers = 
         input: Number.isSafeInteger(input) && input >= 0 ? input : null,
         output: Number.isSafeInteger(output) && output >= 0 ? output : null,
       }};
-    } catch {
-      result = { failed: true };
+    } catch (error) {
+      // A failed parse or lost response can still have incurred usage.
+      const refused = error instanceof ApiRelayError &&
+        /^RELAY_PROVIDER_HTTP_(400|401|403|404|413|422|429)$/.test(error.message);
+      result = { failed: true, ...(provider === "local" || refused ? { unbilled: true } : {}) };
     }
     await send("finish", { ...binding, ...result });
     return true;
