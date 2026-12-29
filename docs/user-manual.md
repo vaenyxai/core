@@ -1151,15 +1151,17 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.14.80-dev** · last updated 2026-12-29.
+Manual for **v0.4.14.81-dev** · last updated 2026-12-30.
 Keep this file up to date whenever a feature changes.
 
 
 ## Company Models
 
-- In Suite, the Owner connects a dedicated Mini PC in **AI Settings → Connection**. Keep the host token private. On Windows the local launcher reads a binding protected for the signed-in Windows account.
-- In **Assign**, select the approved local model, choose tasks and set the daily limit. **Apply To All** checks fictional examples before enabling the assignments for authorized members.
-- The local host runs independently of personal models and CLI sign-ins. It sends selected tasks and results through Suite. It stops when offline and never falls back to a paid service. Review drafts before sending.
+- The Owner connects a dedicated Mini PC in Suite under **AI Settings → Connection**. Keep the host token private. Existing Windows installations use the original account, launcher and binding. Do not initialize them again.
+- For a new host, use Node.js 24 or later. In PowerShell run `.\packages\suite-host\company-local.ps1 -Binding <file> -Initialize` from the installed folder. Replace `<file>` with a new file path in a private local directory outside the repository and cloud sync. Add `-Runtime <directory>` for the installed local engine. Enter the Suite HTTPS origin, company ID and host token at the prompts. Restart with the same arguments without `-Initialize`. Keep the binding and its `.connections` file together. Windows protects both for this account.
+- On that Mini PC, open Suite in the browser. If prompted, allow local network access for the trusted Suite site. The host accepts connection controls only on `127.0.0.1:18474`. Local inference uses `127.0.0.1:18473`. The Owner can connect, check, refresh, replace or disconnect Gemini, OpenAI, Anthropic and the installed local engine. API keys go encrypted to the local host. Connection checks read the catalogue without running a model. A failed replacement leaves the last connection intact. If the result is unknown, check the status before trying again.
+- In **Assign**, choose models and a daily limit. Test each active assignment with fictional examples before applying it to authorized members. API task tests and use may cost money. A changed or removed credential requires affected assignments to be tested again. No model is silently substituted.
+- The host handles text for mail classification and drafting, estimate text input, document type, voice rules and to-do matching. The last three require an explicit user action. Files and tools are not forwarded. Suite handles authorized tasks and results independently of personal models, CLI and App Relay. When offline the host stops processing. Review drafts before sending.
 
 ## Work App Server
 
