@@ -4,6 +4,37 @@ User-facing release history for Vaenyx. Each released version here matches a
 Git tag and a GitHub Release with the same notes. Day-to-day development
 history lives in the commit log.
 
+## v0.4.15.0 — 2026-12-30
+
+**One Windows installer, two editions.** Choose Vaenyx for your household
+workspace or Vaenyx Lite to connect compatible apps and ask questions.
+Lite also has a portable ZIP. Installed Lite builds can check for updates
+and restore the previous version.
+
+**Company connections in Suite.** On a bound Windows Mini PC, the company
+Owner can check a local model or connect a dedicated Gemini, OpenAI or
+Anthropic API key. Keys are protected by the Windows account on that PC.
+Company tasks stay separate from personal model settings, CLI sign-ins
+and App Relay. Replacing a key preserves model choices and requires new
+checks for affected tasks. API calls can incur provider charges.
+
+**Six supported company tasks.** Owners can test mail classification,
+draft replies, estimate text entry, document type, voice rules and to-do
+matching with fictional examples. The last three require a user action.
+Only authorized apps and assigned tasks can run. Review drafts before
+sending.
+
+**Simpler personal model choices.** Connect providers and assign primary
+and backup models separately. Refresh the model list without replacing
+your selection. Where supported, choose reasoning effort alongside the
+model. Compatible apps can pair with a single-use code and show more
+specific help when a private connection fails.
+
+**Reusable home buttons and richer chat.** Create a button by voice,
+review it and reuse it from Home. Chat can use short audio clips and
+sampled video with a compatible model. Research results distinguish a
+finished task from verified source coverage.
+
 ## v0.4.14.0 — 2026-10-31
 
 **Dinner turns ingredients into one dish.** Open Dinner from the home suggestion
