@@ -141,8 +141,9 @@ Read this inside the app: **Settings → Manual**.
 ## 3. Chatting
 
 - **Home** — type a question and press **Send**, or use **Talk**, **Camera**, **Photos** or **File**. Voice and photo controls appear when their engines are connected.
-- **Talk** starts listening after you grant microphone access. Wait for **Listening**, speak, then tap **Send**. **Cancel** discards the recording. If Vaenyx did not hear you, tap **Talk** to try again.
-- **Talk Back and Forth** — in a regular chat, turn it on to start listening. Press **Send** at the end of each turn. Listening resumes after the spoken reply finishes. Tap **End** or leave the chat to stop. Leaving the app cancels recording. Press **Listen** or **Slower** on a reply to hear it again at your pace.
+- **Talk** starts dictation. Allow microphone access. Pause and resume as needed. Stop Dictation finishes the grey draft. Edit it, then press Send. Up to 20,000 characters per message. Split longer drafts before sending. Cancel discards untouched segments from this recording. Unsent dictated text is held in memory, so send or copy before leaving the conversation.
+- **Dictionary** shows personal terms and, in a project, project terms. Replace selected dictated words or delete and retype in place. Yellow pairs are learned on successful send. × skips learning without undoing the text. Delete entries here. Local speech recognition reviews audio automatically. Optional cloud review consumes additional allowance and may cost more. Vaenyx does not save dictation audio. Check names, numbers and instructions before sending.
+- **Talk Back and Forth** resumes listening after a spoken reply. Tap End to stop.
 - **My Lists** — try “Make a shopping list, eggs, milk”. Check the preview and save. Tick an item, remove one or undo your last change. You can keep 12 lists with up to 100 items each. Lists are stored on your Vaenyx computer separately for each Mode. Reload if another device edited first. Spoken entries use the configured hearing engine.
 - **My History** opens earlier chats in this Mode. **My Schedule** shows recurring work. Check the task and adjust the time. Confirming runs it once now, then repeats on the computer’s local clock. Cancel to change the request. Each run can use model credit.
 - **Enter sends; Shift+Enter makes a new line** — the usual chat convention.
@@ -204,10 +205,7 @@ Read this inside the app: **Settings → Manual**.
 - **iPhone and iPad microphone** — tap the microphone in your connected workspace and allow recording when iOS asks. You can still type if you decline. Your computer may send the recording to its configured speech provider.
 - **Android microphone** — tap the microphone, check the paired address and
   allow recording when prompted. Denying access leaves text and file selection
-  available. Leaving the app cancels an unfinished recording. Voice messages
-  go to the paired computer and may use its selected speech provider.
-- **Recording a voice message** — tapping elsewhere on the screen does not close
-  the recorder; only its own buttons send or cancel.
+  available. Leaving the app stops listening. Check your draft when you return. The paired computer may use its selected speech provider.
 - **Mark things on a photo** — ask, in your own words, to point something out.
   Dots and names appear **on the photo you sent** — the reply does not repeat
   the picture. The layers button on the photo turns the marks on and off.
@@ -1151,7 +1149,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.16.0** · last updated 2026-12-30.
+Manual for **v0.4.16.1-dev** · last updated 2026-12-30.
 Keep this file up to date whenever a feature changes.
 
 

@@ -1,3 +1,7 @@
+import {Dictation,limit} from "./dictation";
+import {useDictation,type VoiceDraft} from "./useDictation";
+import {dictionary} from "./api";
+import type {VoiceScope} from "@vaenyx/contracts";
 import { clipType, clipAccept, prepareClip, type ChatClip } from "./chat-clip";
 import { TEXT_JOBS, isTextJob, newestModels, assignmentGroup, sameAssignments } from "@vaenyx/contracts";
 import { AppRelayPair } from "./AppRelayPair";
@@ -2136,7 +2140,8 @@ interface DraftSendLifecycle {
   clientMessageId: string;
   attachmentReady: (attachment: DraftAttachment) => Promise<void>;
   movedToConversation: (conversationId: string) => Promise<void>;
-  accepted: () => Promise<void>;
+  dictated:boolean;
+  accepted: (delivered?:boolean) => Promise<void>;
   restore: (uncertain?: boolean) => Promise<void>;
 }
 
@@ -2180,9 +2185,8 @@ function DocumentButton({
   );
 }
 
-// Push-to-talk mic: tap to record, tap again to stop; the utterance goes to the
-// local server, which forwards it to the connected voice engine (Groq Whisper)
-// and hands back text. Rendered only when a voice connection exists.
+// The shared composer dictates into editable text. The list dialog still
+// uses a single short utterance and the same non-persistent audio route.
 // THE COMPOSER'S TOOLS — camera, picture, document, microphone — as ONE unit
 // used by every composer there is: a new chat, an open chat, a task (Oskar,
 // 2026-07-30). They were written out three times, and every time something new
@@ -2193,20 +2197,19 @@ function DocumentButton({
 // Keep talk and camera in the same place on every screen.
 function ComposerTools({
   clips,
-  recording, onRecordingChange, resumeListening, handsFree, canAttachPhoto = true,
+  recording, mic, canAttachPhoto = true,
   disabled,
   lang,
   multiplePhotos = false,
   onLocalDocument,
   onLocalPhoto,
   onPhotoPreview,
-  onSpoken,
   onTranscribed,
   showCamera,
   showMic,
 }: {
-  resumeListening?:number;handsFree?:boolean;canAttachPhoto?: boolean;
-  recording: boolean; onRecordingChange: (recording: boolean) => void;
+  mic:React.ReactNode;canAttachPhoto?: boolean;
+  recording: boolean;
   disabled: boolean;
   lang: string;
   multiplePhotos?: boolean;
@@ -2219,13 +2222,12 @@ function ComposerTools({
     type: string;
   }) => void;
   onPhotoPreview: (url: string) => void;
-  onSpoken: (text: string, audioId?: string) => void;
   onTranscribed: (text: string) => void;
   showCamera: boolean;
   showMic: boolean;
 }) {
   return <span className="family-actions" data-recording={recording}>
-    {showMic&&<MicButton disabled={disabled} onRecordingChange={onRecordingChange} onText={onSpoken} resumeListening={resumeListening} handsFree={handsFree}/>}
+    {showMic&&mic}
     {showCamera&&<CameraButton disabled={disabled||recording} lang={lang} multiple={multiplePhotos}
       onLocalPhoto={canAttachPhoto?onLocalPhoto:undefined}
       onPreview={canAttachPhoto?onPhotoPreview:undefined} onText={onTranscribed}/>}
@@ -2245,6 +2247,7 @@ function ComposerTools({
 // the attachment trays, the tools, Enter-to-send, Stop, the rule that a photo
 // or a PDF alone is a whole message — exists once.
 function Composer({
+  draft,scope,
   clips,
   resumeListening,handsFree,
   attachDisabled = false,
@@ -2259,7 +2262,6 @@ function Composer({
   onPhotoPreview,
   onRemoveDocument,
   onRemovePhoto,
-  onSpoken,
   onStop,
   onSubmit,
   onTranscribed,
@@ -2271,6 +2273,7 @@ function Composer({
   value,
   onValueChange,
 }: {
+  draft:VoiceDraft;scope:VoiceScope;
   resumeListening?:number;handsFree?:boolean;
   attachDisabled?: boolean;
   /** The new-chat panel has a taller box of its own; everything else matches. */
@@ -2292,7 +2295,6 @@ function Composer({
   onPhotoPreview: (url: string) => void;
   onRemoveDocument: () => void;
   onRemovePhoto: (id: string) => void;
-  onSpoken: (text: string, audioId?: string) => void;
   onStop: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onTranscribed: (text: string) => void;
@@ -2305,7 +2307,7 @@ function Composer({
   onValueChange: (next: string) => void;
 }) {
   // A photo or a PDF on its own is a complete message, everywhere.
-  const [recording, setRecording] = useState(false);
+  const {mic,extra,active:recording,handlers}=useDictation({draft,scope,value,onValueChange,lang,busy,resumeListening,handsFree},<IconMic/>,stopReplySpeech,prepareVoiceReply);
   const hasAttachment = Boolean(photoTray.length > 0 || documentTray);
 
   // The <form> stays with the caller: the new-chat panel is already a form of
@@ -2346,8 +2348,8 @@ function Composer({
       ) : null}
       <div className={boxClassName+" family-compose"}>
         <textarea
-          maxLength={10_000}
-          onChange={(event) => onValueChange(event.target.value)}
+          {...handlers}
+          aria-invalid={value.length>limit}
           // Enter sends; Shift+Enter makes a new line — the common chat
           // convention (Oskar, 2026-08-21, reversing his 2026-08-12 call:
           // 我们是回车发送,Shift 回车换行,这是全局的). One Composer serves
@@ -2361,7 +2363,7 @@ function Composer({
               !event.nativeEvent.isComposing
             ) {
               event.preventDefault();
-              if (!busy && !recording && (value.trim() || hasAttachment)) {
+              if (!busy && !recording && value.length<=limit && (value.trim() || hasAttachment)) {
                 onSubmit(event as unknown as FormEvent<HTMLFormElement>);
               }
             }
@@ -2400,8 +2402,7 @@ function Composer({
           rows={2}
           value={value}
         />
-        <ComposerTools clips={clips} recording={recording} onRecordingChange={setRecording}
-          resumeListening={resumeListening} handsFree={handsFree}
+        <ComposerTools clips={clips} recording={recording} mic={mic}
           canAttachPhoto={!attachDisabled}
           disabled={busy}
           lang={lang}
@@ -2409,7 +2410,6 @@ function Composer({
           onLocalDocument={onLocalDocument}
           onLocalPhoto={onLocalPhoto}
           onPhotoPreview={onPhotoPreview}
-          onSpoken={onSpoken}
           onTranscribed={onTranscribed}
           showCamera={showCamera}
           showMic={showMic}
@@ -2425,12 +2425,13 @@ function Composer({
         ) : (
           <button
             className="primary-button"
-            disabled={recording || (!value.trim() && !hasAttachment)}
+            disabled={recording || value.length>limit || (!value.trim() && !hasAttachment)}
             type="submit"
           >
             {submitLabel}
           </button>
         )}
+        {(showMic||value.length>=limit)&&extra}
       </div>
       {children}
     </>
@@ -7745,6 +7746,10 @@ function AskVaenyxPanel({
     ],
   );
   const currentDraftKey = draftKey(currentDraftScope);
+  const voiceDraft=useMemo<VoiceDraft>(()=>({doc:new Dictation()}),[currentDraftKey]);
+  const activeVoiceDraft=useRef(voiceDraft);
+  useEffect(()=>{activeVoiceDraft.current=voiceDraft},[voiceDraft]);
+  const voiceScope={ownerId:workspace.owner.id,modeId:workspace.owner.modeId??null};
   const latestDraftKey = useRef(currentDraftKey);
   useEffect(() => { latestDraftKey.current = currentDraftKey; }, [currentDraftKey]);
   const [loadedDraftKey, setLoadedDraftKey] = useState<string | null>(null);
@@ -7927,6 +7932,10 @@ function AskVaenyxPanel({
       deliveryState: draftUncertain ? "uncertain" : "editing",
       attachmentOmittedNames: draftOmittedNames,
     });
+    if(voiceDraft.doc.dictated){
+      draftSnapshotRef.current=null;
+      return undefined;
+    }
     draftSnapshotRef.current = snapshot;
     if (draftSendingRef.current) return undefined;
     const timer = window.setTimeout(() => {
@@ -8013,6 +8022,9 @@ function AskVaenyxPanel({
   }
 
   async function beginDraftSend(): Promise<DraftSendLifecycle> {
+    const dictated=voiceDraft.doc.dictated;
+    const target=voiceDraft.target;
+    const pairs=dictated&&voiceDraft.doc.text===draftText()?voiceDraft.doc.pairs():[];
     let saved = createComposerDraft(currentDraftScope, {
       clientMessageId: draftClientMessageId,
       text: draftText(),
@@ -8023,7 +8035,7 @@ function AskVaenyxPanel({
     });
     draftSendingRef.current = true;
     setDraftUncertain(true);
-    const saveResult = await saveDraft(saved).catch(() => ({
+    const saveResult = dictated ? {attachmentOmittedNames:[] as string[]} : await saveDraft(saved).catch(() => ({
       attachmentOmittedNames: [] as string[],
     }));
     if (saveResult.attachmentOmittedNames.length) {
@@ -8034,6 +8046,7 @@ function AskVaenyxPanel({
       if (saved.kind === "task") setTaskPrompt(saved.text);
       else if (saved.kind === "conversation") setPrompt(saved.text);
       else setStartWorkPrompt(saved.text);
+      if(dictated && saved.key!==currentDraftKey && latestDraftKey.current===saved.key)activeVoiceDraft.current.doc=voiceDraft.doc;
       restoreDraftAttachments(saved);
       setDraftRecovered(true);
     };
@@ -8049,7 +8062,7 @@ function AskVaenyxPanel({
             current.id === attachment.id ? attachment : current,
           ),
         };
-        await saveDraft(saved).catch(() => undefined);
+        if(!dictated)await saveDraft(saved).catch(() => undefined);
       },
       movedToConversation: async (conversationId) => {
         if (saved.kind !== "new") return;
@@ -8062,9 +8075,18 @@ function AskVaenyxPanel({
         if (saved.attachments.some(a => a.kind === "document" && clipType(a))) {
           sendingClipKey.current = draftKey(scope);
         }
-        saved = await moveDraft(saved, scope);
+        if(dictated){
+          await deleteDraft(saved.key).catch(()=>undefined);
+          saved={...saved,...scope,key:draftKey(scope)};
+        }else saved = await moveDraft(saved, scope);
       },
-      accepted: async () => {
+      dictated,
+      accepted: async (delivered=false) => {
+        if(delivered&&target&&pairs.length){
+          try{
+            for(let i=0;i<pairs.length;i+=128)await dictionary({...target,action:"learn",pairs:pairs.slice(i,i+128)});
+          }catch{showErrorToast(lang==="zh"?"已发送，但词典保存失败":"Message sent. Dictionary not saved.")}
+        }
         sendingClipKey.current = null;
         await deleteDraft(saved.key).catch(() => undefined);
         setDraftRecovered(false);
@@ -8079,7 +8101,7 @@ function AskVaenyxPanel({
           ...saved,
           deliveryState: uncertain ? "uncertain" : "editing",
         };
-        await saveDraft(saved).catch(() => undefined);
+        if(!dictated)await saveDraft(saved).catch(() => undefined);
         if (latestDraftKey.current === saved.key || latestDraftKey.current === currentDraftKey) {
           setDraftUncertain(uncertain);
           restoreValues();
@@ -8725,7 +8747,7 @@ function AskVaenyxPanel({
       );
       if(inline) {
         finished=true;
-        await lifecycle?.accepted();
+        await lifecycle?.accepted(true);
         if(activeConversationIdRef.current!==conversationId)return;
       }
       if (result && typeof result === "object" && "needsInput" in result) {
@@ -9602,7 +9624,7 @@ function AskVaenyxPanel({
             conversationId: activeConversationId,
             routineId: activeThread.routineId,
             content,
-            speakResult: Boolean(voiceAudioId),
+            speakResult: Boolean(voiceAudioId||draftLifecycle?.dictated),
           });
           await draftLifecycle?.restore(false);
           return;
@@ -9615,7 +9637,7 @@ function AskVaenyxPanel({
         undefined,
         undefined,
         imageId,
-        Boolean(voiceAudioId),
+        Boolean(voiceAudioId||draftLifecycle?.dictated),
       );
       await draftLifecycle?.accepted();
       return;
@@ -9756,7 +9778,7 @@ function AskVaenyxPanel({
           const prepared=await prepareHouseholdTurn(routineId,content,photoIds,document,lang==="zh",turnController.signal);
           if(turnController.signal.aborted)throw Error(lang==="zh"?"已停止。":"Stopped.");
           if(prepared?.notes.length)showErrorToast(prepared.notes.join(" · "));
-          await runRoutineMessage(classifyConversationId,routineId,content,prepared?.input,false,prepared?undefined:imageId,Boolean(voiceAudioId||voiceReplies),true,draftLifecycle);
+          await runRoutineMessage(classifyConversationId,routineId,content,prepared?.input,false,prepared?undefined:imageId,Boolean(voiceAudioId||draftLifecycle?.dictated||voiceReplies),true,draftLifecycle);
         }catch(err){
           await draftLifecycle?.restore(false);
           setError(err instanceof Error?err.message:"Tool unavailable.");
@@ -9944,7 +9966,7 @@ function AskVaenyxPanel({
       // text finishes, the opening chunk is usually ready to play instantly.
       let voiceStreamed = "";
       let voicePrewarm: SpeechPrewarm | null = null;
-      const wantsVoiceReply = !clip && (Boolean(voiceAudioId) || voiceReplies);
+      const wantsVoiceReply = !clip && (Boolean(voiceAudioId||draftLifecycle?.dictated) || voiceReplies);
       const maybePrewarmSpeech = (delta: string) => {
         if (
           !wantsVoiceReply ||
@@ -10030,7 +10052,7 @@ function AskVaenyxPanel({
       // stays text. The speaker toggle remains the explicit always-on opt-in.
       // The reply's own SpeakButton does the talking, so pause/stop are right
       // there on the message.
-      if (!clip && (voiceAudioId || voiceReplies)) {
+      if (!clip && (voiceAudioId || draftLifecycle?.dictated || voiceReplies)) {
         const assistantReply = [...response.messages]
           .reverse()
           .find(
@@ -10100,7 +10122,7 @@ function AskVaenyxPanel({
         ];
       });
       void onWorkspaceRefresh();
-      await draftLifecycle?.accepted();
+      await draftLifecycle?.accepted(true);
     } catch (nextError) {
       if (
         nextError instanceof DOMException &&
@@ -10145,7 +10167,7 @@ function AskVaenyxPanel({
                 draftLifecycle.clientMessageId,
               );
               if (status.accepted) {
-                await draftLifecycle.accepted();
+                await draftLifecycle.accepted(true);
               } else {
                 await draftLifecycle.restore(false);
               }
@@ -10199,6 +10221,7 @@ function AskVaenyxPanel({
     }
 
     if (sending || draftSendingRef.current) return;
+    if(voiceDraft.active||draftText().length>limit)return;
     const draftLifecycle = await beginDraftSend();
     await sendChatContent(content, undefined, draftLifecycle);
   }
@@ -10357,7 +10380,7 @@ function AskVaenyxPanel({
         });
       }
       void onWorkspaceRefresh();
-      await draftLifecycle?.accepted();
+      await draftLifecycle?.accepted(true);
     } catch (nextError) {
       if (
         nextError instanceof DOMException &&
@@ -10394,7 +10417,7 @@ function AskVaenyxPanel({
               taskId,
               draftLifecycle.clientMessageId,
             );
-            if (status.accepted) await draftLifecycle.accepted();
+            if (status.accepted) await draftLifecycle.accepted(true);
             else await draftLifecycle.restore(false);
           } catch {
             await draftLifecycle.restore();
@@ -10422,6 +10445,7 @@ function AskVaenyxPanel({
     // No content check: a photo or a PDF on its own is a whole message, and
     // sendTaskContent works out what to call it.
     const content = taskPrompt.trim();
+    if(voiceDraft.active||draftText().length>limit)return;
     const draftLifecycle = await beginDraftSend();
     setTaskPrompt("");
     try {
@@ -10481,6 +10505,7 @@ function AskVaenyxPanel({
     // Compose always opens a Chat now; new chats default to Unsorted. Work is
     // activated later from inside the chat ("Run as task"). See spec.md §2.
     if (sending || draftSendingRef.current) return;
+    if(voiceDraft.active||draftText().length>limit)return;
     const draftLifecycle = await beginDraftSend();
     await sendChatContent(content, undefined, draftLifecycle);
   }
@@ -10699,12 +10724,12 @@ function AskVaenyxPanel({
       attachmentOmittedNames: draftOmittedNames,
     });
     setSavingDocumentChoice(true);
-    draftSnapshotRef.current = snapshot;
+    draftSnapshotRef.current = voiceDraft.doc.dictated?null:snapshot;
     setPendingDocument(next);
     setDraftRecovered(false);
     setDraftUncertain(false);
     try {
-      const result = await saveDraft(snapshot);
+      const result = voiceDraft.doc.dictated?{attachmentOmittedNames:[]}:await saveDraft(snapshot);
       setDraftOmittedNames(result.attachmentOmittedNames);
     } catch {
       showErrorToast(lang === "zh" ? "无法保存这次选择，请检查草稿。" : "Check your draft. This choice could not be saved.");
@@ -10825,7 +10850,7 @@ function AskVaenyxPanel({
           </p>
           {renderDraftRecoveryNotice()}
           {clipNote}
-          <Composer clips
+          <Composer draft={voiceDraft} scope={{...voiceScope,projectId:composeProjectId||null}} clips
             attachDisabled={!defaultCanAttach}
             boxClassName="simple-compose-box"
             busy={sending}
@@ -10837,7 +10862,6 @@ function AskVaenyxPanel({
             onPhotoPreview={() => undefined}
             onRemoveDocument={() => setPendingDocument(null)}
             onRemovePhoto={removePendingPhoto}
-            onSpoken={(text, audioId) => void sendChatContent(text, audioId)}
             onStop={stopStreaming}
             onSubmit={startWork}
             onTranscribed={(text) =>
@@ -12592,7 +12616,7 @@ function AskVaenyxPanel({
             onClick={()=>{if(!handsFree)setListenTurn(n=>n+1);setHandsFree(v=>!v);}}>
             {handsFree?(zh?"读完会继续听 · 点这里结束":"Listening after replies · End"):(zh?"连续对话":"Talk Back and Forth")}</button>}
           {clipNote}
-          <Composer clips={!isRoutine && !isMeChat} key={activeConversationId} handsFree={handsFree&&!listDraft&&!pendingSchedule&&!routineInputConfirm} resumeListening={listenTurn}
+          <Composer draft={voiceDraft} scope={{...voiceScope,projectId:activeThread?.projectId??null}} clips={!isRoutine && !isMeChat} key={activeConversationId} handsFree={handsFree&&!listDraft&&!pendingSchedule&&!routineInputConfirm} resumeListening={listenTurn}
             busy={sending || Boolean(building)}
             documentTray={pendingDocument}
             lang={lang}
@@ -12602,7 +12626,6 @@ function AskVaenyxPanel({
             onPhotoPreview={() => undefined}
             onRemoveDocument={() => setPendingDocument(null)}
             onRemovePhoto={removePendingPhoto}
-            onSpoken={(text, audioId) => void sendChatContent(text, audioId)}
             onStop={() => {
               if (!building) return stopStreaming();
               draftController.current?.abort();
@@ -13257,7 +13280,7 @@ function AskVaenyxPanel({
             onSubmit={sendFocusedTaskMessage}
           >
             {renderDraftRecoveryNotice()}
-            <Composer key={focusedTaskId}
+            <Composer draft={voiceDraft} scope={{...voiceScope,projectId:focusedTaskThread?.projectId??null}} key={focusedTaskId}
               busy={sendingTaskMessage}
               documentTray={pendingDocument}
               lang={lang}
@@ -13267,7 +13290,6 @@ function AskVaenyxPanel({
               onPhotoPreview={() => undefined}
               onRemoveDocument={() => setPendingDocument(null)}
               onRemovePhoto={removePendingPhoto}
-              onSpoken={(text, audioId) => void sendTaskContent(text, audioId)}
               onStop={stopStreaming}
               onSubmit={sendFocusedTaskMessage}
               onTranscribed={(text) =>

@@ -19,6 +19,8 @@ import { registerHouseholdSourceRoutes } from "./household-sources.js";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import {voiceTerms} from "../core/dictation.js";
+import type {TermAction} from "@vaenyx/contracts";
 import { Type } from "@sinclair/typebox";
 import {
   AppAskRequestSchema,
@@ -8882,6 +8884,7 @@ export async function registerGatewayRoutes(
   app.addContentTypeParser(
     [
       "audio/webm",
+      "audio/wav",
       "audio/mp4",
       "audio/ogg",
       "image/jpeg",
@@ -9882,7 +9885,25 @@ export async function registerGatewayRoutes(
     },
   );
 
-  app.post<{ Querystring: { lang?: string } }>(
+  app.post<{Body:TermAction}>("/v1/voice/terms",{
+    bodyLimit:32768,
+    schema:{body:Type.Object({
+      action:Type.Union([Type.Literal("list"),Type.Literal("learn"),Type.Literal("remove")]),
+      ownerId:Type.String({maxLength:128}),
+      modeId:Type.Union([Type.Null(),Type.String({maxLength:128})]),
+      projectId:Type.Union([Type.Null(),Type.String({minLength:1,maxLength:128})]),
+      pairs:Type.Array(Type.Object({from:Type.String({maxLength:24}),to:Type.String({maxLength:24})},{additionalProperties:false}),{maxItems:128}),
+    },{additionalProperties:false})}
+  },async(request,reply)=>{
+    const owner=requireOwner(request);
+    const input=request.body;
+    if(!owner || owner.id!==input.ownerId || (owner.modeId??null)!==input.modeId ||
+      (input.projectId!==null && findProjectById(context.database,input.projectId)?.modeId!==input.modeId))
+      return reply.code(403).send({error:"Dictionary unavailable."});
+    return voiceTerms(context.database,input);
+  });
+
+  app.post<{ Querystring: { lang?: string; dictation?:string; review?:string } }>(
     "/v1/voice/transcribe",
     {
       bodyLimit: 15_000_000,
@@ -9927,8 +9948,9 @@ export async function registerGatewayRoutes(
           audio,
           mimeType,
           probe,
+          request.query.review,
         );
-        if (probe) return { text, audioId: "" };
+        if (probe || request.query.dictation==="1" || request.query.review) return { text, audioId: "" };
         // Keep the original recording so the voice bubble can replay it.
         const audioId = saveVoiceAudio(
           context.config.dataDirectory,

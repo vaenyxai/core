@@ -1585,7 +1585,7 @@ export interface VoiceStatus {
 }
 
 export function fetchVoiceStatus(): Promise<VoiceStatus> {
-  return requestJson<VoiceStatus>("/v1/voice/status");
+  return requestJson<VoiceStatus>("/v1/voice/status",{signal:AbortSignal.timeout(15000)});
 }
 
 export function setVoiceInput(
@@ -1976,12 +1976,19 @@ export async function describePhoto(blob: Blob, lang: string): Promise<string> {
 // Same reason as uploadDocument: with Hearing switched off this comes back
 // refused before a word has been transcribed, so the refusal has to be told
 // which language the Owner reads.
+export function dictionary(input:import("@vaenyx/contracts").TermAction){
+  return requestJson<import("@vaenyx/contracts").VoiceTerm[]>("/v1/voice/terms",{method:"POST",body:JSON.stringify(input),signal:AbortSignal.timeout(15000)});
+}
+
 export async function transcribeAudio(
   blob: Blob,
   lang: string,
   probe?: VoiceProbe,
+  signal?:AbortSignal,
+  review?:"cloud"|"local",
 ): Promise<{ text: string; audioId: string }> {
-  const response = await fetch(`/v1/voice/transcribe?lang=${lang}`, {
+  const response = await fetch(`/v1/voice/transcribe?dictation=1&lang=${lang}&review=${review??""}`, {
+    signal:signal?AbortSignal.any([signal,AbortSignal.timeout(95000)]):undefined,
     method: "POST",
     credentials: "same-origin",
     headers: { "content-type": blob.type || "application/octet-stream", ...(probe ? voiceProbeHeader(probe) : {}) },

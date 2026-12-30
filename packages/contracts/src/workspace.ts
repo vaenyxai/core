@@ -556,7 +556,7 @@ export const CreateAskVaenyxMessageRequestSchema = Type.Object(
     }, { additionalProperties: false })),
     // minLength 0: a photo may be the whole message — the server refuses
     // empty-and-no-photo itself, with a clearer answer than a schema 400.
-    content: Type.String({ minLength: 0, maxLength: 10_000 }),
+    content: Type.String({ minLength: 0, maxLength: 20_000 }),
     // H-012: stable for the lifetime of one local composer draft. A retry with
     // the same id returns the canonical turn instead of inserting it twice.
     clientMessageId: Type.Optional(
@@ -2568,7 +2568,7 @@ export const RoutineEditTestRequestSchema = Type.Object(
 // itself works" — and "unsure" is a first-class answer: the client shows a
 // large chooser instead of guessing (owner rule: never decide silently).
 export const RoutineChatIntentRequestSchema = Type.Object(
-  { content: Type.String({ minLength: 1, maxLength: 8000 }) },
+  { content: Type.String({ minLength: 1, maxLength: 20_000 }) },
   { additionalProperties: false },
 );
 

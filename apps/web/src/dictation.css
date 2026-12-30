@@ -1,0 +1,75 @@
+.family-compose .dictation-extras,
+.family-compose .dictation-buttons,
+.family-compose .dictation-panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  min-width: 0;
+  grid-column: 1/-1;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.family-compose .dictation-extras {
+  max-height: min(25vh, 14rem);
+  overflow: auto;
+}
+.family-compose .dictation-panel {
+  width: 100%;
+  align-items: flex-start;
+  flex-direction: column;
+}
+.family-compose .dictation-panel label,
+.family-compose .dictation-panel div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+}
+.family-compose .dictation-extras button,
+.family-compose .dictation-buttons button {
+  position: static;
+  width: auto;
+  height: auto;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  border: 1px solid currentColor;
+  border-radius: 12px;
+  cursor: pointer;
+  box-shadow: none;
+}
+.family-compose .dictation-extras button.term-chip {
+  background: #ffe59a;
+  color: #422d09;
+  border: 1px solid #d4a638;
+}
+.family-compose .dictation-extras button:active,
+.family-compose .dictation-buttons button:active {
+  transform: scale(0.96);
+}
+.portal-content .family-compose textarea[data-dictating="true"] {
+  color: #d0d0d0;
+  background: #282827;
+  min-height: 5rem;
+}
+.family-compose .dictation-buttons {
+  flex: 1 1 100%;
+}
+.family-compose:has(.dictation-buttons) > .primary-button {
+  display: none;
+}
+.family-compose:has(.dictation-buttons) .family-actions {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.family-compose:has(.dictation-buttons) .family-actions > .mic-button {
+  display: none;
+}
+.family-compose .dictation-extras [role="alert"] {
+  color: var(--danger, inherit);
+}

@@ -630,8 +630,16 @@ export async function transcribeVoice(
   audio: Buffer,
   mimeType: string,
   probe?: VoiceProbe,
+  review?:string,
 ): Promise<string> {
   const pair = voicePair(secretsDirectory, "voice", probe);
+  if(review){
+    if(pair.primary&&isLocalMedia(pair.primary))return requestLocalMedia(pair.primary,"transcribe",{mimeType,data:audio.toString("base64")});
+    if(review!=="cloud")throw new Error("VOICE_SELECTION_CHANGED");
+    const voice=resolveVoiceChoice(secretsDirectory,pair.primary);
+    if(!voice)throw new Error("VOICE_NOT_CONNECTED");
+    return transcribeWith(voice,audio,mimeType);
+  }
   if (
     !pair.backup && !isLocalMedia(pair.primary) &&
     !resolveVoiceChoice(secretsDirectory, pair.primary)
@@ -688,7 +696,7 @@ async function transcribeWith(
       : "";
   }
   const form = new FormData();
-  const extension = mimeType.includes("mp4")
+  const extension = mimeType.includes("wav") ? "wav" : mimeType.includes("mp4")
     ? "m4a"
     : mimeType.includes("ogg")
       ? "ogg"
