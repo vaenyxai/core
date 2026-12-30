@@ -4,7 +4,11 @@ User-facing release history for Vaenyx. Each released version here matches a
 Git tag and a GitHub Release with the same notes. Day-to-day development
 history lives in the commit log.
 
-## v0.4.15.0 — 2026-12-30
+## v0.4.16.0 — 2026-12-30
+
+The Windows release checks now run the PDF access tests with the full
+temporary file path even when Windows supplies a short directory name.
+The v0.4.15.0 tag had no published downloads.
 
 **One Windows installer, two editions.** Choose Vaenyx for your household
 workspace or Vaenyx Lite to connect compatible apps and ask questions.

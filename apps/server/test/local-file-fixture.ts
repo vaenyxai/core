@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { LocalFileInput } from "../src/modules/core/local-file-types.js";
 
@@ -29,7 +29,8 @@ export function localFileFixture(directory: string): LocalFileInput {
   return {
     id: "segment",
     name: "Synthetic.pdf",
-    path,
+    // Windows may give the test runner a short alias for its temp directory.
+    path: realpathSync.native(path),
     sha256,
     original_sha256: sha256,
     original_page_count: 1,
