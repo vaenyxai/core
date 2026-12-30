@@ -1,3 +1,4 @@
+import { ForgeEntry } from "./forge-workspace";
 import {Dictation,limit} from "./dictation";
 import {useDictation,type VoiceDraft} from "./useDictation";
 import {dictionary} from "./api";
@@ -28993,6 +28994,9 @@ function VaenyxWorkspace({
           <span />
           <span />
         </button>
+        {!workspace.mode && !workspace.owner.modeId && (
+          <ForgeEntry key={workspace.owner.id} zh={lang === "zh"} blocked={!!pendingShare || screen !== "ask-vaenyx"} />
+        )}
         {screen === "ask-vaenyx" ? null : (
           <>
             <header className="workspace-header">

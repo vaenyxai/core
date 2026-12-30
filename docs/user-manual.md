@@ -290,6 +290,13 @@ Read this inside the app: **Settings → Manual**.
   what is inside them can be opened, text files only — nothing else on the
   machine is offered to a model. It ships switched off with the list empty.
 
+## Forge workspace
+
+- From the owner chat, switch between **Vaenyx** and **Forge** at the top. Finish voice input first. Switching keeps both drafts on this page.
+- In **Forge**, choose **+** beside **Projects**, name the project and choose **Create**. On a phone, open the folder icon first. Use **New Chat** for another set of notes.
+- **Add Note** keeps a note in that thread. **Copy Notes** copies the thread and the current draft. Copy what you need before reloading, leaving the workspace account or signing out. Notes live only in this open page.
+- **Sample Project** illustrates a design and its changes. Forge planning does not read a repository, run code or contact an AI model.
+
 ## 4. Projects
 
 - **Projects are optional organization** — start chatting without making or
@@ -1149,7 +1156,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.16.1-dev** · last updated 2026-12-30.
+Manual for **v0.4.16.2-dev** · last updated 2026-12-31.
 Keep this file up to date whenever a feature changes.
 
 

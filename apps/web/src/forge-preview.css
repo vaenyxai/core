@@ -1,0 +1,163 @@
+.forge-preview {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.forge-tabs,
+.forge-devices,
+.forge-compare,
+.forge-trail-nav,
+.forge-trail-heading {
+  display: flex;
+  align-items: center;
+}
+.forge-tabs {
+  padding: 0 14px;
+  height: 60px;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.forge-shell .forge-tabs button {
+  border-radius: 0;
+  align-self: stretch;
+  color: var(--text-muted);
+}
+.forge-tabs button[aria-pressed="true"] {
+  border-bottom: 2px solid var(--peach);
+  color: var(--text);
+}
+.forge-devices,
+.forge-compare {
+  gap: 4px;
+  justify-content: center;
+  padding: 10px;
+}
+.forge-devices span {
+  margin-left: 8px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.forge-devices button[aria-pressed="true"],
+.forge-compare button[aria-pressed="true"] {
+  color: var(--peach);
+  background: var(--accent-soft);
+}
+.forge-specimen {
+  flex: 1 0 auto;
+  grid-template-columns: minmax(0, 1fr);
+  display: grid;
+  place-items: center;
+  padding: 8px 20px;
+  overflow: hidden;
+  background: radial-gradient(ellipse at center, #b9997e17, transparent 74%);
+}
+.forge-trails {
+  color: #163b2b;
+  background: #f9f8f3;
+  border-radius: 30px;
+  box-shadow:
+    0 0 0 5px #0a0a09,
+    0 0 0 7px #625f58,
+    0 16px 40px #0006;
+  width: min(100%, 290px);
+  display: flex;
+  flex-direction: column;
+  min-height: clamp(344px, 59dvh, 540px);
+  padding: 18px 15px 0;
+  overflow: hidden;
+}
+.forge-trails.wide {
+  width: 100%;
+  min-height: 0;
+  border-radius: 8px;
+  padding-top: 10px;
+}
+.forge-trails.wide .forge-lake {
+  max-height: 105px;
+}
+.forge-trails.wide h3 {
+  font-size: var(--fs-lg);
+  margin: 8px 0;
+}
+.forge-trails h3 {
+  font-size: 1.3rem;
+  letter-spacing: -0.035em;
+  margin: 24px 0 14px;
+  color: #152219;
+}
+.forge-lake {
+  display: block;
+  width: 100%;
+  border-radius: 14px;
+  margin: 0 0 12px;
+}
+.forge-trail-heading {
+  justify-content: space-between;
+  gap: 8px;
+}
+.forge-trail-heading strong {
+  font-size: var(--fs-lg);
+}
+.forge-trails .forge-trail-heading small {
+  border-radius: 20px;
+  background: #dfecd3;
+  color: #2b5433;
+  padding: 2px 9px;
+}
+.forge-trails > span {
+  font-size: var(--fs-sm);
+  color: #53645a;
+  margin: 4px 0 12px;
+}
+.forge-trail-nav {
+  margin: auto -15px 0;
+  padding: 5px;
+  justify-content: space-around;
+  background: #fff;
+  border-top: 1px solid #ddd;
+}
+.forge-trail-nav span {
+  display: grid;
+  place-items: center;
+  gap: 3px;
+  font-size: 12px;
+  min-height: 32px;
+  color: #555;
+}
+.forge-trail-nav.changed span {
+  min-height: 56px;
+}
+.forge-trail-nav span:first-child {
+  color: #156224;
+  font-weight: 700;
+}
+.forge-diff {
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+.forge-diff pre {
+  white-space: pre-wrap;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  padding: 12px;
+  background: var(--bg-raised);
+  border-radius: 8px;
+}
+.forge-diff pre::first-line {
+  color: var(--peach);
+}
+.forge-diff button {
+  border-color: var(--line);
+}
+@media (max-width: 440px) {
+  .forge-tabs {
+    padding: 0 6px;
+    gap: 0;
+  }
+  .forge-shell .forge-tabs button {
+    padding: 0 9px;
+  }
+  .forge-trails {
+    min-height: clamp(300px, 52dvh, 480px);
+  }
+}
