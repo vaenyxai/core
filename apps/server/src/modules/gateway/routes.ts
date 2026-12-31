@@ -9949,6 +9949,7 @@ export async function registerGatewayRoutes(
           mimeType,
           probe,
           request.query.review,
+          !probe && request.query.dictation === "1",
         );
         if (probe || request.query.dictation==="1" || request.query.review) return { text, audioId: "" };
         // Keep the original recording so the voice bubble can replay it.

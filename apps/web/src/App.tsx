@@ -7952,10 +7952,6 @@ function AskVaenyxPanel({
       deliveryState: draftUncertain ? "uncertain" : "editing",
       attachmentOmittedNames: draftOmittedNames,
     });
-    if(voiceDraft.doc.dictated){
-      draftSnapshotRef.current=null;
-      return undefined;
-    }
     draftSnapshotRef.current = snapshot;
     if (draftSendingRef.current) return undefined;
     const timer = window.setTimeout(() => {
@@ -8055,7 +8051,7 @@ function AskVaenyxPanel({
     });
     draftSendingRef.current = true;
     setDraftUncertain(true);
-    const saveResult = dictated ? {attachmentOmittedNames:[] as string[]} : await saveDraft(saved).catch(() => ({
+    const saveResult = await saveDraft(saved).catch(() => ({
       attachmentOmittedNames: [] as string[],
     }));
     if (saveResult.attachmentOmittedNames.length) {
@@ -8082,7 +8078,7 @@ function AskVaenyxPanel({
             current.id === attachment.id ? attachment : current,
           ),
         };
-        if(!dictated)await saveDraft(saved).catch(() => undefined);
+        await saveDraft(saved).catch(() => undefined);
       },
       movedToConversation: async (conversationId) => {
         if (saved.kind !== "new") return;
@@ -8092,13 +8088,10 @@ function AskVaenyxPanel({
           kind: "conversation",
           scopeId: conversationId,
         };
-        if (saved.attachments.some(a => a.kind === "document" && clipType(a))) {
+        if (dictated || saved.attachments.some(a => a.kind === "document" && clipType(a))) {
           sendingClipKey.current = draftKey(scope);
         }
-        if(dictated){
-          await deleteDraft(saved.key).catch(()=>undefined);
-          saved={...saved,...scope,key:draftKey(scope)};
-        }else saved = await moveDraft(saved, scope);
+        saved = await moveDraft(saved, scope);
       },
       dictated,
       accepted: async (delivered=false) => {
@@ -8121,7 +8114,7 @@ function AskVaenyxPanel({
           ...saved,
           deliveryState: uncertain ? "uncertain" : "editing",
         };
-        if(!dictated)await saveDraft(saved).catch(() => undefined);
+        await saveDraft(saved).catch(() => undefined);
         if (latestDraftKey.current === saved.key || latestDraftKey.current === currentDraftKey) {
           setDraftUncertain(uncertain);
           restoreValues();
@@ -10744,12 +10737,12 @@ function AskVaenyxPanel({
       attachmentOmittedNames: draftOmittedNames,
     });
     setSavingDocumentChoice(true);
-    draftSnapshotRef.current = voiceDraft.doc.dictated?null:snapshot;
+    draftSnapshotRef.current = snapshot;
     setPendingDocument(next);
     setDraftRecovered(false);
     setDraftUncertain(false);
     try {
-      const result = voiceDraft.doc.dictated?{attachmentOmittedNames:[]}:await saveDraft(snapshot);
+      const result = await saveDraft(snapshot);
       setDraftOmittedNames(result.attachmentOmittedNames);
     } catch {
       showErrorToast(lang === "zh" ? "无法保存这次选择，请检查草稿。" : "Check your draft. This choice could not be saved.");

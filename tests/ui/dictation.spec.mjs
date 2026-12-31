@@ -163,7 +163,49 @@ test("dictation on desktop and phone", async ({ page }, info) => {
   await page.waitForTimeout(1000);
   await btn("Stop Dictation").click();
   await expect(btn("Retry")).toBeVisible();
+  await expect(btn("Keep Text")).toHaveCount(0);
   await btn("Cancel recording").click();
   await expect(btn("Voice input")).toBeVisible();
+  await expect(box).toHaveValue("");
+
+  // A blank stretch is skipped. A failed one leaves the earlier words usable.
+  let calls = 0;
+  await page.route("**/v1/voice/transcribe**", (r) => {
+    if (new URL(r.request().url()).searchParams.get("review"))
+      return r.fulfill({ json: { text: "", audioId: "" } });
+    calls++;
+    return calls === 1
+      ? r.fulfill({ json: { text: "", audioId: "" } })
+      : calls === 2
+        ? r.fulfill({ json: { text: "Kept words", audioId: "" } })
+        : r.fulfill({ status: 502, json: { error: "synthetic fault" } });
+  });
+  await btn("Voice input").click();
+  for (let part = 1; part <= 3; part++) {
+    await expect(btn("Pause")).toBeVisible();
+    await page.waitForTimeout(1100);
+    await btn("Pause").click();
+    await expect.poll(() => calls).toBeGreaterThanOrEqual(part);
+    if (part === 3) break;
+    await expect(btn("Retry")).toHaveCount(0);
+    await btn("Resume").click();
+  }
+  await expect(btn("Retry")).toBeVisible();
+  await expect(box).toHaveValue("Kept words");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  await btn("Keep Text").click();
+  await expect(btn("Voice input")).toBeVisible();
+  await expect(box).toHaveValue("Kept words");
+  await expect(btn("Send")).toBeEnabled();
+  await expect(page.locator(".dictation-extras")).toContainText("Text kept.");
+
+  // Unsent dictation returns after a reload, like typed text.
+  await page.waitForTimeout(600);
+  await page.reload();
+  await expect(page.getByText("Draft recovered")).toBeVisible();
+  await expect(box).toHaveValue("Kept words");
+  await btn("Discard").click();
   await expect(box).toHaveValue("");
 });

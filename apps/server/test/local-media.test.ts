@@ -227,3 +227,18 @@ it("only invokes the chosen device speech backup after an explicit browser failu
   expect(fallback.note.provider).toBe(choice.provider);
   expect(send).toHaveBeenCalledTimes(1);
 });
+
+it("treats a wordless stretch of dictation as blank without spending the backup", async () => {
+  writeEngineChoice(dir, "voice", "primary", choice);
+  writeEngineChoice(dir, "voice", "backup", { ...choice, model: "fixture-second" });
+  const sample = Buffer.from("noise");
+  const blank = () => Response.json({ model: choice.model, text: " " });
+  send.mockResolvedValueOnce(blank()).mockResolvedValueOnce(blank());
+  expect(await transcribeVoice(dir, sample, "audio/wav", undefined, undefined, true)).toBe("");
+  expect(await transcribeVoice(dir, sample, "audio/wav", undefined, "local", true)).toBe("");
+  expect(send).toHaveBeenCalledTimes(2);
+  send.mockResolvedValueOnce(blank());
+  await expect(
+    transcribeVoice(dir, sample, "audio/wav", { ...choice, side: "primary" }),
+  ).rejects.toThrow("LOCAL_MEDIA_EMPTY");
+});

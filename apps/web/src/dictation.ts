@@ -1,6 +1,7 @@
 import {
   protectedSpeech,
   safeVoiceTerm,
+  speechGuard,
   type VoiceTerm,
 } from "@vaenyx/contracts";
 
@@ -135,19 +136,16 @@ export class Dictation {
     const input = this.text.slice(f.start, f.end);
     if (input.includes("\n") && heard)
       heard = heard.trim().replace(/([。！？!?])\s*(?=[^。！？!?])/gu, "$1\n");
-    if (heard && (protectedSpeech(heard) || protectedSpeech(input))) {
-      return input.trim().replace(/[，。！？,.!?\s]/gu, "") !==
-        heard.replace(/[，。！？,.!?\s]/gu, "")
-        ? "check"
-        : undefined;
-    }
-    if (protectedSpeech(input)) return;
     // A second listen may confirm punctuation but never rewrite unfamiliar words.
     const plain = (s: string) => s.replace(/[，。！？,.!?\s]/gu, "");
+    const careful =
+      protectedSpeech(input) || (!!heard && protectedSpeech(heard));
+    const verdict =
+      careful && heard && plain(heard) !== plain(input) ? "check" : undefined;
     const source =
       heard &&
+      !careful &&
       plain(heard) === plain(input) &&
-      !protectedSpeech(heard) &&
       !/[a-z]\s+[a-z]/i.test(input) &&
       !input.trim().includes("\n")
         ? input.slice(0, input.length - input.trimStart().length) + heard.trim()
@@ -157,21 +155,26 @@ export class Dictation {
     );
     if (!words.size) {
       this.rewrite(f, source);
-      return;
+      return verdict;
     }
+    const guard = speechGuard(
+      this.text.slice(0, f.start) + source + this.text.slice(f.end),
+    );
     const keys = [...words.keys()].sort((a, b) => b.length - a.length);
     let delta = 0;
     const result = source.replace(
       new RegExp(keys.join("|"), "gu"),
       (from: string, index: number) => {
         const to = words.get(from)!;
+        const at = f.start + index;
+        if (guard(at, at + from.length)) return from;
         if (
           /[a-z]/i.test(from) &&
           (/[a-z]/i.test(source[index - 1] ?? "") ||
             /[a-z]/i.test(source[index + from.length] ?? ""))
         )
           return from;
-        const start = f.start + index + delta;
+        const start = at + delta;
         this.marks.push({
           start,
           end: start + to.length,
@@ -185,6 +188,7 @@ export class Dictation {
       },
     );
     this.rewrite(f, result);
+    return verdict;
   }
   edit(next: string, selection?: Selection) {
     if (next === this.text) return;
@@ -218,7 +222,7 @@ export class Dictation {
     const mark = hit ?? back;
     const unsafe =
       !f ||
-      protectedSpeech(this.text.slice(f.start, f.end)) ||
+      speechGuard(this.text)(start, end) ||
       this.typed.some((r) => r.start < end && r.end > start);
     const candidate =
       !unsafe &&
@@ -289,21 +293,16 @@ export class Dictation {
     if (!next && !this.continuation) this.reset("");
   }
   tags() {
-    if (protectedSpeech(this.text)) return [];
+    if (!this.marks.length) return [];
+    const guard = speechGuard(this.text);
     return this.marks.flatMap((mark) => {
-      const { fragment, from, start, end, exclude } = mark;
+      const { from, start, end, exclude } = mark;
       const pair = { from, to: this.text.slice(start, end) };
-      if (
-        exclude ||
-        !safeVoiceTerm(pair) ||
-        protectedSpeech(this.text.slice(fragment.start, fragment.end))
-      )
-        return [];
+      if (exclude || !safeVoiceTerm(pair) || guard(start, end)) return [];
       return [{ pair, mark }];
     });
   }
   pairs() {
-    if (protectedSpeech(this.text)) return [];
     const map = new Map<string, VoiceTerm>();
     for (const { mark, pair } of this.tags())
       if (!mark.automatic) map.set(pair.from, pair);

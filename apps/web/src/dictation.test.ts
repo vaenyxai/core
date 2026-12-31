@@ -72,27 +72,58 @@ describe("dictation", () => {
     edit(d, 2, 6, "手动修改");
     expect(d.pairs()).toEqual([]);
   });
-  it("never changes protected sentences and rejects unsafe pairs", () => {
-    for (const word of [
-      "不要",
-      "禁止",
-      "批准",
-      "验证码",
-      "账号",
-      "地址",
-      "密码",
-      "admin",
-      "not",
-      "grant",
-      "123",
-      "$",
-      "@",
-    ]) {
+  it("keeps guarded words, corrects the name beside them and flags a disagreement", () => {
+    for (const word of ["不要", "禁止", "批准", "admin", "not", "grant", "123", "$", "@"]) {
       const d = spoken(word + " 威尼克斯");
-      d.review(d.fragments[0]!, [term], "任意指令");
-      expect(d.text).toContain("威尼克斯");
+      expect(d.review(d.fragments[0]!, [term], "任意指令")).toBe("check");
+      expect(d.text).toBe(word + " Vaenyx");
       expect(safeVoiceTerm({ from: "example", to: word })).toBe(false);
     }
+  });
+  it("corrects a learned name in everyday sentences", () => {
+    for (const s of [
+      "帮我看一下威尼克斯的代码",
+      "威尼克斯的听写不太好用",
+      "我觉得威尼克斯可以改进",
+      "让威尼克斯整理两张收据",
+      "威尼克斯有没有改进的地方",
+      "威尼克斯上传照片很慢",
+    ]) {
+      const d = spoken(s);
+      d.review(d.fragments[0]!, [term]);
+      expect(d.text).toBe(s.replace("威尼克斯", "Vaenyx"));
+    }
+  });
+  it("leaves private values and identifiers alone, also across a pause", () => {
+    for (const word of ["验证码", "账号", "地址", "密码", "password", "email"]) {
+      const d = spoken(word + " 威尼克斯");
+      d.review(d.fragments[0]!, [term]);
+      expect(d.text).toBe(word + " 威尼克斯");
+      expect(safeVoiceTerm({ from: "example", to: word })).toBe(false);
+    }
+    const split = spoken("我的密码是");
+    const next = split.append("威尼克斯", 1500, false);
+    split.review(next, [term]);
+    expect(split.text).toBe("我的密码是\n威尼克斯");
+    const at = split.text.indexOf("威");
+    edit(split, at, at + 4, "Vaenyx");
+    expect(split.pairs()).toEqual([]);
+    const pair = { from: "Venix", to: "Vaenyx" };
+    for (const s of ["mail Venix@example.org", "open Venix.com", "open C:\\Venix", "set Venix=x"]) {
+      const d = spoken(s);
+      d.review(d.fragments[0]!, [pair]);
+      expect(d.text).toBe(s);
+    }
+  });
+  it("learns a correction although other sentences hold guarded words", () => {
+    const d = spoken("这个不太对，我一会儿再说。");
+    const f = d.append("请打开威尼克斯，不要关闭", 1500, false);
+    const at = d.text.indexOf("威");
+    edit(d, at, at + 4, "Vaenyx");
+    d.review(f, []);
+    expect(d.pairs()).toEqual([term]);
+    d.append("我的密码以后再说", 1500, false);
+    expect(d.pairs()).toEqual([]);
   });
   it("uses project overrides once, shifts following edits, preserves final tail", () => {
     const d = spoken();

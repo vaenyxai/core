@@ -21,6 +21,7 @@ type Controls = {
   pause: (paused: boolean) => void;
   stop: () => void;
   retry: () => void;
+  keep: () => void;
 };
 type Props = {
   draft: VoiceDraft;
@@ -182,7 +183,10 @@ export function useDictation(
       drained = false,
       failed = false,
       reviewing = 0,
-      heard = false;
+      heard = false,
+      kept = false,
+      gap = 0,
+      skipped = false;
     let mic: Awaited<ReturnType<typeof capture>> | undefined;
     const terms = Promise.all([
       read({ ...scope, projectId: null }),
@@ -210,7 +214,13 @@ export function useDictation(
         if (signal.aborted) return;
         run.current = null;
         setPhase("idle");
-        if (!heard)
+        if (kept)
+          warn(
+            zh
+              ? "已保留文字。未识别的部分没有加入，请检查后再发送。"
+              : "Text kept. The unrecognized part was not added. Check before sending.",
+          );
+        else if (!heard)
           warn(
             zh ? "没听到语音，请再说一次" : "No speech detected. Try again.",
           );
@@ -229,14 +239,25 @@ export function useDictation(
             signal,
           );
           signal.throwIfAborted();
-          if (!reply.text.trim()) throw new Error("empty");
-          heard = true;
+          // Kept while this request was running: leave the text as it stands.
+          if (kept) break;
           queue.shift();
+          // Room noise can open a segment. It holds no words, so move on.
+          if (!reply.text.trim()) {
+            gap += part.pause;
+            skipped = true;
+            continue;
+          }
+          const pause = part.pause + gap,
+            overlap = part.overlap && !skipped;
+          gap = 0;
+          skipped = false;
+          heard = true;
           reviewing++;
           apply(() => {
             if (signal.aborted) return;
             preserve(doc.text.length, doc.text.length, () =>
-              doc.append(reply.text, part.pause, part.overlap),
+              doc.append(reply.text, pause, overlap),
             );
             const fragment = doc.fragments.at(-1)!;
             render();
@@ -285,6 +306,7 @@ export function useDictation(
           });
         } catch {
           if (signal.aborted) return;
+          if (kept) break;
           failed = true;
           run.current?.stop();
           setPhase("failed");
@@ -325,10 +347,19 @@ export function useDictation(
         setPhase("finishing");
         void process();
       },
+      keep() {
+        kept = true;
+        failed = false;
+        queue.length = 0;
+        warn("");
+        setPhase("finishing");
+        finish();
+      },
     };
     try {
       mic = await capture(
         (part) => {
+          if (kept) return;
           queue.push(part);
           if (!stopping && queue.length + reviewing >= 12) {
             run.current?.pause(true);
@@ -389,9 +420,16 @@ export function useDictation(
                 : ""}
       </span>
       {phase === "failed" && (
-        <button type="button" onClick={() => run.current?.retry()}>
-          {zh ? "重试" : "Retry"}
-        </button>
+        <>
+          <button type="button" onClick={() => run.current?.retry()}>
+            {zh ? "重试" : "Retry"}
+          </button>
+          {doc.text.trim() && (
+            <button type="button" onClick={() => run.current?.keep()}>
+              {zh ? "保留已有文字" : "Keep Text"}
+            </button>
+          )}
+        </>
       )}
       {(phase === "listening" || phase === "paused") && (
         <>

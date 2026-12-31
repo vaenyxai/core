@@ -631,10 +631,21 @@ export async function transcribeVoice(
   mimeType: string,
   probe?: VoiceProbe,
   review?:string,
+  // Continuous dictation may send a stretch of room noise. No words is an
+  // answer there, not a fault worth stopping or spending the backup on.
+  blankAllowed=false,
 ): Promise<string> {
   const pair = voicePair(secretsDirectory, "voice", probe);
+  const hearLocally = (choice: EngineChoice) =>
+    requestLocalMedia(choice, "transcribe", {
+      mimeType,
+      data: audio.toString("base64"),
+    }).catch((error: unknown) => {
+      if (blankAllowed && error instanceof Error && error.message === "LOCAL_MEDIA_EMPTY") return "";
+      throw error;
+    });
   if(review){
-    if(pair.primary&&isLocalMedia(pair.primary))return requestLocalMedia(pair.primary,"transcribe",{mimeType,data:audio.toString("base64")});
+    if(pair.primary&&isLocalMedia(pair.primary))return hearLocally(pair.primary);
     if(review!=="cloud")throw new Error("VOICE_SELECTION_CHANGED");
     const voice=resolveVoiceChoice(secretsDirectory,pair.primary);
     if(!voice)throw new Error("VOICE_NOT_CONNECTED");
@@ -653,10 +664,7 @@ export async function transcribeVoice(
     pair,
     (choice) => {
       if (choice.provider === LOCAL_MEDIA) {
-        return requestLocalMedia(choice, "transcribe", {
-          mimeType,
-          data: audio.toString("base64"),
-        });
+        return hearLocally(choice);
       }
       const voice = resolveVoiceChoice(secretsDirectory, choice);
       if (!voice) throw new Error("VOICE_NOT_CONNECTED");
