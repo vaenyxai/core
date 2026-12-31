@@ -296,6 +296,8 @@ Read this inside the app: **Settings → Manual**.
 - In **Forge**, choose **+** beside **Projects**, name the project and choose **Create**. On a phone, open the folder icon first. Use **New Chat** for another set of notes.
 - **Add Note** keeps a note in that thread. **Copy Notes** copies the thread and the current draft. Copy what you need before reloading, leaving the workspace account or signing out. Notes live only in this open page.
 - **Sample Project** illustrates a design and its changes. Forge planning does not read a repository, run code or contact an AI model.
+- **Connect Desktop Forge** is for the owner on this computer only. Open Vaenyx at `http://localhost:3000/` or `http://127.0.0.1:3000/` and enter the eight digits shown by desktop Forge. Pairing stays in memory for up to 15 minutes. Leaving Forge clears it here. Choose **Disconnect** to request revocation on the desktop too.
+- **Send Current Draft** hands only the current input (up to 4,000 characters) to desktop Forge for manual acceptance. Leave secrets out. No project, notes or chat history are attached. Enter still adds a note here. Nothing runs automatically. If busy, use **Check**. If delivery is uncertain, check the desktop before sending again.
 
 ## 4. Projects
 
@@ -1156,7 +1158,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.16.3-dev** · last updated 2026-12-31.
+Manual for **v0.4.16.4-dev** · last updated 2026-12-31.
 Keep this file up to date whenever a feature changes.
 
 

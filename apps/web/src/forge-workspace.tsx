@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon, Preview } from "./forge-preview";
 import { showErrorToast } from "./toast";
 import "./forge.css";
+import { ForgeDesktop } from "./forge-desktop";
 
 type Thread = { id: number; project: string; notes: string[]; draft: string };
 type Panel = "projects" | "chat" | "preview";
@@ -88,7 +89,7 @@ export function ForgeEntry({ zh, blocked }: { zh: boolean; blocked: boolean }) {
             <Switch forge change={close} zh={zh} />
             <small>{zh ? "规划模式" : "Planning Only"}</small>
           </div>
-          <Workspace zh={zh} panel={panel} view={setPanel} />
+          <Workspace zh={zh} panel={panel} view={setPanel} active={opened && !blocked} />
         </dialog>
       )}
     </>
@@ -96,7 +97,7 @@ export function ForgeEntry({ zh, blocked }: { zh: boolean; blocked: boolean }) {
 }
 
 // Session-only scratchpad. No repository access, shared history or model calls.
-function Workspace({ zh, panel, view }: { zh: boolean; panel: Panel; view: (panel: Panel) => void }) {
+function Workspace({ zh, panel, view, active }: { active: boolean; zh: boolean; panel: Panel; view: (panel: Panel) => void }) {
   const [threads, setThreads] = useState<Thread[]>([{ id: 0, project: "", notes: [], draft: "" }]);
   const [selected, select] = useState(0);
   const [collapsed, collapse] = useState(false);
@@ -306,8 +307,8 @@ function Workspace({ zh, panel, view }: { zh: boolean; panel: Panel; view: (pane
           )}
           <p className="forge-note">
             {zh
-              ? "当前只能整理草稿。未连接编程引擎，不会读写文件、运行测试或发送给 AI。"
-              : "Drafts only. No coding engine connected. Nothing is sent to AI, and no files or tests are run."}
+              ? "添加草稿仅在本页保存。发送到桌面后仍需本人确认接收，不会自动执行。"
+              : "Add Note stays on this page. Desktop transfers require confirmation and never run automatically."}
           </p>
           {thread.notes.map((n, i) => (
             <div className="forge-bubble" key={i}>
@@ -315,46 +316,49 @@ function Workspace({ zh, panel, view }: { zh: boolean; panel: Panel; view: (pane
             </div>
           ))}
         </div>
-        <div className="forge-composer">
-          <textarea
-            ref={input}
-            aria-label={zh ? "开发需求" : "Project Notes"}
-            maxLength={20000}
-            value={thread.draft}
-            onChange={(e) => edit(e.target.value)}
-            placeholder={zh ? "写下你想开发或修改的内容…" : "Describe what you want to build or change…"}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-                e.preventDefault();
-                save();
-              }
-            }}
-          />
-          <div className="forge-row">
-            <button
-              disabled={!thread.notes.length && !thread.draft.trim()}
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(content);
-                  setCopied(content);
-                } catch {
-                  setCopied("error");
+        <div className="forge-compose-area">
+          <ForgeDesktop zh={zh} active={active} thread={thread} />
+          <div className="forge-composer">
+            <textarea
+              ref={input}
+              aria-label={zh ? "开发需求" : "Project Notes"}
+              maxLength={20000}
+              value={thread.draft}
+              onChange={(e) => edit(e.target.value)}
+              placeholder={zh ? "写下你想开发或修改的内容…" : "Describe what you want to build or change…"}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                  e.preventDefault();
+                  save();
                 }
               }}
-            >
-              <Icon name="copy" />
-              {copied === content ? (zh ? "已复制" : "Copied") : zh ? "复制需求" : "Copy Notes"}
-            </button>
-            <button className="forge-solid" disabled={!thread.draft.trim()} onClick={save}>
-              {zh ? "添加草稿" : "Add Note"}
-              <Icon name="send" />
-            </button>
+            />
+            <div className="forge-row">
+              <button
+                disabled={!thread.notes.length && !thread.draft.trim()}
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(content);
+                    setCopied(content);
+                  } catch {
+                    setCopied("error");
+                  }
+                }}
+              >
+                <Icon name="copy" />
+                {copied === content ? (zh ? "已复制" : "Copied") : zh ? "复制需求" : "Copy Notes"}
+              </button>
+              <button className="forge-solid" disabled={!thread.draft.trim()} onClick={save}>
+                {zh ? "添加草稿" : "Add Note"}
+                <Icon name="send" />
+              </button>
+            </div>
+            {copied === "error" && (
+              <small role="alert">
+                {zh ? "无法复制，请手动选择文字。" : "Clipboard unavailable. Select the text to copy it."}
+              </small>
+            )}
           </div>
-          {copied === "error" && (
-            <small role="alert">
-              {zh ? "无法复制，请手动选择文字。" : "Clipboard unavailable. Select the text to copy it."}
-            </small>
-          )}
         </div>
         <small className="forge-caption">
           {zh ? "临时草稿 · 刷新或退出前请复制" : "Temporary drafts · Copy before reloading or signing out"}

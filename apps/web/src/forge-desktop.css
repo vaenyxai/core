@@ -1,0 +1,55 @@
+.forge-compose-area {
+  min-height: 0;
+  max-height: 65dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.forge-desktop, .forge-offline {
+  display: block;
+  margin: 0 var(--pad) 8px;
+}
+.forge-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.forge-actions strong {
+  color: var(--text-secondary);
+  font-size: var(--fs-sm);
+  margin-right: auto;
+}
+.forge-desktop .forge-actions button {
+  padding: 0 10px;
+  font-size: var(--fs-sm);
+  border-color: var(--border);
+}
+.forge-desktop .forge-actions .forge-drop {
+  color: var(--err);
+  border-color: currentColor;
+}
+.forge-actions input {
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  font-size: 16px;
+  color: var(--text);
+  background: var(--bg-raised);
+  padding: 8px 12px;
+  min-width: 120px;
+  min-height: 44px;
+  flex: 1 1 124px;
+}
+.forge-actions input:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.forge-desktop small:not(:empty) {
+  display: block;
+  margin-top: 5px;
+  color: var(--accent-text);
+}
+.forge-desktop small[data-error="true"]:not(:empty) {
+  color: var(--err);
+}
+@media (max-height: 500px) {
+  .forge-compose-area { max-height: 53dvh; }
+}

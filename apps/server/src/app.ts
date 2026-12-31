@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 
 import cors from "@fastify/cors";
 import fastifyStatic from "@fastify/static";
-import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
+import Fastify, { type FastifyError, type FastifyRequest, type FastifyInstance } from "fastify";
 
 import { type AppConfig, loadConfig } from "./config.js";
 import { createDatabase } from "./db/database.js";
@@ -14,7 +14,7 @@ import { setCodexToolsDirectory } from "./modules/harness/codex.js";
 import { installWantedComponent } from "./modules/core/install-components.js";
 import { startWantedComponents } from "./modules/core/wanted-components.js";
 import { runFactExtractionPass } from "./modules/core/facts-runner.js";
-import { authenticateOwner, getOwner } from "./modules/guard/auth.js";
+import { authenticateOwner, getOwner, isLocalDirectRequest } from "./modules/guard/auth.js";
 import { claudeMachineLogin } from "./modules/models/claude-login.js";
 import {
   restoreClaudeSdkForConnectedInstance,
@@ -435,6 +435,28 @@ export async function buildApp(
     "frame-ancestors 'none'",
   ].join("; ");
 
+  // Only the direct local SPA can contact these four desktop endpoints.
+  // The browser sends the pairing code and draft directly, never through Fastify.
+  const forgeLocal = (req: FastifyRequest) =>
+    config.port === 3000 &&
+    (req.headers.host === "localhost:3000" || req.headers.host === "127.0.0.1:3000") &&
+    isLocalDirectRequest(req) &&
+    !Object.keys(req.headers).some(k => /^(forwarded$|via$|x-forwarded-|x-real-ip$|tailscale-|cf-)/i.test(k));
+  const forgePolicy = contentSecurityPolicy.replace(
+    "connect-src 'self'",
+    "connect-src 'self' " + ["pair", "status", "draft", "disconnect"]
+      .map(path => "http://127.0.0.1:18889/v1/" + path).join(" "),
+  );
+  app.get("/v1/forge/local-owner", { config: { cors: false } }, async (req, reply) => {
+    reply.header("cache-control", "no-store");
+    if (!forgeLocal(req) || req.headers["sec-fetch-site"] !== "same-origin" ||
+        req.headers["x-vaenyx-action"] !== "1" || req.url !== "/v1/forge/local-owner" ||
+        authenticateOwner(database, req)?.modeId !== null) {
+      return reply.code(403).send({ error: "local_owner_only" });
+    }
+    return reply.code(204).send();
+  });
+
   app.addHook("onSend", async (request, reply) => {
     reply.header("x-content-type-options", "nosniff");
     reply.header("x-frame-options", "DENY");
@@ -445,6 +467,9 @@ export async function buildApp(
     // or a device can get stuck on a stale build. Hashed assets stay cacheable.
     const contentType = reply.getHeader("content-type");
     if (typeof contentType === "string" && contentType.includes("text/html")) {
+      if (forgeLocal(request) && (request.url === "/" || request.url === "/index.html")) {
+        reply.header("content-security-policy", forgePolicy);
+      }
       reply.header("cache-control", "no-cache, must-revalidate");
       // Only the dedicated handover document submits a cross-origin form.
       // no-referrer makes its POST Origin null; strict-origin preserves the
