@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon, Preview } from "./forge-preview";
 import { showErrorToast } from "./toast";
 import "./forge.css";
+import { LiveForge } from "./forge-live";
+import { useForge } from "./use-forge";
 
 type Thread = { id: number; project: string; notes: string[]; draft: string };
 type Panel = "projects" | "chat" | "preview";
@@ -24,6 +26,10 @@ function Switch({ forge, change, zh }: { forge: boolean; change: () => void; zh:
 export function ForgeEntry({ zh, blocked }: { zh: boolean; blocked: boolean }) {
   const [opened, setOpened] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [planning, setPlanning] = useState(false);
+  const live = useForge(opened && !blocked, zh);
+  const available = live.data && live.state !== "denied";
+  const coding = available && (!planning || !!live.data?.approval);
   const dialog = useRef<HTMLDialogElement>(null);
   const [panel, setPanel] = useState<Panel>("chat");
   const close = () => {
@@ -58,6 +64,7 @@ export function ForgeEntry({ zh, blocked }: { zh: boolean; blocked: boolean }) {
       return;
     }
     if (!history.state?.forgeWorkspace) history.pushState({ forgeWorkspace: true }, "");
+    setPlanning(false);
     setMounted(true);
     setOpened(true);
   }
@@ -76,7 +83,7 @@ export function ForgeEntry({ zh, blocked }: { zh: boolean; blocked: boolean }) {
           onKeyDown={(e) => e.stopPropagation()}
           onCancel={(e) => {
             e.preventDefault();
-            if (panel !== "chat") setPanel("chat");
+            if (!coding && panel !== "chat") setPanel("chat");
             else close();
           }}
         >
@@ -86,9 +93,18 @@ export function ForgeEntry({ zh, blocked }: { zh: boolean; blocked: boolean }) {
               Vaenyx
             </div>
             <Switch forge change={close} zh={zh} />
-            <small>{zh ? "规划模式" : "Planning Only"}</small>
+            <small>{coding ? live.state === "ready" ? "Forge " + live.data?.version : live.t("Disconnected","未连接") : live.t("Planning Only","规划模式")}</small>
           </div>
-          <Workspace zh={zh} panel={panel} view={setPanel} />
+          <div className="fg-content">
+            {coding && <LiveForge s={live} notes={() => {setPanel("chat");setPlanning(true);}} />}
+            {!coding && <div className="fg-offline">
+              <small role="status">{live.connection || (available ? live.t("Planning notes stay on this page.","规划草稿仅在本页保存。") : live.state === "checking" ? live.t("Checking Forge…","正在检查 Forge…") : live.t("Engine disconnected","引擎未连接"))}</small>
+              <button className="forge-outline" onClick={() => { setPlanning(false);live.reload(); }}>{available ? live.t("Back to Coding","返回编程") : live.t("Reconnect","重新连接")}</button>
+            </div>}
+            <div className="fg-planning" hidden={!!coding}>
+              <Workspace zh={zh} panel={panel} view={setPanel} />
+            </div>
+          </div>
         </dialog>
       )}
     </>
@@ -306,8 +322,8 @@ function Workspace({ zh, panel, view }: { zh: boolean; panel: Panel; view: (pane
           )}
           <p className="forge-note">
             {zh
-              ? "当前只能整理草稿。未连接编程引擎，不会读写文件、运行测试或发送给 AI。"
-              : "Drafts only. No coding engine connected. Nothing is sent to AI, and no files or tests are run."}
+              ? "规划草稿仅保留在本页，不会发送给编程引擎。"
+              : "Planning notes stay on this page and are never sent to the coding engine."}
           </p>
           {thread.notes.map((n, i) => (
             <div className="forge-bubble" key={i}>

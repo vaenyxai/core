@@ -293,7 +293,10 @@ Read this inside the app: **Settings → Manual**.
 ## Forge workspace
 
 - From the owner chat, switch between **Vaenyx** and **Forge** at the top. Finish voice input first. Switching keeps both drafts on this page.
-- In **Forge**, choose **+** beside **Projects**, name the project and choose **Create**. On a phone, open the folder icon first. Use **New Chat** for another set of notes.
+- With a compatible Forge engine running on the selected computer, open a trusted project and resume a conversation or choose **New Chat**. The engine is installed separately. If the older desktop app is busy, finish there first and reconnect.
+- Choose **Ask** or **Code** and send once. Follow progress, add guidance or stop the task. Review each proposed action before approving or declining. Confirm sign-in source changes on the project computer. If a request loses its connection, check progress before submitting anything again.
+- On a phone, use the folder icon to switch projects. Each saved computer has its own owner login, projects and history. Open the matching computer to continue its work.
+- In **Planning Notes**, available even when the engine is offline, choose **+** beside **Projects**, name the project and choose **Create**. On a phone, open the folder icon first. Use **New Chat** for another set of notes.
 - **Add Note** keeps a note in that thread. **Copy Notes** copies the thread and the current draft. Copy what you need before reloading, leaving the workspace account or signing out. Notes live only in this open page.
 - **Sample Project** illustrates a design and its changes. Forge planning does not read a repository, run code or contact an AI model.
 
@@ -1156,7 +1159,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.16.3-dev** · last updated 2026-12-31.
+Manual for **v0.4.16.5-dev** · last updated 2026-12-31.
 Keep this file up to date whenever a feature changes.
 
 

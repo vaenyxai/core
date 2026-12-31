@@ -1,0 +1,255 @@
+.fg-content {
+  display: grid;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+.fg-content [hidden] {
+  display: none !important;
+}
+.fg-offline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px;
+  background: var(--bg-raised);
+  border-bottom: 1px solid var(--border);
+}
+.fg-offline small {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.fg-live {
+  display: grid;
+  grid-template-columns: clamp(232px, 22vw, 330px) minmax(0, 1fr);
+  min-height: 0;
+  grid-row: 1/-1;
+  overflow-wrap: anywhere;
+}
+.fg-main,
+.fg-side {
+  min-width: 0;
+  min-height: 0;
+}
+.fg-main {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  --pad: clamp(12px, 2vw, 30px);
+}
+.fg-side,
+.fg-controls {
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.fg-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--bg-sidebar);
+  padding: 12px;
+  border-right: 1px solid var(--border);
+}
+.fg-group {
+  display: grid;
+  gap: 3px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.fg-group strong {
+  padding: 6px 10px;
+}
+.forge-shell .fg-group button {
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 7px 10px;
+}
+.fg-side > button:last-child {
+  margin-top: auto;
+}
+.fg-live button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.fg-new,
+.fg-link {
+  color: var(--accent-text) !important;
+}
+.fg-heading,
+.fg-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fg-buttons {
+  flex-wrap: wrap;
+}
+.fg-heading {
+  padding: 5px var(--pad);
+  border-bottom: 1px solid var(--border);
+}
+.fg-heading span,
+.fg-heading strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.fg-heading span {
+  color: var(--text-muted);
+}
+.fg-heading button:last-child,
+.fg-buttons button:last-child {
+  margin-left: auto;
+}
+.fg-main .forge-timeline,
+.fg-controls {
+  width: min(100%, 950px);
+  justify-self: center;
+}
+.fg-empty {
+  margin: 10vh auto 0;
+  text-align: center;
+}
+.fg-empty svg {
+  height: 44px;
+  width: 44px;
+  margin-bottom: 12px;
+  color: var(--accent);
+}
+.fg-answer,
+.fg-live pre,
+.fg-question {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.55;
+  margin: 10px 0;
+}
+.fg-live pre {
+  font-size: var(--fs-sm);
+  overflow: auto;
+  background: var(--bg-sidebar);
+  border-radius: 10px;
+  padding: 10px;
+}
+.fg-live summary {
+  cursor: pointer;
+  padding: 12px 0;
+  min-height: 44px;
+  color: var(--accent-text);
+}
+.fg-live article {
+  margin-bottom: 24px;
+}
+.fg-controls {
+  max-height: 58dvh;
+  padding: 6px var(--pad) max(12px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fg-controls > * {
+  flex: none;
+  min-width: 0;
+}
+.fg-controls .forge-composer {
+  margin: 0;
+}
+.fg-progress,
+.forge-review,
+.fg-message {
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 8px 14px;
+  line-height: 1.45;
+}
+.fg-progress p {
+  margin: 4px 0;
+}
+.fg-progress .fg-link {
+  padding: 0;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.fg-progress .fg-step {
+  padding: 3px 0;
+}
+.forge-review {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+  border-color: var(--accent);
+}
+.forge-review pre {
+  max-height: 20dvh;
+  margin: 2px 0;
+}
+.forge-shell .fg-red {
+  border-color: currentColor;
+  color: var(--err);
+}
+.fg-live button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.forge-shell .fg-compact {
+  display: none;
+}
+.fg-controls:has(.forge-review) {
+  max-height: 76dvh;
+}
+@media (max-width: 800px) {
+  .fg-live {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fg-live[data-nav="true"] .fg-main,
+  .fg-live[data-nav="false"] .fg-side {
+    display: none;
+  }
+  .forge-shell .fg-compact {
+    display: flex;
+  }
+  .fg-heading {
+    padding: 4px 6px;
+  }
+  .fg-main {
+    --pad: 10px;
+  }
+  .fg-main .forge-composer button {
+    padding: 0 8px;
+  }
+  .fg-main .forge-bubble {
+    max-width: 94%;
+  }
+  .fg-controls {
+    max-height: 62dvh;
+  }
+  .fg-controls:has(.forge-review) {
+    max-height: 72dvh;
+  }
+  .fg-main:has(.forge-review) .fg-empty {
+    display: none;
+  }
+  .fg-buttons {
+    gap: 4px;
+  }
+  .fg-side {
+    border-right: none;
+  }
+  .fg-main .forge-composer textarea {
+    height: 54px;
+  }
+  .fg-offline {
+    padding: 3px 8px;
+  }
+}
+.fg-planning:not([hidden]) {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}

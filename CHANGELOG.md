@@ -4,6 +4,13 @@ User-facing release history for Vaenyx. Each released version here matches a
 Git tag and a GitHub Release with the same notes. Day-to-day development
 history lives in the commit log.
 
+## v0.4.17.0 — 2026-12-31
+
+- Switch between everyday chat and Forge at the top of the same page on desktop and mobile. Planning notes and the sample preview work independently of the optional, separately installed local coding engine.
+- With a compatible engine, owners can resume trusted projects, start chats, review changes, guide or stop tasks and respond to individual approvals. Sensitive sign-in source changes require confirmation on the project computer. An existing desktop session keeps control.
+- Choose a saved computer on mobile. Each computer keeps its own login and history. Chat, Forge and settings now share a theme.
+- Pause and resume dictation, edit a draft of up to 20,000 characters and manage personal and project corrections.
+
 ## v0.4.16.0 — 2026-12-30
 
 The Windows release checks now run the PDF access tests with the full

@@ -264,6 +264,19 @@ it("gates live Forge by owner session, trusted projects and per-action approvals
     expect((await post(query, { ...owner, cookie: another })).statusCode).toBe(
       200,
     );
+    // A session revoked during the engine preflight cannot approve a change.
+    vi.mocked(localForgePost).mockImplementationOnce(async () => {
+      await app.inject({
+        method: "POST",
+        url: "/v1/auth/logout",
+        headers: { cookie: another },
+      });
+      return Response.json(list);
+    });
+    expect(
+      (await post(approve, { ...owner, cookie: another })).statusCode,
+    ).toBe(403);
+    expect(calls.filter((c) => c.request.op === "approve")).toHaveLength(2);
   } finally {
     vi.resetAllMocks();
     await app.close();
