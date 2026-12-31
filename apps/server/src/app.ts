@@ -9,6 +9,7 @@ import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 
 import { type AppConfig, loadConfig } from "./config.js";
+import { registerForgeWorkspace } from "./modules/gateway/forge-workspace.js";
 import { createDatabase } from "./db/database.js";
 import { setCodexToolsDirectory } from "./modules/harness/codex.js";
 import { installWantedComponent } from "./modules/core/install-components.js";
@@ -382,7 +383,7 @@ export async function buildApp(
   });
 
   app.addHook("onRequest", async (request, reply) => {
-    if (request.url !== "/v1/work/plan")
+    if (request.url !== "/v1/work/plan" && !request.url.startsWith("/v1/forge/workspace"))
       renewSessionOnUse(database, request, reply);
   });
 
@@ -511,6 +512,8 @@ export async function buildApp(
       });
     });
   }
+
+  if (config.port === 3000) await registerForgeWorkspace(app, database, config.port);
 
   if (config.corsOrigins.length > 0) {
     await app.register(cors, {

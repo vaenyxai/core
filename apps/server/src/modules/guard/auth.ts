@@ -1,5 +1,6 @@
 import {
   createHash,
+  createHmac,
   randomBytes,
   randomUUID,
   scryptSync,
@@ -223,6 +224,18 @@ export function clearSession(
   }
 
   reply.header("set-cookie", sessionCookie("", 0, isSecureRequest(request)));
+}
+
+// A separate opaque id for this session, independent of other browser cookies.
+// The engine never receives the login token, database hash or account id.
+export function forgeSession(database: DatabaseHandle, request: FastifyRequest) {
+  if(request.headers.cookie?.split(";").filter(c=>c.trim().startsWith(SESSION_COOKIE+"=")).length!==1) return null;
+  try {
+    const token=parseCookie(request);
+    const owner=authenticateOwner(database,request);
+    if(!token || !owner || owner.modeId!==null || owner.id!==getOwner(database)?.id) return null;
+    return createHmac("sha256",token).update("vaenyx/forge/client/v1").digest("hex").slice(0,32);
+  } catch {return null;}
 }
 
 export function authenticateOwner(

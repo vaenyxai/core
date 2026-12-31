@@ -507,3 +507,4 @@ export {
   type RelayConnectExchange,
   type RelayConnectRequestView,
 } from "./relay-connect.js";
+export * from "./forge.js";
