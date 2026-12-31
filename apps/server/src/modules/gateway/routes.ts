@@ -379,6 +379,7 @@ import {
 } from "../core/voice-local.js";
 import {
   checkForUpdate,
+  changeChannel,
   getUpdateStatus,
   stageUpdate,
 } from "../core/updates.js";
@@ -1010,6 +1011,7 @@ export async function registerGatewayRoutes(
     "/v1/images/engine",
     "/v1/app-profiles",
     "/v1/system/backup",
+    "/v1/system/update",
     "/v1/system/restart",
     "/v1/system/shutdown",
     // Publishing the instance to the internet is a system action; a locked
@@ -2026,74 +2028,69 @@ export async function registerGatewayRoutes(
   // A zip-installed instance has no git remote, so the app updates itself:
   // check GitHub for the newest release, download + verify it here, and let
   // the watchdog swap it in after this process exits.
-  app.get(
-    "/v1/system/update",
-    {
-      schema: {
-        response: { 200: UpdateStatusSchema, 401: ErrorResponseSchema },
-      },
-    },
-    async (request, reply) => {
-      const owner = requireOwner(request);
-      if (!owner) {
-        return reply.code(401).send({ error: "Owner login required." });
-      }
-      return getUpdateStatus(
-        context.config.version,
-        context.config.repositoryRoot,
-        context.config.dataDirectory,
-      );
-    },
+  const channelValue = Type.Union([Type.Literal("stable"), Type.Literal("beta")]);
+  type Channel = "stable" | "beta";
+  const updateReply = {
+    200: UpdateStatusSchema, 401: ErrorResponseSchema, 403: ErrorResponseSchema, 409: ErrorResponseSchema,
+  };
+  const updateStatus = () => getUpdateStatus(
+    context.config.version, context.config.repositoryRoot, context.config.dataDirectory, context.database,
   );
+  app.get("/v1/system/update", { schema: { response: updateReply } }, async (request, reply) => {
+    if (!requireOwner(request)) return reply.code(401).send({ error: "Owner login required." });
+    return updateStatus();
+  });
 
-  app.post(
-    "/v1/system/update/check",
-    {
-      schema: {
-        response: { 200: UpdateStatusSchema, 401: ErrorResponseSchema },
-      },
-    },
+  app.post<{Body:{channel:Channel;previous:Channel}}>(
+    "/v1/system/update/channel",
+    { schema: { body: Type.Object({channel:channelValue, previous:channelValue}, {additionalProperties:false}), response: updateReply } },
     async (request, reply) => {
       const owner = requireOwner(request);
-      if (!owner) {
-        return reply.code(401).send({ error: "Owner login required." });
-      }
-      return checkForUpdate(
-        context.config.version,
-        context.config.repositoryRoot,
-        context.config.dataDirectory,
-      );
-    },
-  );
-
-  // Downloads, verifies and stages. Deliberately does NOT restart: the Owner
-  // presses Restart when it suits them, and the watchdog applies it then.
-  app.post(
-    "/v1/system/update/download",
-    {
-      schema: {
-        response: { 200: UpdateStatusSchema, 401: ErrorResponseSchema },
-      },
-    },
-    async (request, reply) => {
-      const owner = requireOwner(request);
-      if (!owner) {
-        return reply.code(401).send({ error: "Owner login required." });
-      }
+      if (!owner) return reply.code(401).send({ error: "Owner login required." });
+      if (owner.modeId) return reply.code(403).send({ error: "Use User Mode to change the update channel." });
+      const {channel, previous} = request.body;
+      if (!changeChannel(context.config.repositoryRoot, context.database, channel, previous))
+        return reply.code(409).send({ error: "Cannot change this channel now. Refresh the update panel." });
       recordAudit(context.database, {
-        actorType: "owner",
-        actorId: owner.id,
-        actorName: owner.name,
-        action: "system.update.download",
-        decision: "allowed",
-        reason: "Owner asked Vaenyx to download the latest release.",
-        resourceType: "system",
+        actorType:"owner", actorId:owner.id, actorName:owner.name, resourceType:"system",
+        action:"system.update.channel", decision:"allowed", reason:"Update channel set to "+channel+".",
       });
-      return stageUpdate({
-        dataDirectory: context.config.dataDirectory,
-        version: context.config.version,
-        repositoryRoot: context.config.repositoryRoot,
+      return updateStatus();
+    },
+  );
+  app.post<{ Body: { background?: boolean } }>(
+    "/v1/system/update/check",
+    {schema: { response: updateReply }},
+    async (request, reply) => {
+      const owner = requireOwner(request);
+      if (!owner) return reply.code(401).send({error:"Owner login required."});
+      if (owner.modeId) return reply.code(403).send({error:"Check updates in User Mode."});
+      return checkForUpdate(context.config.version, context.config.repositoryRoot,
+        context.config.dataDirectory, context.database, request.body?.background===true);
+    },
+  );
+
+  app.post<{ Body:{channel?:Channel;expectedVersion?:string} }>(
+    "/v1/system/update/download",
+    {schema:{response:updateReply}},
+    async (request,reply)=>{
+      const owner=requireOwner(request);
+      if (!owner) return reply.code(401).send({error:"Owner login required."});
+      if (owner.modeId) return reply.code(403).send({error:"Install updates in User Mode."});
+      const {channel="stable",expectedVersion}=request.body??{};
+      const status=updateStatus();
+      // The old one-press client may only request a Stable package.
+      if(status.developerInstall || channel!==status.channel ||
+        (channel==="beta" && !expectedVersion) ||
+        (expectedVersion!==undefined && (!status.updateAvailable || expectedVersion!==status.availableVersion)) ||
+        !["idle","error"].includes(status.phase) || (status.phase==="error" && expectedVersion!==undefined))
+        return reply.code(409).send({error:"This update changed. Check for updates again."});
+      recordAudit(context.database, {
+        actorType:"owner",actorId:owner.id,actorName:owner.name,action:"system.update.download",
+        decision:"allowed",reason:"Owner requested a "+channel+" download.",resourceType:"system",
       });
+      return stageUpdate({dataDirectory:context.config.dataDirectory,version:context.config.version,
+        repositoryRoot:context.config.repositoryRoot,db:context.database,channel,expectedVersion});
     },
   );
 

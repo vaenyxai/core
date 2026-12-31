@@ -29,16 +29,13 @@ import type { UpdateStatus } from "@vaenyx/contracts";
 import { ownerSafeErrorText } from "../../runtime/owner-safe-errors.js";
 import { pushLanguage } from "./push.js";
 
-// Overridable so the whole update path (check, download, checksum, unpack,
-// stage) can be rehearsed against a local stand-in release before a real one
-// exists. Unset in normal use.
-// Read at call time so a rehearsal (or a test) can point it elsewhere.
-function releaseApi(): string {
-  return (
-    process.env.VAENYX_UPDATE_API ??
-    "https://api.github.com/repos/vaenyxai/core/releases/latest"
-  );
-}
+import {
+  readChannel,
+  pickRelease,
+  releaseApi,
+  type Channel,
+} from "./update-channel.js";
+import type { DatabaseHandle } from "../../db/database.js";
 
 // H-006 network budget (Oskar, 2026-09-19): checking for or downloading an
 // update must never sit silent for minutes on a stalled network. Node's own
@@ -80,18 +77,50 @@ const REQUIRED_ENTRIES = [
 ];
 
 interface UpdateState {
+  channel: Channel;
+  checkedAt: number;
   phase: UpdateStatus["phase"];
   detail: string | null;
   availableVersion: string | null;
   notes: string | null;
 }
 
-const state: UpdateState = {
-  phase: "idle",
-  detail: null,
-  availableVersion: null,
-  notes: null,
-};
+const instances = new Map<string, UpdateState>();
+function stateFor(root: string, db?: DatabaseHandle): UpdateState {
+  const channel = readChannel(db);
+  const current = instances.get(root);
+  if (current && current.channel === channel) return current;
+  const state: UpdateState = {
+    channel,
+    checkedAt: 0,
+    phase: "idle",
+    detail: null,
+    availableVersion: null,
+    notes: null,
+  };
+  instances.set(root, state);
+  return state;
+}
+
+function busy(state: UpdateState) {
+  return ["checking", "downloading", "staged"].includes(state.phase);
+}
+export function changeChannel(
+  root: string,
+  db: DatabaseHandle,
+  channel: Channel,
+  previous: Channel,
+) {
+  const state = stateFor(root, db);
+  if (busy(state) || state.channel !== previous) return false;
+  db.sqlite
+    .prepare(
+      "INSERT INTO instance_settings(key,value,updated_at) VALUES ('update.channel',?,CURRENT_TIMESTAMP) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=CURRENT_TIMESTAMP",
+    )
+    .run(channel);
+  instances.delete(root);
+  return true;
+}
 
 // "0.2.0-dev.174" / "v0.2.0" -> comparable parts. A release tag is always
 // newer than the same numbers with a -dev suffix.
@@ -131,7 +160,9 @@ export function getUpdateStatus(
   currentVersion: string,
   repositoryRoot: string,
   dataDirectory?: string,
+  db?: DatabaseHandle,
 ): UpdateStatus {
+  const state = stateFor(repositoryRoot, db);
   const developerInstall = isDeveloperInstall(repositoryRoot);
   let persistedResult: { message?: unknown; phase?: unknown } | null = null;
   if (dataDirectory) {
@@ -154,39 +185,31 @@ export function getUpdateStatus(
     persistedResult?.phase === "rolled-back" ||
     persistedResult?.phase === "error";
   const updateAvailable = Boolean(
-    !developerInstall &&
     state.availableVersion &&
     compareVersions(state.availableVersion, currentVersion) > 0,
   );
   return {
     currentVersion,
+    channel: state.channel,
     availableVersion: state.availableVersion,
     updateAvailable,
-    phase: state.phase === "idle" && persistedFailure ? "error" : state.phase,
-    detail: state.detail ?? persistedMessage,
+    phase:
+      state.phase === "idle" && !state.checkedAt && persistedFailure
+        ? "error"
+        : state.phase,
+    detail: state.detail ?? (state.checkedAt ? null : persistedMessage),
     notes: state.notes,
     developerInstall,
   };
 }
 
-interface ReleaseAsset {
-  name: string;
-  browser_download_url: string;
-}
-
-interface ReleaseInfo {
-  tag_name: string;
-  body?: string;
-  assets?: ReleaseAsset[];
-}
-
-async function fetchLatestRelease(): Promise<ReleaseInfo> {
+async function fetchLatestRelease(channel: Channel) {
   // One deadline for the whole check — headers AND body.
   const signal = AbortSignal.timeout(
     budgetMs("VAENYX_UPDATE_CHECK_TIMEOUT_MS", UPDATE_CHECK_TIMEOUT_MS),
   );
   try {
-    const response = await fetch(releaseApi(), {
+    const response = await fetch(releaseApi(channel), {
       headers: {
         accept: "application/vnd.github+json",
         "user-agent": "vaenyx-updater",
@@ -199,7 +222,7 @@ async function fetchLatestRelease(): Promise<ReleaseInfo> {
     if (!response.ok) {
       throw new Error(`UPDATE_CHECK_FAILED:${response.status}`);
     }
-    return (await response.json()) as ReleaseInfo;
+    return pickRelease(await response.json(), channel, compareVersions);
   } catch (error) {
     if (isNetworkFailure(error)) {
       throw new Error("UPDATE_NETWORK_CHECK", { cause: error });
@@ -212,21 +235,30 @@ export async function checkForUpdate(
   currentVersion: string,
   repositoryRoot: string,
   dataDirectory?: string,
+  db?: DatabaseHandle,
+  background = false,
 ): Promise<UpdateStatus> {
-  // Do not even ask GitHub on a git checkout: this copy cannot take a release
-  // package, so a "new version available" would be a lie with a broken button
-  // attached.
-  if (isDeveloperInstall(repositoryRoot)) {
-    state.phase = "idle";
-    state.detail =
-      "This copy of Vaenyx is managed with git, so it updates with git pull.";
-    return getUpdateStatus(currentVersion, repositoryRoot, dataDirectory);
-  }
+  const state = stateFor(repositoryRoot, db);
+  if (
+    busy(state) ||
+    (background && Date.now() - state.checkedAt < 6 * 60 * 60 * 1000)
+  )
+    return getUpdateStatus(currentVersion, repositoryRoot, dataDirectory, db);
+  // Git-managed copies can explicitly preview a channel but never stage a ZIP.
+  if (
+    background &&
+    isDeveloperInstall(repositoryRoot) &&
+    state.channel === "stable"
+  )
+    return getUpdateStatus(currentVersion, repositoryRoot, dataDirectory, db);
+  state.checkedAt = Date.now();
+  state.availableVersion = null;
+  state.notes = null;
   state.phase = "checking";
   state.detail = null;
   try {
-    const release = await fetchLatestRelease();
-    state.availableVersion = release.tag_name.replace(/^v/i, "");
+    const release = await fetchLatestRelease(state.channel);
+    state.availableVersion = release.version;
     state.notes = release.body?.slice(0, 2000) ?? null;
     state.phase = "idle";
   } catch (error) {
@@ -244,7 +276,7 @@ export async function checkForUpdate(
       ).text;
     }
   }
-  return getUpdateStatus(currentVersion, repositoryRoot, dataDirectory);
+  return getUpdateStatus(currentVersion, repositoryRoot, dataDirectory, db);
 }
 
 export async function downloadTo(
@@ -327,12 +359,17 @@ export async function stageUpdate(config: {
   dataDirectory: string;
   version: string;
   repositoryRoot: string;
+  db?: DatabaseHandle;
+  expectedVersion?: string;
+  channel?: Channel;
 }): Promise<UpdateStatus> {
-  if (state.phase === "downloading" || state.phase === "staged") {
+  const state = stateFor(config.repositoryRoot, config.db);
+  if (busy(state)) {
     return getUpdateStatus(
       config.version,
       config.repositoryRoot,
       config.dataDirectory,
+      config.db,
     );
   }
   // A developer install is managed by git, and a zip update would fight with
@@ -341,25 +378,46 @@ export async function stageUpdate(config: {
   if (existsSync(resolve(config.repositoryRoot, ".git"))) {
     state.phase = "error";
     state.detail =
-      "This copy of Vaenyx is managed with git, so it updates with git pull instead. Downloading a release over it would overwrite your working copy.";
+      "Use the local deployment script for this development checkout.";
     return getUpdateStatus(
       config.version,
       config.repositoryRoot,
       config.dataDirectory,
+      config.db,
     );
+  }
+  if (
+    (config.channel ?? "stable") !== state.channel ||
+    (state.channel === "beta" && !config.expectedVersion) ||
+    (config.expectedVersion &&
+      config.expectedVersion !== state.availableVersion)
+  ) {
+    throw Error("UPDATE_CHANGED");
   }
   state.phase = "downloading";
   state.detail = "Downloading the update...";
-  rmSync(resolve(config.dataDirectory, "..", "config", "update-result.json"), {
-    force: true,
-  });
 
   const updatesRoot = resolve(config.dataDirectory, "..", "updates");
   const stagedRoot = resolve(updatesRoot, "staged");
   const zipPath = resolve(updatesRoot, ASSET_NAME);
   try {
-    const release = await fetchLatestRelease();
-    state.availableVersion = release.tag_name.replace(/^v/i, "");
+    const release = await fetchLatestRelease(state.channel);
+    if (config.expectedVersion && release.version !== config.expectedVersion) {
+      state.availableVersion = null;
+      state.notes = null;
+      state.phase = "idle";
+      state.detail =
+        pushLanguage() === "zh"
+          ? "版本已更改，请重新检查。"
+          : "The release changed. Check again.";
+      return getUpdateStatus(
+        config.version,
+        config.repositoryRoot,
+        config.dataDirectory,
+        config.db,
+      );
+    }
+    state.availableVersion = release.version;
     if (compareVersions(state.availableVersion, config.version) <= 0) {
       state.phase = "idle";
       state.detail = "Already up to date.";
@@ -367,6 +425,7 @@ export async function stageUpdate(config: {
         config.version,
         config.repositoryRoot,
         config.dataDirectory,
+        config.db,
       );
     }
     const asset = release.assets?.find((item) => item.name === ASSET_NAME);
@@ -406,6 +465,17 @@ export async function stageUpdate(config: {
       }
     }
 
+    const source = readFileSync(
+      resolve(base, "apps/server/src/config.ts"),
+      "utf8",
+    );
+    if (source.match(/\bversion:\s*"([^"]+)"/)?.[1] !== release.version)
+      throw Error("UPDATE_VERSION_MISMATCH");
+    rmSync(
+      resolve(config.dataDirectory, "..", "config", "update-result.json"),
+      { force: true },
+    );
+    rmSync(zipPath, { force: true });
     // The apply step runs from the watchdog, after this server has exited.
     const configDirectory = resolve(config.dataDirectory, "..", "config");
     mkdirSync(configDirectory, { recursive: true });
@@ -417,7 +487,6 @@ export async function stageUpdate(config: {
         2,
       )}\n`,
     );
-    rmSync(zipPath, { force: true });
 
     state.phase = "staged";
     state.detail =
@@ -425,6 +494,8 @@ export async function stageUpdate(config: {
   } catch (error) {
     rmSync(updatesRoot, { recursive: true, force: true });
     state.phase = "error";
+    state.availableVersion = null;
+    state.notes = null;
     state.detail = ownerSafeErrorText(
       error,
       "update-launch",
@@ -435,5 +506,6 @@ export async function stageUpdate(config: {
     config.version,
     config.repositoryRoot,
     config.dataDirectory,
+    config.db,
   );
 }

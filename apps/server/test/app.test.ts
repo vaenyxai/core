@@ -201,6 +201,27 @@ lines.on("line", (line) => {
   return commandPath;
 }
 
+it("keeps the update channel per installation and requires a current Owner choice",async()=>{
+  const config=createTestConfig();
+  config.repositoryRoot=resolve(config.dataDirectory,"..");
+  const app=await buildApp(config);
+  try{
+    const url="/v1/system/update";
+    const set=(previous:string,channel:string,cookie="")=>app.inject({method:"POST",url:url+"/channel",headers:{cookie},payload:{previous,channel}});
+    expect((await set("stable","beta")).statusCode).toBe(401);
+    const cookie=await createOwnerAndSession(app);
+    const headers={cookie};
+    expect((await app.inject({method:"GET",url,headers})).json().channel).toBe("stable");
+    expect((await set("stable","dev",cookie)).statusCode).toBe(400);
+    expect((await set("stable","beta",cookie)).json().channel).toBe("beta");
+    expect((await set("stable","beta",cookie)).statusCode).toBe(409);
+    expect((await app.inject({method:"POST",url:url+"/download",headers,payload:{}})).statusCode).toBe(409);
+    expect((await app.inject({method:"POST",url:url+"/download",headers,payload:{channel:"beta",expectedVersion:"8.0.0.9"}})).statusCode).toBe(409);
+    const db=new DatabaseSync(config.databasePath,{readOnly:true});
+    try{expect(db.prepare("SELECT value FROM instance_settings WHERE key='update.channel'").get()?.value).toBe("beta");}finally{db.close();}
+    expect((await set("beta","stable",cookie)).json().channel).toBe("stable");
+  }finally{await app.close();}
+});
 describe("Vaenyx Gateway foundation", () => {
   it("reports that the process is healthy", async () => {
     const config = createTestConfig();

@@ -1766,17 +1766,23 @@ export function fetchUpdateStatus(): Promise<UpdateStatus> {
   return requestJson<UpdateStatus>("/v1/system/update");
 }
 
-export function checkForUpdate(): Promise<UpdateStatus> {
-  return requestJson<UpdateStatus>("/v1/system/update/check", {
-    method: "POST",
-    body: JSON.stringify({}),
+export function changeUpdateChannel(channel:UpdateStatus["channel"],previous:UpdateStatus["channel"]) {
+  return requestJson<UpdateStatus>("/v1/system/update/channel", {
+    method:"POST", body:JSON.stringify({channel,previous}),
   });
 }
 
-export function downloadUpdate(): Promise<UpdateStatus> {
+export function checkForUpdate(background=false): Promise<UpdateStatus> {
+  return requestJson<UpdateStatus>("/v1/system/update/check", {
+    method: "POST",
+    body: JSON.stringify({background}),
+  });
+}
+
+export function downloadUpdate(channel: UpdateStatus["channel"], expectedVersion:string): Promise<UpdateStatus> {
   return requestJson<UpdateStatus>("/v1/system/update/download", {
     method: "POST",
-    body: JSON.stringify({}),
+    body: JSON.stringify({channel,expectedVersion}),
   });
 }
 

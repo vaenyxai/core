@@ -10,7 +10,8 @@
 [CmdletBinding()]
 param(
   [string]$OutputDirectory = "",
-  [string]$Version = ""
+  [string]$Version = "",
+  [switch]$Beta
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,12 +27,30 @@ if (-not $Version) {
   $Version = $match.Groups[1].Value
 }
 
+# An opt-in Core preview uses a separate numeric build, never a v* tag.
+# The checkout stays on DEV. This command only creates local artifacts.
+if ($Beta) {
+  if ($Version -notmatch '^\d+\.\d+\.\d+\.[1-9]\d*-dev$') { throw "Beta requires a numbered internal build." }
+  if ($OutputDirectory -eq (Join-Path $root "release")) { $OutputDirectory = Join-Path $root "release\beta" }
+  if ((& git -C $root status --porcelain --untracked-files=no)) { throw "Build Beta from a clean commit." }
+}
+
 Write-Host "Packaging Vaenyx $Version" -ForegroundColor Cyan
 
 $staging = Join-Path ([System.IO.Path]::GetTempPath()) ("vaenyx-release-" + [guid]::NewGuid().ToString("N"))
 $payload = Join-Path $staging "Vaenyx"
 New-Item -ItemType Directory -Path $staging -Force | Out-Null
 & (Join-Path $PSScriptRoot "installer\Vaenyx-Stage-Payload.ps1") -Destination $payload
+
+if ($Beta) {
+  $source = Join-Path $payload "apps\server\src\config.ts"
+  $text = [System.IO.File]::ReadAllText($source)
+  $stamp = 'version: "' + $Version + '"'
+  if (!$text.Contains($stamp)) { throw "Archive and checkout version mismatch." }
+  $Version = $Version -replace '-dev$', ''
+  [System.IO.File]::WriteAllText($source, $text.Replace($stamp, ('version: "' + $Version + '"')), (New-Object System.Text.UTF8Encoding($false)))
+  Write-Host "Local Beta $Version. Only eligible as a prerelease named beta-$Version."
+}
 
 # The zip layout: only the setup launcher and the read-me at the top,
 # everything else inside Vaenyx\. The launcher knows both layouts (it looks

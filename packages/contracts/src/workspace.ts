@@ -1829,6 +1829,7 @@ export const UpdateStatusSchema = Type.Object(
     notes: Type.Union([Type.String(), Type.Null()]),
     // A copy managed with git updates by pulling, not by unpacking a release
     // over itself. Surfaced so the panel can say so BEFORE it tries anything.
+    channel: Type.Union([Type.Literal("stable"),Type.Literal("beta")]),
     developerInstall: Type.Boolean(),
   },
   { additionalProperties: false },

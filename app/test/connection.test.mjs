@@ -416,6 +416,13 @@ for (const platform of ["ios", "android"]) {
     await flushMobile();
     assert.equal(storage.get("vaenyx.theme"), "ice");
     assert.equal(element("computers").hidden, false);
+    // The other scanner is for a specific app approval on the current PC.
+    assert.equal(element("pair").hidden, true);
+    const before=read();
+    await element("approve-app").onclick();
+    assert.deepEqual(read(),before);
+    assert.deepEqual(phone.externalPages,[]);
+    assert.equal(read().active,site);
     element("add-computer").onclick();
     await element("scan").onclick();
     assert.equal(phone.opened.length, 1);

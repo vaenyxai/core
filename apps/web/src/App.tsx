@@ -1,3 +1,4 @@
+import { UpdatePanel, ReleaseNotice } from "./update-panel";
 import { syncBrowserTheme } from "./browser-theme";
 import { ComputerMenu, isPhoneWorkspace } from "./computer-menu";
 import { ComputerOnline, useComputerStatus, UpdateNotice, build as clientBuild } from "./computer-status";
@@ -249,15 +250,11 @@ import {
   sendTestPush,
   fetchPushPrefs,
   updatePushPrefs,
-  fetchUpdateStatus,
-  checkForUpdate,
-  downloadUpdate,
   fetchPhoneAccessStatus,
   installPhoneTailscale,
   startPhoneLogin,
   enablePhoneTunnel,
   type PhoneAccessStatus,
-  type UpdateStatus,
   type PushPrefs,
   type PushDiagnostics,
   fetchVisionStatus,
@@ -17303,139 +17300,6 @@ function BackupPanel() {
   );
 }
 
-// Settings -> User Settings -> Updates. An instance installed from the zip
-// has no git remote, so this is the only way it can move forward: check,
-// download + verify, then restart to let the watchdog swap it in.
-function UpdatePanel() {
-  const [status, setStatus] = useState<UpdateStatus | null>(null);
-  // One button, one press (Oskar, dev.178): check, download, verify, install,
-  // restart, come back. The Owner should never have to know there were five
-  // steps, or be left holding a "now press Restart" instruction.
-  const [step, setStep] = useState<
-    "idle" | "checking" | "downloading" | "restarting"
-  >("idle");
-  const [note, setNote] = useState<string | null>(null);
-
-  useEffect(() => {
-    void fetchUpdateStatus()
-      .then(setStatus)
-      .catch(() => undefined);
-  }, []);
-
-  async function updateNow() {
-    setNote(null);
-    setStep("checking");
-    try {
-      const checked = await checkForUpdate();
-      setStatus(checked);
-      if (checked.phase === "error") {
-        setStep("idle");
-        return;
-      }
-      if (!checked.updateAvailable) {
-        setNote("You are on the latest version.");
-        setStep("idle");
-        return;
-      }
-
-      setStep("downloading");
-      const staged = await downloadUpdate();
-      setStatus(staged);
-      if (staged.phase !== "staged") {
-        setStep("idle");
-        return;
-      }
-
-      // Restart is part of the same press: the watchdog swaps the new version
-      // in while the server is down, then this page reloads onto it.
-      setStep("restarting");
-      await restartVaenyx();
-      for (let attempt = 0; attempt < 60; attempt += 1) {
-        await new Promise((wait) => setTimeout(wait, 3000));
-        try {
-          const response = await fetch("/health");
-          if (response.ok) {
-            window.location.reload();
-            return;
-          }
-        } catch {
-          // Still installing and restarting.
-        }
-      }
-      setNote(
-        "Vaenyx is taking longer than usual to come back. It is finishing the update — refresh this page in a minute.",
-      );
-      setStep("idle");
-    } catch {
-      // api.ts already raised a toast with the reason.
-      setStep("idle");
-    }
-  }
-
-  // A git checkout can never take a release package, so say that up front
-  // instead of offering a button that will refuse (Oskar, dev.180).
-  if (status?.developerInstall) {
-    return (
-      <p className="settings-card-copy">
-        This Vaenyx is version <strong>{status.currentVersion}</strong>, and
-        this copy is managed with git — it updates with{" "}
-        <strong>git pull</strong>, not by unpacking a release over itself. The
-        one-press updater is for installs made with Vaenyx-Setup.cmd.
-      </p>
-    );
-  }
-
-  const label =
-    step === "checking"
-      ? "Checking…"
-      : step === "downloading"
-        ? "Downloading…"
-        : step === "restarting"
-          ? "Installing and restarting…"
-          : status?.updateAvailable && status.availableVersion
-            ? `Update To ${status.availableVersion}`
-            : "Check For Updates";
-
-  return (
-    <>
-      <p className="settings-card-copy">
-        This Vaenyx is version <strong>{status?.currentVersion ?? "…"}</strong>.
-        {status?.updateAvailable && status.availableVersion
-          ? ` Version ${status.availableVersion} is available.`
-          : " One press checks for a new version, downloads it, verifies it against its published checksum, installs it and restarts — your data, settings and connected models are untouched, and the previous version comes back automatically if anything goes wrong."}
-      </p>
-      {step === "restarting" ? (
-        <p className="settings-card-copy">
-          Installing. Vaenyx will restart and this page will reload on its own —
-          leave it open.
-        </p>
-      ) : null}
-      {note ? <p className="saved-note">{note}</p> : null}
-      {/* "Nothing published yet" is information, not a failure - only real
-          errors get the red treatment. */}
-      {status?.detail ? (
-        <p
-          className={
-            status.phase === "error" ? "form-error" : "settings-card-copy"
-          }
-        >
-          {status.detail}
-        </p>
-      ) : null}
-      <div className="model-card-actions">
-        <button
-          className="primary-button"
-          disabled={step !== "idle"}
-          onClick={() => void updateNow()}
-          type="button"
-        >
-          {label}
-        </button>
-      </div>
-    </>
-  );
-}
-
 // ── Phone access (onboarding Part 2 section 5) ───────────────────────────
 // One flow, two homes: the last first-run step and the permanent Settings →
 // Phone Access card both render this panel. Vaenyx binds to 127.0.0.1 only,
@@ -18493,9 +18357,7 @@ function SettingsPanel({
           >
             {loggingOutAll ? "Signing out..." : "Sign out all devices"}
           </button>
-          <div className="settings-card-divider" />
-          <h3 className="settings-subhead">Updates</h3>
-          <UpdatePanel />
+          {!sessionMode && <><div className="settings-card-divider" /><UpdatePanel /></>}
           <div className="settings-card-divider" />
           <h3 className="settings-subhead">Restart Vaenyx</h3>
           <p className="settings-card-copy">
@@ -28883,6 +28745,7 @@ function VaenyxWorkspace({
         </nav>
 
         <div className="sidebar-bottom">
+          {!workspace.mode && !workspace.owner.modeId && <ReleaseNotice />}
           <button
             className={
               screen === "ask-vaenyx"

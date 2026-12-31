@@ -60,7 +60,12 @@ const configSource = readFileSync(
 const targetVersion = configSource.match(/version:\s*"([^"]+)"/)?.[1];
 if (!targetVersion)
   throw new Error("Could not read the target Vaenyx version.");
-const previousVersion = `${targetVersion}-previous`;
+// Use a real four-part baseline so the restored UI can stamp its version.
+const parts = targetVersion.split("-")[0].split(".").map(Number);
+if (parts[3] > 0) parts[3]--;
+else if (parts[2] > 0) parts[2]--;
+else throw Error("No earlier rehearsal baseline");
+const previousVersion = parts.join(".");
 const retainedRoots = [];
 
 function assert(condition, message) {

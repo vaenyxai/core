@@ -1,0 +1,64 @@
+.release-panel {
+  display: grid;
+  gap: 8px;
+  max-width: 500px;
+  color: var(--text);
+}
+.release-panel .settings-subhead,
+.release-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+.release-panel .settings-subhead {
+  justify-content: space-between;
+}
+.release-panel small,
+.release-hint {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.release-hint {
+  color: var(--accent);
+  text-align: center;
+}
+.release-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 3px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.release-panel button {
+  min-height: 44px;
+  border-radius: 11px;
+  padding: 6px 14px;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+.release-panel button:not(.primary-button) {
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+}
+.release-panel .release-options button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.release-panel button:active {
+  transform: scale(0.97);
+}
+.release-panel button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.release-actions {
+  justify-content: flex-end;
+}
