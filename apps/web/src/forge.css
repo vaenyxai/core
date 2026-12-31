@@ -1,9 +1,6 @@
 .forge-entry,
 .forge-bar,
 .forge-shell {
-  --peach: #f1b49a;
-  --ink: #281d18;
-  --line: color-mix(in srgb, var(--text) 13%, var(--bg));
   font-size: var(--fs-md);
 }
 .forge-entry {
@@ -35,7 +32,7 @@
 .forge-switch {
   width: max-content;
   background: var(--bg-sidebar);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   padding: 3px;
   border-radius: 13px;
   gap: 3px;
@@ -73,12 +70,18 @@
   width: 138px;
 }
 .forge-shell .forge-solid,
-.forge-shell .forge-solid:hover:enabled,
 .forge-switch button[aria-pressed="true"],
 .forge-shell .forge-switch button[aria-pressed="true"]:hover {
-  background: var(--peach);
-  color: var(--ink);
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 650;
+}
+.forge-shell .forge-solid:hover:enabled {
+  background: var(--accent-hover);
+}
+.forge-switch button[aria-pressed="true"]:focus-visible,
+.forge-shell .forge-solid:focus-visible {
+  outline-color: var(--on-accent);
 }
 html:has(.forge-shell[open]) {
   scrollbar-gutter: auto;
@@ -108,7 +111,7 @@ dialog.forge-shell {
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   padding: 7px 22px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   background: var(--bg-sidebar);
 }
 .forge-brand {
@@ -126,7 +129,7 @@ dialog.forge-shell {
   content: "";
   width: 8px;
   height: 8px;
-  background: var(--peach);
+  background: var(--accent);
   border-radius: 50%;
 }
 .forge-shell small {
@@ -156,7 +159,7 @@ dialog.forge-shell {
   gap: 8px;
   padding: 18px 14px;
   background: var(--bg-sidebar);
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--border);
 }
 .forge-projects > .forge-row {
   margin: 10px 0 0;
@@ -198,11 +201,11 @@ dialog.forge-shell {
   font-weight: 400;
 }
 .forge-tree button[aria-current] {
-  background: color-mix(in srgb, var(--peach) 12%, transparent);
+  background: var(--accent-soft);
 }
 .forge-tree button[aria-current] svg,
 .forge-name svg {
-  color: var(--peach);
+  color: var(--accent);
 }
 .forge-center {
   display: grid;
@@ -211,7 +214,7 @@ dialog.forge-shell {
   --pad: clamp(16px, 2.2vw, 38px);
 }
 .forge-heading {
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   height: 60px;
   padding: 0 12px 0 var(--pad);
 }
@@ -253,7 +256,7 @@ dialog.forge-shell {
   line-height: 1.55;
   max-width: 86%;
   width: fit-content;
-  background: color-mix(in srgb, var(--peach) 12%, var(--bg));
+  background: var(--accent-soft);
   border-radius: 18px 18px 4px 18px;
   white-space: pre-wrap;
 }
@@ -269,7 +272,7 @@ dialog.forge-shell {
   color: color-mix(in srgb, var(--text) 70%, var(--bg));
 }
 .forge-timeline p.forge-note {
-  border-left: 2px solid var(--peach);
+  border-left: 2px solid var(--accent);
   margin: 24px 0;
   padding: 2px 14px;
   font-size: var(--fs-sm);
@@ -300,7 +303,7 @@ dialog.forge-shell {
   outline: none;
 }
 .forge-composer:focus-within {
-  border-color: var(--peach);
+  border-color: var(--accent);
 }
 .forge-caption {
   text-align: center;
@@ -308,7 +311,7 @@ dialog.forge-shell {
 }
 .forge-inspector {
   position: relative;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--border);
   background: var(--bg-sidebar);
 }
 .forge-summary {

@@ -56,6 +56,7 @@ for (const name of [
 copyFileSync("../apps/web/public/vaenyx-mark.svg", "dist/mark.svg");
 copyFileSync("../apps/web/src/ai-report.mjs", "dist/ai-report.js");
 copyFileSync("../apps/web/src/ai-report.css", "dist/ai-report.css");
+copyFileSync("../apps/web/src/themes.css", "dist/themes.css");
 copyFileSync("THIRD_PARTY_LICENSES.md", "dist/THIRD_PARTY_LICENSES.md");
 writeFileSync(
   "dist/version.js",

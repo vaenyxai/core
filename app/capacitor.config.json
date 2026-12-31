@@ -3,6 +3,9 @@
   "appName": "Vaenyx",
   "webDir": "dist",
   "loggingBehavior": "none",
+  "plugins": {
+    "SystemBars": { "style": "DARK" }
+  },
   "android": {
     "allowMixedContent": false
   },

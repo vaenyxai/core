@@ -1,0 +1,164 @@
+:root {
+  /* Default theme = Mono Smoke (calm warm grey). Other themes override via
+     [data-theme="…"] below; the Settings → User Settings picker sets it. */
+  --bg: #1a1917;
+  --bg-sidebar: #141311;
+  --bg-raised: #211f1c;
+  --border: #322f2a;
+  --text: #ede9e2;
+  --text-muted: #9a958b;
+  --accent: #c9c3b8;
+  --accent-hover: #ddd7cc;
+  --accent-soft: rgba(201, 195, 184, 0.12);
+  --on-accent: #1a1917;
+
+  /* Shared text tiers preserve the selected hue on controls and tinted panels. */
+  --text-secondary: color-mix(in srgb, var(--text) 60%, var(--text-muted));
+  --accent-text: color-mix(in srgb, var(--accent) 78%, var(--text));
+  accent-color: var(--accent);
+}
+
+[data-theme="obice"] {
+  --bg: #1c1b19;
+  --bg-sidebar: #161513;
+  --bg-raised: #232220;
+  --border: #34322d;
+  --text: #ece9e1;
+  --text-muted: #9b978c;
+  --accent: #9fc3ce;
+  --accent-hover: #bbd7df;
+  --accent-soft: rgba(159, 195, 206, 0.14);
+  --on-accent: #14181c;
+}
+[data-theme="steel"] {
+  --bg: #1c1b19;
+  --bg-sidebar: #161513;
+  --bg-raised: #232220;
+  --border: #34322d;
+  --text: #ece9e1;
+  --text-muted: #9b978c;
+  --accent: #8198ab;
+  --accent-hover: #9db1c1;
+  --accent-soft: rgba(129, 152, 171, 0.14);
+  --on-accent: #14181c;
+}
+[data-theme="champagne"] {
+  --bg: #1b1a17;
+  --bg-sidebar: #151412;
+  --bg-raised: #221f1b;
+  --border: #322f29;
+  --text: #ece8df;
+  --text-muted: #99948a;
+  --accent: #c9b18a;
+  --accent-hover: #d8c4a3;
+  --accent-soft: rgba(201, 177, 138, 0.13);
+  --on-accent: #1b1a17;
+}
+[data-theme="ice"] {
+  --bg: #0f1417;
+  --bg-sidebar: #0a0e11;
+  --bg-raised: #161d21;
+  --border: #243036;
+  --text: #e6ecec;
+  --text-muted: #8a9aa0;
+  --accent: #9fc3ce;
+  --accent-hover: #bbd7df;
+  --accent-soft: rgba(159, 195, 206, 0.14);
+  --on-accent: #0f1417;
+}
+[data-theme="platinum"] {
+  --bg: #14161c;
+  --bg-sidebar: #0f1116;
+  --bg-raised: #1b1e26;
+  --border: #2a2e3a;
+  --text: #e8eaf0;
+  --text-muted: #8f93a3;
+  --accent: #b9c0cf;
+  --accent-hover: #d2d8e3;
+  --accent-soft: rgba(185, 192, 207, 0.13);
+  --on-accent: #14161c;
+}
+[data-theme="sage"] {
+  --bg: #161812;
+  --bg-sidebar: #11130d;
+  --bg-raised: #1d2017;
+  --border: #2c3024;
+  --text: #e7eadd;
+  --text-muted: #909684;
+  --accent: #9bb08a;
+  --accent-hover: #b3c5a3;
+  --accent-soft: rgba(155, 176, 138, 0.13);
+  --on-accent: #14160f;
+}
+[data-theme="oxblood"] {
+  --bg: #161514;
+  --bg-sidebar: #100f0e;
+  --bg-raised: #1f1d1c;
+  --border: #302d2b;
+  --text: #ece8e4;
+  --text-muted: #989390;
+  --accent: #b06a5f;
+  --accent-hover: #c47e72;
+  --accent-soft: rgba(176, 106, 95, 0.13);
+  --on-accent: #160f0e;
+}
+[data-theme="bronze"] {
+  --bg: #1a1613;
+  --bg-sidebar: #14110e;
+  --bg-raised: #221d18;
+  --border: #342c25;
+  --text: #ece4d8;
+  --text-muted: #9c9182;
+  --accent: #b8814f;
+  --accent-hover: #cc9463;
+  --accent-soft: rgba(184, 129, 79, 0.13);
+  --on-accent: #1a1613;
+}
+[data-theme="amber"] {
+  --bg: #1a1512;
+  --bg-sidebar: #130f0c;
+  --bg-raised: #221b16;
+  --border: #342a23;
+  --text: #ece2d4;
+  --text-muted: #9d9080;
+  --accent: #cba35e;
+  --accent-hover: #dcb673;
+  --accent-soft: rgba(203, 163, 94, 0.14);
+  --on-accent: #1a1512;
+}
+[data-theme="mauve"] {
+  --bg: #18151a;
+  --bg-sidebar: #120f14;
+  --bg-raised: #201c22;
+  --border: #312b34;
+  --text: #ebe6ec;
+  --text-muted: #989099;
+  --accent: #b58aa6;
+  --accent-hover: #c9a2bc;
+  --accent-soft: rgba(181, 138, 166, 0.14);
+  --on-accent: #18151a;
+}
+[data-theme="mono"] {
+  --bg: #1a1917;
+  --bg-sidebar: #141311;
+  --bg-raised: #211f1c;
+  --border: #322f2a;
+  --text: #ede9e2;
+  --text-muted: #9a958b;
+  --accent: #c9c3b8;
+  --accent-hover: #ddd7cc;
+  --accent-soft: rgba(201, 195, 184, 0.12);
+  --on-accent: #1a1917;
+}
+[data-theme="coral"] {
+  --bg: #262624;
+  --bg-sidebar: #1f1e1d;
+  --bg-raised: #30302b;
+  --border: #3a3833;
+  --text: #f1efe7;
+  --text-muted: #a19e95;
+  --accent: #d97757;
+  --accent-hover: #e08862;
+  --accent-soft: rgba(217, 119, 87, 0.14);
+  --on-accent: #1a1917;
+}

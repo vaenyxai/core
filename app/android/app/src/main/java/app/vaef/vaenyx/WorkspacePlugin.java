@@ -91,6 +91,10 @@ public class WorkspacePlugin extends Plugin {
         JSObject outcome = new JSObject();
         outcome.put("manageConnection", result.getResultCode() == Activity.RESULT_OK);
         outcome.put("unavailable", result.getResultCode() == WorkspaceActivity.RESULT_UNAVAILABLE);
+        Intent data = result.getData();
+        if (result.getResultCode() == Activity.RESULT_OK && data != null) {
+            outcome.put("theme", data.getStringExtra("theme"));
+        }
         call.resolve(outcome);
     }
 }

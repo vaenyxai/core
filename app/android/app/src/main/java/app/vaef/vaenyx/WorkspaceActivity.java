@@ -126,7 +126,7 @@ public class WorkspaceActivity extends AppCompatActivity {
         WebSettings settings = view.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " VaenyxWorkspace/2");
+        settings.setUserAgentString(settings.getUserAgentString() + " VaenyxWorkspace/2 VaenyxThemes/1");
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
@@ -160,8 +160,17 @@ public class WorkspaceActivity extends AppCompatActivity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView webView, WebResourceRequest request) {
                 Uri url = request.getUrl();
-                if (request.isForMainFrame() && url.toString().equals(origin + "/?phone-connection=1")) {
-                    if (request.hasGesture() && !request.isRedirect()) manageConnection();
+                String menu = origin + "/?phone-connection=1";
+                if (request.isForMainFrame() && (url.toString().equals(menu)
+                        || url.toString().startsWith(menu + "&theme="))) {
+                    String theme = url.getQueryParameter("theme");
+                    boolean plain = url.toString().equals(menu);
+                    boolean themed = theme != null && theme.matches("[a-z]{1,20}")
+                        && url.toString().equals(menu + "&theme=" + theme);
+                    if ((plain || themed) && request.hasGesture() && !request.isRedirect()) {
+                        setResult(RESULT_OK, new Intent().putExtra("theme", theme));
+                        finish();
+                    }
                     return true;
                 }
                 if (isWorkspaceUrl(url, origin)) return false;

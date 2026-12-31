@@ -1,5 +1,5 @@
 .household-board {
-  --dinner-accent: #687d88;
+  --dinner-accent: var(--accent);
 }
 .household-source-card,
 .household-field,
@@ -94,7 +94,7 @@
 }
 .household-field.needs-review,
 .household-checks {
-  border-color: #aa8345;
+  border-color: var(--warn);
 }
 .household-field small {
   opacity: 0.75;

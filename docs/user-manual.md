@@ -885,8 +885,8 @@ Read this inside the app: **Settings → Manual**.
 
 - **Mobile companion** — Scan the Phone Access QR and check the computer address.
   Tap **Connect**. The app recognises Full or Lite automatically. In
-  **Connection Settings**, choose a saved connection or tap **Add Connection**
-  to scan another code. Your last confirmed computer reopens on launch. Switching clears the temporary Lite session. To end
+  **Switch Computer**, choose a saved computer or tap **Add Computer**
+  to scan another code. Each computer has its own sign-in and conversations. Finish drafts before switching. Only one workspace opens at a time. If the selected computer is offline, the app waits for your choice. Your last confirmed computer reopens on launch. Switching clears the temporary Lite session. To end
   your Full session, use **Sign Out**
   in the workspace before forgetting the computer.
   For Lite use **Connect My Phone** on your computer with your own HTTPS-enabled
@@ -895,7 +895,7 @@ Read this inside the app: **Settings → Manual**.
   phone within one minute. Only a local text model or your own supported API
   key can serve this connection. Leaving the phone app clears the session.
   Turn off phone access in Lite to revoke grants and stop its phone listener.
-- **Returning to Vaenyx** — After the first connection, the phone opens the saved computer directly. An expired session opens the computer's sign-in screen. Use the top-left menu for conversations, settings or **Connection Settings**. If the computer is unreachable, retry or open the connection settings to change it.
+- **Returning to Vaenyx** — After the first connection, the phone opens the saved computer directly. An expired session opens the computer's sign-in screen. Use the top-left menu for conversations, settings or **Switch Computer**. If the computer is unreachable, retry or open the connection settings to change it.
 - **Phone privacy and account deletion** — Open **Privacy Policy** or
   **Request Account Deletion** below the pairing controls. Both links work
   before pairing. In the Core workspace, the Community tab also links to
@@ -1046,7 +1046,7 @@ Read this inside the app: **Settings → Manual**.
 
 ## 14. Appearance and language
 
-- **Theme** — Settings → Personal. Saved per device.
+- **Theme** — Settings → User Settings → Theme. One choice applies to daily chat, Forge and its built-in example, tools and settings on this device. Status colours and the yellow dictation corrections keep their meaning.
 - **Chat text size** — the same screen.
 - **Language** — Settings → Language. Switches the app immediately.
 - **Your assistant's name** — Settings → Personal. The instance's own name is
@@ -1156,7 +1156,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.16.2-dev** · last updated 2026-12-31.
+Manual for **v0.4.16.3-dev** · last updated 2026-12-31.
 Keep this file up to date whenever a feature changes.
 
 

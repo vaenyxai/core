@@ -75,7 +75,18 @@ test("dictation on desktop and phone", async ({ page }, info) => {
   );
   unlock();
   await btn("Resume").click();
-  await expect(box).toHaveCSS("color", "rgb(208, 208, 208)");
+  // Drafts are lighter than muted labels but distinct from normal text in each palette.
+  const draft = await box.evaluate((el) => {
+    const sample = document.createElement("span");
+    el.parentElement.append(sample);
+    sample.style.color = "color-mix(in srgb, var(--text) 68%, var(--text-muted))";
+    sample.style.background = "var(--bg-raised)";
+    const { color, backgroundColor } = getComputedStyle(sample);
+    sample.remove();
+    return { color, backgroundColor };
+  });
+  await expect(box).toHaveCSS("color", draft.color);
+  await expect(box).toHaveCSS("background-color", draft.backgroundColor);
   await page.waitForTimeout(1000);
   await btn("Stop Dictation").click();
   await expect(btn("Voice input")).toBeVisible();

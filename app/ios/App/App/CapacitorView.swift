@@ -78,8 +78,8 @@ final class WorkspacePlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 let workspace = WorkspaceController(
                     origin: origin, hasConnectionMenu: call.getBool("connectionMenu") == true
-                ) {
-                    call.resolve(["manageConnection": true])
+                ) { theme in
+                    call.resolve(["manageConnection": true, "theme": theme ?? ""])
                 }
                 workspace.modalPresentationStyle = .fullScreen
                 parent.present(workspace, animated: true)
@@ -97,19 +97,19 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
     private let retry = UIButton(type: .system)
     private let connectionSettings = UIButton(type: .system)
     private let hasConnectionMenu: Bool
-    private let onConnectionSettings: () -> Void
+    private let onConnectionSettings: (String?) -> Void
     private var observation: NSKeyValueObservation?
     private var failed = false
     private var updateBanner: UIView?
     private let background = UIColor(red: 28 / 255, green: 27 / 255, blue: 25 / 255, alpha: 1)
     private var chinese: Bool { Locale.preferredLanguages.first?.hasPrefix("zh") == true }
 
-    init(origin: URL, hasConnectionMenu: Bool, onConnectionSettings: @escaping () -> Void) {
+    init(origin: URL, hasConnectionMenu: Bool, onConnectionSettings: @escaping (String?) -> Void) {
         self.origin = origin
         self.hasConnectionMenu = hasConnectionMenu
         self.onConnectionSettings = onConnectionSettings
         let configuration = WKWebViewConfiguration()
-        configuration.applicationNameForUserAgent = "VaenyxWorkspace/2"
+        configuration.applicationNameForUserAgent = "VaenyxWorkspace/2 VaenyxThemes/1"
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         browser = WKWebView(frame: .zero, configuration: configuration)
         super.init(nibName: nil, bundle: nil)
@@ -211,8 +211,13 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
     }
 
     @objc private func manageConnection() {
+        finishConnection(theme: nil)
+    }
+
+    private func finishConnection(theme: String?) {
         guard !isBeingDismissed else { return }
-        dismiss(animated: true, completion: onConnectionSettings)
+        let done = onConnectionSettings
+        dismiss(animated: true) { done(theme) }
     }
 
     @objc private func loadWorkspace() {
@@ -241,10 +246,17 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { decisionHandler(.cancel); return }
         if matchesOrigin(url) {
-            if url.path == "/", url.query == "phone-connection=1", url.fragment == nil {
+            let query = url.query ?? ""
+            let prefix = "phone-connection=1&theme="
+            if url.path == "/", (query == "phone-connection=1" || query.hasPrefix(prefix)), url.fragment == nil {
                 decisionHandler(.cancel)
-                if action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
-                   action.targetFrame?.isMainFrame == true { manageConnection() }
+                guard action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
+                      action.targetFrame?.isMainFrame == true else { return }
+                if query == "phone-connection=1" { manageConnection(); return }
+                let theme = String(query.dropFirst(prefix.count))
+                if (1...20).contains(theme.utf8.count), theme.utf8.allSatisfy({ (97...122).contains($0) }) {
+                    finishConnection(theme: theme)
+                }
                 return
             }
             if action.targetFrame == nil {

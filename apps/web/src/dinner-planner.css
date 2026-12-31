@@ -1,5 +1,5 @@
 .dinner-planner {
-  --dinner-accent: #557659;
+  --dinner-accent: var(--accent);
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;
@@ -25,7 +25,7 @@
   max-width: 560px;
 }
 .dinner-eyebrow {
-  color: var(--dinner-accent);
+  color: var(--accent-text);
   font-size: 11px;
   font-weight: 750;
   letter-spacing: 0.1em;
@@ -64,7 +64,7 @@
   height: 26px;
   border-radius: 50%;
   background: color-mix(in srgb, var(--dinner-accent) 14%, transparent);
-  color: var(--dinner-accent);
+  color: var(--accent-text);
   margin-right: 8px;
   font-size: 12px;
 }
@@ -120,8 +120,8 @@
   padding: 15px 18px;
   border: 0;
   border-radius: 12px;
-  background: var(--dinner-accent);
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
   font: inherit;
   font-weight: 650;
   cursor: pointer;
@@ -192,9 +192,9 @@
   right: 2px;
   top: 2px;
   min-width: 44px;
-  background: #fff;
-  color: #333;
-  border: 1px solid #ddd;
+  background: var(--bg-raised);
+  color: var(--text);
+  border: 1px solid var(--border);
   border-radius: 50%;
   font-size: 20px;
 }
@@ -286,11 +286,11 @@
   white-space: nowrap;
 }
 .dinner-source--available {
-  color: var(--dinner-accent);
+  color: var(--accent-text);
 }
 .dinner-source--buy,
 .dinner-source--check {
-  color: #a36a29;
+  color: var(--warn);
 }
 .dinner-shopping label {
   display: flex;
@@ -301,7 +301,7 @@
   cursor: pointer;
 }
 .dinner-shopping input {
-  accent-color: var(--dinner-accent);
+  accent-color: var(--accent);
   width: 18px;
   height: 18px;
 }
@@ -341,7 +341,7 @@
 .dinner-stale {
   margin: 0;
   padding: 14px 18px;
-  background: color-mix(in srgb, #c48d3e 12%, transparent);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
   line-height: 1.6;
   font-size: 13px;
   overflow-wrap: anywhere;
@@ -386,14 +386,6 @@
     padding-right: 20px;
   }
 }
-@media (prefers-color-scheme: dark) {
-  .dinner-planner {
-    --dinner-accent: #8baa86;
-  }
-  .dinner-generate {
-    background: #526c50;
-  }
-}
 
 .dinner-module .dinner-review {
   display: flex !important;
@@ -405,7 +397,7 @@
   width: 18px;
   min-height: 18px;
   flex: 0 0 18px;
-  accent-color: var(--dinner-accent);
+  accent-color: var(--accent);
 }
 .ask-vaenyx-composer[hidden] {
   display: none;
@@ -457,7 +449,7 @@
   padding: 16px;
   border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
   border-radius: 14px;
-  background: color-mix(in srgb, var(--dinner-accent, #557659) 5%, transparent);
+  background: color-mix(in srgb, var(--dinner-accent, var(--accent)) 5%, transparent);
 }
 .dinner-result > section h3 {
   margin-top: 0;

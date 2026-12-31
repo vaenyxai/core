@@ -145,7 +145,7 @@
             // Exercise the real login even if native pairing fails. A separate
             // marker keeps the run red and excludes this image from store use.
             let local = WorkspaceController(origin: URL(string: "http://127.0.0.1:3196")!,
-                                            hasConnectionMenu: true) {}
+                                            hasConnectionMenu: true) { _ in }
             local.modalPresentationStyle = .fullScreen
             controller.present(local, animated: false)
         }

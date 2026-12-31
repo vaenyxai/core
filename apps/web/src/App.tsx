@@ -1,3 +1,4 @@
+import { syncBrowserTheme } from "./browser-theme";
 import { ForgeEntry } from "./forge-workspace";
 import {Dictation,limit} from "./dictation";
 import {useDictation,type VoiceDraft} from "./useDictation";
@@ -926,6 +927,28 @@ function isPhoneWorkspace(): boolean {
   return typeof navigator !== "undefined" && /\bVaenyxWorkspace\/2\b/.test(navigator.userAgent);
 }
 
+function PhoneComputerLink({ zh }: { zh: boolean }) {
+  if (!isPhoneWorkspace()) return null;
+  const host = window.location.host;
+  // Older companions intercept only the original, exact settings link.
+  const themed = navigator.userAgent.includes("VaenyxThemes/1");
+  const theme = document.documentElement.dataset.theme;
+  const hint = themed && VAENYX_THEMES.some((item) => item.id === theme)
+    ? "&theme=" + theme : "";
+  return (
+    <a className="phone-connection-link" href={PHONE_CONNECTION_PATH + hint}
+      onClick={(event) => {
+        if (document.querySelector('[data-dictating="true"],.family-talk-toggle[aria-pressed="true"],.mic-record-group,.mic-progress')) {
+          event.preventDefault();
+          showErrorToast(zh ? "请先结束语音输入。" : "Finish voice input first.");
+        }
+      }}>
+      <span>{host}</span>
+      <strong>{zh ? "切换电脑" : "Switch Computer"} ›</strong>
+    </a>
+  );
+}
+
 function AuthScreen({
   bootstrap,
   onAuthenticated,
@@ -1083,11 +1106,7 @@ function AuthScreen({
             ? "Local-first / Owner-controlled"
             : "Sign in to the Vaenyx workspace on your computer"}
         </p>
-        {isPhoneWorkspace() ? (
-          <a className="phone-connection-link" href={PHONE_CONNECTION_PATH}>
-            {lang === "zh" ? "连接设置" : "Connection Settings"}
-          </a>
-        ) : null}
+        <PhoneComputerLink zh={lang === "zh"} />
       </section>
     </main>
   );
@@ -13318,18 +13337,18 @@ function AskVaenyxPanel({
 const THEME_STORAGE_KEY = "vaenyx.theme";
 const DEFAULT_THEME = "mono";
 const VAENYX_THEMES = [
-  { id: "obice", label: "Obsidian Ice", swatch: "#9fc3ce" },
-  { id: "steel", label: "Obsidian Steel", swatch: "#8198ab" },
-  { id: "champagne", label: "Graphite Champagne", swatch: "#c9b18a" },
-  { id: "ice", label: "Midnight Ice", swatch: "#9fc3ce" },
-  { id: "platinum", label: "Ink Platinum", swatch: "#b9c0cf" },
-  { id: "sage", label: "Moss Sage", swatch: "#9bb08a" },
-  { id: "oxblood", label: "Oxblood Noir", swatch: "#b06a5f" },
-  { id: "bronze", label: "Bronze Dusk", swatch: "#b8814f" },
-  { id: "amber", label: "Amber Study", swatch: "#cba35e" },
-  { id: "mauve", label: "Aubergine Mauve", swatch: "#b58aa6" },
-  { id: "mono", label: "Mono Smoke", swatch: "#c9c3b8" },
-  { id: "coral", label: "Coral", swatch: "#d97757" },
+  { id: "obice", label: "Obsidian Ice" },
+  { id: "steel", label: "Obsidian Steel" },
+  { id: "champagne", label: "Graphite Champagne" },
+  { id: "ice", label: "Midnight Ice" },
+  { id: "platinum", label: "Ink Platinum" },
+  { id: "sage", label: "Moss Sage" },
+  { id: "oxblood", label: "Oxblood Noir" },
+  { id: "bronze", label: "Bronze Dusk" },
+  { id: "amber", label: "Amber Study" },
+  { id: "mauve", label: "Aubergine Mauve" },
+  { id: "mono", label: "Mono Smoke" },
+  { id: "coral", label: "Coral" },
 ] as const;
 
 function readStoredTheme(): string {
@@ -13347,6 +13366,7 @@ function readStoredTheme(): string {
 
 function applyTheme(themeId: string): void {
   document.documentElement.dataset.theme = themeId;
+  syncBrowserTheme();
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, themeId);
   } catch {
@@ -13704,7 +13724,7 @@ function ThemeSelect({
       >
         <span
           className="theme-swatch-dot"
-          style={{ background: active.swatch }}
+          data-theme={active.id}
         />
         <span className="theme-select-label">{active.label}</span>
         <span className="theme-select-chevron">▾</span>
@@ -13735,7 +13755,7 @@ function ThemeSelect({
               >
                 <span
                   className="theme-swatch-dot"
-                  style={{ background: option.swatch }}
+                  data-theme={option.id}
                 />
                 <span>{option.label}</span>
               </button>
@@ -28863,6 +28883,7 @@ function VaenyxWorkspace({
           ) : null}
         </div>
 
+        <PhoneComputerLink zh={lang === "zh"} />
         <nav aria-label="Vaenyx navigation">
           <div
             aria-label="Create new Vaenyx work"
@@ -28937,11 +28958,6 @@ function VaenyxWorkspace({
           >
             Settings
           </button>
-          {isPhoneWorkspace() ? (
-            <a className="phone-connection-link" href={PHONE_CONNECTION_PATH}>
-              {lang === "zh" ? "连接设置" : "Connection Settings"}
-            </a>
-          ) : null}
           <div className="owner-chip">
             <span>{workspace.owner.name.slice(0, 1).toUpperCase()}</span>
             <div>

@@ -15,7 +15,7 @@
   padding: 0 14px;
   height: 60px;
   gap: 6px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
 }
 .forge-shell .forge-tabs button {
   border-radius: 0;
@@ -23,7 +23,7 @@
   color: var(--text-muted);
 }
 .forge-tabs button[aria-pressed="true"] {
-  border-bottom: 2px solid var(--peach);
+  border-bottom: 2px solid var(--accent);
   color: var(--text);
 }
 .forge-devices,
@@ -39,7 +39,7 @@
 }
 .forge-devices button[aria-pressed="true"],
 .forge-compare button[aria-pressed="true"] {
-  color: var(--peach);
+  color: var(--accent-text);
   background: var(--accent-soft);
 }
 .forge-specimen {
@@ -49,15 +49,15 @@
   place-items: center;
   padding: 8px 20px;
   overflow: hidden;
-  background: radial-gradient(ellipse at center, #b9997e17, transparent 74%);
+  background: radial-gradient(ellipse at center, var(--accent-soft), transparent 74%);
 }
 .forge-trails {
-  color: #163b2b;
-  background: #f9f8f3;
+  color: var(--text);
+  background: var(--bg-raised);
   border-radius: 30px;
   box-shadow:
-    0 0 0 5px #0a0a09,
-    0 0 0 7px #625f58,
+    0 0 0 5px var(--bg-sidebar),
+    0 0 0 7px color-mix(in srgb, var(--accent) 55%, var(--border)),
     0 16px 40px #0006;
   width: min(100%, 290px);
   display: flex;
@@ -83,7 +83,7 @@
   font-size: 1.3rem;
   letter-spacing: -0.035em;
   margin: 24px 0 14px;
-  color: #152219;
+  color: var(--text);
 }
 .forge-lake {
   display: block;
@@ -100,35 +100,35 @@
 }
 .forge-trails .forge-trail-heading small {
   border-radius: 20px;
-  background: #dfecd3;
-  color: #2b5433;
+  background: var(--accent-soft);
+  color: var(--accent-text);
   padding: 2px 9px;
 }
 .forge-trails > span {
   font-size: var(--fs-sm);
-  color: #53645a;
+  color: var(--text-muted);
   margin: 4px 0 12px;
 }
 .forge-trail-nav {
   margin: auto -15px 0;
   padding: 5px;
   justify-content: space-around;
-  background: #fff;
-  border-top: 1px solid #ddd;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
 }
 .forge-trail-nav span {
   display: grid;
   place-items: center;
   gap: 3px;
-  font-size: 12px;
+  font-size: var(--fs-label);
   min-height: 32px;
-  color: #555;
+  color: var(--text-muted);
 }
 .forge-trail-nav.changed span {
   min-height: 56px;
 }
 .forge-trail-nav span:first-child {
-  color: #156224;
+  color: var(--accent-text);
   font-weight: 700;
 }
 .forge-diff {
@@ -144,10 +144,10 @@
   border-radius: 8px;
 }
 .forge-diff pre::first-line {
-  color: var(--peach);
+  color: var(--accent-text);
 }
 .forge-diff button {
-  border-color: var(--line);
+  border-color: var(--border);
 }
 @media (max-width: 440px) {
   .forge-tabs {

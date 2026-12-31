@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { syncBrowserTheme } from "./browser-theme";
 import { App } from "./App.js";
 import { RelayPhoneApproval } from "./RelayPhoneApproval.js";
 import { LanguageProvider } from "./i18n.js";
@@ -8,6 +9,8 @@ import "./styles.css";
 import "./phone-workspace.css";
 import "./ai-settings.css";
 import "./model-connections.css";
+
+syncBrowserTheme();
 
 if (navigator.userAgent.includes("VaenyxWorkspace/1")) {
   document.documentElement.classList.add("phone-workspace");

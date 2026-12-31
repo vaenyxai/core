@@ -11,7 +11,14 @@ document.documentElement.lang = zh ? "zh" : "en";
 const cap = window.Capacitor;
 const plugins = cap?.isNativePlatform?.() ? cap.Plugins : {};
 const canScan = Boolean(plugins?.CapacitorBarcodeScanner);
-const setup = t("Scan the code in Phone Access or Connect My Phone in Lite.", "扫描电脑「手机访问」或 Lite「连接我的手机」里的二维码。");
+const setup = t("Scan the code in Phone Access on your computer.", "扫描电脑「手机访问」中的二维码。");
+// Only a colour preference crosses back from the isolated workspace.
+function setTheme(theme) {
+  if (typeof theme !== "string" || !/^[a-z]{1,20}$/.test(theme)) return;
+  document.documentElement.setAttribute?.("data-theme", theme);
+  try { localStorage.setItem("vaenyx.theme", theme); } catch { /* optional appearance only */ }
+}
+try { setTheme(localStorage.getItem("vaenyx.theme")); } catch { /* default palette */ }
 const scan = t("Scan QR Code", "扫码连接");
 const status = message => { $("status").textContent = message; };
 const lite=installPhone($,t,status,options=>plugins.CapacitorHttp.request(options));
@@ -73,7 +80,7 @@ $("manual").open = !canScan;
 $("address").setAttribute("aria-label", $("enter").textContent);
 $("check").textContent = t("Check Address", "核对地址");
 $("connection-info").textContent = t("Connection Settings", "连接设置");
-$("add-computer").textContent = t("Add Connection", "添加连接");
+$("add-computer").textContent = t("+ Add Computer", "+ 添加电脑");
 $("approve-app").textContent = t("Scan To Approve An App", "扫码批准 App 连接");
 $("reset").textContent = t("Forget This Connection", "忘记此连接");
 $("cancel").textContent = t("Cancel", "取消");
@@ -106,7 +113,11 @@ let delay = 5000;
 let timer;
 function renderChoices() {
   const container = current ? $("saved-connections") : $("saved-pair");
-  container.replaceChildren();
+  $("saved-connections").replaceChildren();
+  $("saved-pair").replaceChildren();
+  const known = hosts.some(host => host.origin === current);
+  $("computers").hidden = !known;
+  $("other-computers").textContent = known && hosts.length > 1 ? t("Switch Computer", "切换电脑") : "";
   for (const host of hosts) {
     if (host.origin === current) continue;
     const button = document.createElement("button");
@@ -115,10 +126,10 @@ function renderChoices() {
     button.textContent = new URL(host.origin).host;
     const label = document.createElement("span");
     label.textContent = host.edition === "lite" ? "Lite" :
-      host.edition === "core" ? t("Full", "完整版") : t("Connect", "连接");
+      host.edition === "core" ? t("Open ›", "打开 ›") : t("Connect", "连接");
     button.append(label);
     button.onclick = () => {
-      if (workspaceOpen || saving) return;
+      if (workspaceOpen || saving || !hosts.some(item => item.origin === host.origin)) return;
       present(host.origin);
       autoOpen = true;
       void check();
@@ -160,7 +171,12 @@ async function openWorkspace() {
   $("action").disabled = true;
   try {
     const result = await plugins.VaenyxWorkspace.open({ origin: saved, connectionMenu });
-    if (result?.manageConnection) $("connection-details").open = true;
+    if (result?.manageConnection) {
+      setTheme(result.theme);
+      $("connection-details").open = false;
+      $("title").textContent = t("Computers", "我的电脑");
+      $("action").textContent = t("Return to Vaenyx", "返回 Vaenyx");
+    }
     else if (result?.unavailable) {
       status(t("Could not open Vaenyx. Try again.", "无法打开 Vaenyx，请重试。"));
     }
@@ -183,12 +199,12 @@ async function check() {
   $("action").textContent = t("Checking…", "检查中…");
   $("open-browser").hidden = true;
   $("edition").textContent = "";
-  if (returning) $("connection").hidden = true;
+  if (returning && hosts.length < 2) $("connection").hidden = true;
   status(returning ? t("Connecting to your computer…", "正在连接你的电脑…") : "");
   try {
     if (!plugins?.CapacitorHttp || !plugins?.VaenyxWorkspace?.open) throw Error("native");
     const host = await probe(current, options => plugins.CapacitorHttp.request(options));
-    if (ticket !== serial) return;
+    if (ticket !== serial || current !== host.origin) return;
     const phone = host.edition === "lite";
     if (phone && !host.origin.endsWith(":8443")) throw Error("unrecognized");
     const updated = [{ origin: host.origin, edition: host.edition }, ...hosts.filter(item => item.origin !== host.origin)];
@@ -201,7 +217,8 @@ async function check() {
     connectionMenu = host.connectionMenu === true;
     status("");
     $("title").textContent = phone ? "Vaenyx Lite" : "Vaenyx";
-    $("host").textContent = new URL(host.origin).hostname.split(".")[0];
+    const address = new URL(host.origin);
+    $("host").textContent = hosts.length > 1 ? address.host : address.hostname.split(".")[0];
     $("edition").textContent = host.edition === "legacy" ? t("Older Host", "旧主机") : "";
     $("action").hidden=phone;
     $("open-browser").hidden = phone || !plugins.Browser?.open;
@@ -296,13 +313,13 @@ $("scan").onclick = async () => {
   } finally { $("scan").disabled = false; }
 };
 $("add-computer").onclick = () => {
-  if (saving) return;
+  if (saving || workspaceOpen) return;
   $("address").value = "";
   $("manual").open = !canScan;
   present(null);
 };
 $("reset").onclick = async () => {
-  if (saving) return;
+  if (saving || workspaceOpen || !current) return;
   serial++;
   window.clearTimeout(timer);
   const remaining = hosts.filter(host => host.origin !== current);
@@ -328,7 +345,7 @@ $("open-browser").onclick = async () => {
   catch { status(t("Could not open the browser. Try again.", "无法打开浏览器，请重试。")); }
 };
 $("action").onclick = async () => {
-  if (pending || workspaceOpen) return;
+  if (pending || saving || workspaceOpen) return;
   autoOpen = true;
   if (!ready) return check();
   await openWorkspace();

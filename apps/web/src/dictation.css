@@ -52,8 +52,8 @@
   transform: scale(0.96);
 }
 .portal-content .family-compose textarea[data-dictating="true"] {
-  color: #d0d0d0;
-  background: #282827;
+  color: color-mix(in srgb, var(--text) 68%, var(--text-muted));
+  background: var(--bg-raised);
   min-height: 5rem;
 }
 .family-compose .dictation-buttons {

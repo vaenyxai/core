@@ -219,7 +219,8 @@ test("confirmed Core host opens on the first tap and connection settings do not 
     listeners.get("visibilitychange")();
     close({ manageConnection: true });
     await opening;
-    assert.equal(element("connection-details").open, true);
+    assert.equal(element("connection-details").open, false);
+    assert.equal(element("computers").hidden, false);
     assert.equal(opened.length, 1);
     assert.equal(requests.length, 1);
     await element("reset").onclick();
@@ -399,3 +400,50 @@ test("iOS bridge methods have the non-optional array required by Capacitor", () 
     assert.ok(source.includes('let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "' + name + '"'));
   }
 });
+for (const platform of ["ios", "android"]) {
+  test(platform + " pairs two independent Full computers and switches without falling back", async () => {
+    const gaming = "https://gaming.example.ts.net";
+    let durable;
+    const nativeStore = platform === "android" ? {
+      loadConnections: async () => ({ record: durable }),
+      saveConnections: async ({ record }) => { durable = record; },
+    } : undefined;
+    const phone = await mobileHarness({ paired: site, nativeStore, scanResult: () => gaming });
+    const { storage, element } = phone;
+    const read = () => JSON.parse(durable ?? storage.get("vaenyx.connections.v2"));
+    await flushMobile();
+    phone.close({ manageConnection: true, theme: "ice" });
+    await flushMobile();
+    assert.equal(storage.get("vaenyx.theme"), "ice");
+    assert.equal(element("computers").hidden, false);
+    element("add-computer").onclick();
+    await element("scan").onclick();
+    assert.equal(phone.opened.length, 1);
+    const opening = element("action").onclick();
+    await flushMobile();
+    assert.deepEqual(phone.opened.map(x => x.origin), [site, gaming]);
+    phone.close({ manageConnection: true, theme: "ice#invalid" });
+    await opening;
+    await flushMobile();
+    assert.equal(storage.get("vaenyx.theme"), "ice");
+    assert.equal(element("host").textContent, "gaming.example.ts.net");
+    assert.equal(element("connection-details").open, false);
+    element("saved-connections").children[0].onclick();
+    await flushMobile();
+    assert.equal(phone.opened[2].origin, site);
+    phone.close({ manageConnection: true });
+    await flushMobile();
+    const again = await mobileHarness({ storage, nativeStore, available: url => !url.startsWith(gaming) });
+    await flushMobile();
+    assert.equal(again.opened[0].origin, site);
+    again.close({ manageConnection: true });
+    await flushMobile();
+    again.element("saved-connections").children[0].onclick();
+    await flushMobile();
+    assert.equal(again.opened.length, 1);
+    assert.match(again.element("status").textContent, /Offline/);
+    assert.equal(read().active, site);
+    await again.element("reset").onclick();
+    assert.deepEqual(read(), { active: site, hosts: [{ origin: site, edition: "core" }] });
+  });
+}

@@ -27,7 +27,7 @@
 .family-sun {
   font-size: 1.75rem;
   line-height: 1;
-  color: #f2b894;
+  color: var(--accent);
 }
 .family-intro {
   text-align: center;
@@ -183,10 +183,14 @@
 .family-dialog .mic-button--idle,
 .family-actions .mic-record-group .mic-button--recording,
 .family-dialog .mic-record-group .mic-button--recording {
-  color: #201711;
-  background: #f2b6a2;
+  color: var(--on-accent);
+  background: var(--accent);
   border-radius: 0.86rem;
   padding-inline: 1rem;
+}
+.family-actions .mic-record-group .mic-button--recording,
+.family-dialog .mic-record-group .mic-button--recording {
+  background: var(--err);
 }
 .family-actions .line-icon {
   width: 1.25rem;
@@ -270,16 +274,7 @@
 }
 .family-tile svg {
   flex: none;
-  color: #eeb8a0;
-}
-.family-tile svg[data-symbol="list"] {
-  color: #b6d4b1;
-}
-.family-tile svg[data-symbol="letter"] {
-  color: #abc9ed;
-}
-.family-tile svg[data-symbol="shield"] {
-  color: #d6c0ed;
+  color: var(--accent);
 }
 .family-dialog {
   width: min(94vw, 31rem);

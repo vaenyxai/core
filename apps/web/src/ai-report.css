@@ -4,7 +4,7 @@
   overflow: auto;
   color: var(--text, #f2efe9);
   background: var(--bg-raised, #2b2926);
-  border: 1px solid var(--line, #514942);
+  border: 1px solid var(--border);
   border-radius: 18px;
   padding: 1.25rem;
   text-align: start;
@@ -21,7 +21,7 @@
   font: inherit;
   color: inherit;
   background: transparent;
-  border: 1px solid var(--line, #514942);
+  border: 1px solid var(--border);
   border-radius: .5rem;
 }
 .ai-report-actions { display: flex; justify-content: flex-end; gap: .55rem; }
@@ -45,7 +45,7 @@
 
 .report-reply-menu > summary::-webkit-details-marker { display: none; }
 .report-reply-menu > summary:hover,
-.report-reply-menu[open] > summary { background: rgb(127 127 127 / 15%); }
+.report-reply-menu[open] > summary { background: var(--accent-soft); }
 
 .report-reply-menu > button {
   position: absolute;
@@ -58,7 +58,7 @@
   padding: .5rem .9rem;
   background: var(--bg-raised, #2b2926);
   color: var(--text, #f2efe9);
-  border: 1px solid var(--line, #514942);
+  border: 1px solid var(--border);
   border-radius: .6rem;
   font: inherit;
   font-size: .875rem;
