@@ -7781,8 +7781,8 @@ function AskVaenyxPanel({
   const [draftOmittedNames, setDraftOmittedNames] = useState<string[]>([]);
   const draftSendingRef = useRef(false);
   // The first send moves its recovery copy before the request starts.
-  // Do not restore that same clip into the new chat while it is in flight.
-  const sendingClipKey = useRef<string | null>(null);
+  // Do not reload a clip or dictated draft while its first turn is in flight.
+  const sendingDraftKey = useRef<string | null>(null);
   const draftSnapshotRef = useRef<ComposerDraft | null>(null);
 
   function draftText(): string {
@@ -7838,8 +7838,8 @@ function AskVaenyxPanel({
     clearPendingPhoto();
     setPendingDocument(null);
     void clearExpiredDrafts().catch(() => undefined);
-    const loadingOwnClip = sendingClipKey.current === currentDraftKey;
-    void (loadingOwnClip ? Promise.resolve(null) : loadDraft(currentDraftScope))
+    const loadingOwnDraft = sendingDraftKey.current === currentDraftKey;
+    void (loadingOwnDraft ? Promise.resolve(null) : loadDraft(currentDraftScope))
       .then(async (stored) => {
         if (!stored || cancelled) return stored;
         if (stored.deliveryState !== "uncertain" || !stored.scopeId) {
@@ -8059,6 +8059,9 @@ function AskVaenyxPanel({
     }
 
     const restoreValues = () => {
+      // The new chat initialized a different ID while the first send was pending.
+      // Reuse the original for reconciliation and an explicit retry.
+      setDraftClientMessageId(saved.clientMessageId);
       if (saved.kind === "task") setTaskPrompt(saved.text);
       else if (saved.kind === "conversation") setPrompt(saved.text);
       else setStartWorkPrompt(saved.text);
@@ -8089,7 +8092,7 @@ function AskVaenyxPanel({
           scopeId: conversationId,
         };
         if (dictated || saved.attachments.some(a => a.kind === "document" && clipType(a))) {
-          sendingClipKey.current = draftKey(scope);
+          sendingDraftKey.current = draftKey(scope);
         }
         saved = await moveDraft(saved, scope);
       },
@@ -8100,7 +8103,7 @@ function AskVaenyxPanel({
             for(let i=0;i<pairs.length;i+=128)await dictionary({...target,action:"learn",pairs:pairs.slice(i,i+128)});
           }catch{showErrorToast(lang==="zh"?"已发送，但词典保存失败":"Message sent. Dictionary not saved.")}
         }
-        sendingClipKey.current = null;
+        sendingDraftKey.current = null;
         await deleteDraft(saved.key).catch(() => undefined);
         setDraftRecovered(false);
         setDraftUncertain(false);
@@ -8109,7 +8112,7 @@ function AskVaenyxPanel({
         draftSendingRef.current = false;
       },
       restore: async (uncertain = true) => {
-        sendingClipKey.current = null;
+        sendingDraftKey.current = null;
         saved = {
           ...saved,
           deliveryState: uncertain ? "uncertain" : "editing",

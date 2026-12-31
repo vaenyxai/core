@@ -141,8 +141,8 @@ Read this inside the app: **Settings → Manual**.
 ## 3. Chatting
 
 - **Home** — type a question and press **Send**, or use **Talk**, **Camera**, **Photos** or **File**. Voice and photo controls appear when their engines are connected.
-- **Talk** starts dictation. Allow microphone access. Pause and resume as needed. Stop Dictation finishes the grey draft. Edit it, then press Send. Up to 20,000 characters per message. Split longer drafts before sending. Cancel discards untouched segments from this recording. Unsent dictated text is held in memory, so send or copy before leaving the conversation.
-- **Dictionary** shows personal terms and, in a project, project terms. Replace selected dictated words or delete and retype in place. Yellow pairs are learned on successful send. × skips learning without undoing the text. Delete entries here. Local speech recognition reviews audio automatically. Optional cloud review consumes additional allowance and may cost more. Vaenyx does not save dictation audio. Check names, numbers and instructions before sending.
+- **Talk** starts dictation. Allow microphone access. Pause and resume as needed. Stop Dictation finishes the grey draft. Edit it, then press Send. Up to 20,000 characters per message. Split longer drafts before sending. Cancel discards untouched segments from this recording. Like a typed draft, unsent dictated text is saved in this browser on this device for up to 14 days. The draft contains no dictation audio or learning markers. Silent segments are skipped. If transcription fails, choose **Retry**, **Keep Text** (when text is available) or **Cancel**. Check for missing words before sending.
+- **Dictionary** shows personal terms and, in a project, project terms. Replace selected dictated words or delete and retype in place. Yellow pairs are learned on successful send. × skips learning without undoing the text. Delete entries here. Local speech recognition reviews audio automatically. Optional cloud review consumes additional allowance and may cost more. Vaenyx does not save dictation audio. Dictionary corrections and learning skip a sentence flagged as private and the sentence on either side. Check names, numbers and instructions before sending.
 - **Talk Back and Forth** resumes listening after a spoken reply. Tap End to stop.
 - **My Lists** — try “Make a shopping list, eggs, milk”. Check the preview and save. Tick an item, remove one or undo your last change. You can keep 12 lists with up to 100 items each. Lists are stored on your Vaenyx computer separately for each Mode. Reload if another device edited first. Spoken entries use the configured hearing engine.
 - **My History** opens earlier chats in this Mode. **My Schedule** shows recurring work. Check the task and adjust the time. Confirming runs it once now, then repeats on the computer’s local clock. Cancel to change the request. Each run can use model credit.
@@ -1159,7 +1159,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.16.5-dev** · last updated 2026-12-31.
+Manual for **v0.4.17.1-dev** · last updated 2027-01-01.
 Keep this file up to date whenever a feature changes.
 
 

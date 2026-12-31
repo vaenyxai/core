@@ -115,6 +115,51 @@ describe("dictation", () => {
       expect(d.text).toBe(s);
     }
   });
+  it("protects Chinese identifiers from replacement and learning", () => {
+    for (const id of [
+      "C:/资料/威尼克斯/图片", "C:\\资料\\威尼克斯\\图片",
+      "https://example.org/威尼克斯", "威尼克斯123", "１２威尼克斯",
+      "威尼克斯@example.org", "user@威尼克斯.公司", "威尼克斯.com",
+      "“C:\\My Documents\\威尼克斯 图片.txt”",
+    ]) {
+      const d = spoken(id + "，请打开威尼克斯。");
+      d.review(d.fragments[0]!, [term]);
+      expect(d.text).toBe(id + "，请打开Vaenyx。");
+      const at = id.indexOf(term.from);
+      edit(d, at, at + term.from.length, "新名称");
+      expect(d.pairs()).toEqual([]);
+      const retyped = spoken(id);
+      edit(retyped, at, at + term.from.length, "");
+      edit(retyped, at, at, "新名称");
+      expect(retyped.pairs()).toEqual([]);
+    }
+  });
+  it("protects both neighbours when a private sentence arrives later", () => {
+    const d = spoken("威尼克斯。威尼克斯。");
+    d.review(d.fragments[0]!, [term]);
+    expect(d.text).toBe("Vaenyx。\nVaenyx。");
+    const next = d.append("密码。威尼克斯。威尼克斯。", 1500, false);
+    d.review(next, [term]);
+    expect(d.text).toBe("Vaenyx。\n威尼克斯。\n密码。\n威尼克斯。\nVaenyx。");
+    expect(d.tags()).toHaveLength(2);
+    const manual = spoken("威尼克斯");
+    manual.review(manual.fragments[0]!, [term]);
+    edit(manual, 0, 6, "保留手改");
+    manual.append("我的密码", 1500, false);
+    expect(manual.text).toBe("保留手改\n我的密码");
+    expect(manual.pairs()).toEqual([]);
+  });
+  it("keeps the first wording and flags an ordinary review disagreement", () => {
+    const d = spoken("打开文档");
+    expect(d.review(d.fragments[0]!, [], "打开图片")).toBe("check");
+    expect(d.text).toBe("打开文档");
+  });
+  it("keeps domain punctuation when the second listen drops it", () => {
+    const d = spoken("威尼克斯.com");
+    d.review(d.fragments[0]!, [term], "威尼克斯com");
+    expect(d.text).toBe("威尼克斯.com");
+    expect(d.tags()).toEqual([]);
+  });
   it("learns a correction although other sentences hold guarded words", () => {
     const d = spoken("这个不太对，我一会儿再说。");
     const f = d.append("请打开威尼克斯，不要关闭", 1500, false);

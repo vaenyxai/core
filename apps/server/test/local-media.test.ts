@@ -242,3 +242,24 @@ it("treats a wordless stretch of dictation as blank without spending the backup"
     transcribeVoice(dir, sample, "audio/wav", { ...choice, side: "primary" }),
   ).rejects.toThrow("LOCAL_MEDIA_EMPTY");
 });
+
+it("rejects malformed transcription responses even in continuous dictation", async () => {
+  writeEngineChoice(dir, "voice", "primary", choice);
+  writeEngineChoice(dir, "voice", "backup", { ...choice, model: "fixture-second" });
+  const invalid = [
+    new Response(null, { status: 204 }),
+    new Response(""),
+    Response.json({ model: choice.model }),
+    Response.json({ model: choice.model, text: null }),
+    Response.json({ model: choice.model, text: [] }),
+    Response.json({ model: "unexpected", text: "" }),
+    Response.json({ model: choice.model, text: "", error: "fixture" }),
+  ];
+  for (const response of invalid) {
+    send.mockResolvedValueOnce(response);
+    await expect(
+      transcribeVoice(dir, Buffer.from("sound"), "audio/wav", undefined, undefined, true),
+    ).rejects.toThrow();
+  }
+  expect(send).toHaveBeenCalledTimes(invalid.length);
+});

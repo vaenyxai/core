@@ -36,7 +36,11 @@ export function speechGuard(text: string) {
   const spans: [number, number][] = [];
   for (const m of text.matchAll(guarded))
     spans.push([m.index, m.index + m[0].length]);
-  for (const m of text.matchAll(/[^\s\p{Script=Han}，。！？、；：“”‘’（）]+/gu))
+  // Han characters are valid parts of paths, URLs, mailboxes and IDs.
+  // Quoted paths can also contain spaces.
+  for (const m of text.matchAll(/"[^"\n]+"|“[^”\n]+”|'[^'\n]+'|‘[^’\n]+’/gu))
+    if (/[/\\]/u.test(m[0])) spans.push([m.index, m.index + m[0].length]);
+  for (const m of text.matchAll(/[^\s，。！？、；：“”‘’（）,;!"()]+/gu))
     if (/[\p{N}@/\\=#*%+$￥¥_]|:\S|\.\p{L}/u.test(m[0]))
       spans.push([m.index, m.index + m[0].length]);
   const sentences: { start: number; end: number; secret: boolean }[] = [];

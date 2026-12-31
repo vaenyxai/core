@@ -637,13 +637,12 @@ export async function transcribeVoice(
 ): Promise<string> {
   const pair = voicePair(secretsDirectory, "voice", probe);
   const hearLocally = (choice: EngineChoice) =>
-    requestLocalMedia(choice, "transcribe", {
-      mimeType,
-      data: audio.toString("base64"),
-    }).catch((error: unknown) => {
-      if (blankAllowed && error instanceof Error && error.message === "LOCAL_MEDIA_EMPTY") return "";
-      throw error;
-    });
+    requestLocalMedia(
+      choice,
+      "transcribe",
+      { mimeType, data: audio.toString("base64") },
+      blankAllowed && !probe,
+    );
   if(review){
     if(pair.primary&&isLocalMedia(pair.primary))return hearLocally(pair.primary);
     if(review!=="cloud")throw new Error("VOICE_SELECTION_CHANGED");
@@ -699,9 +698,8 @@ async function transcribeWith(
       throw new Error(`VOICE_TRANSCRIBE_FAILED:${response.status}`);
     }
     const parsed = (await response.json()) as { result?: { text?: unknown } };
-    return typeof parsed.result?.text === "string"
-      ? parsed.result.text.trim()
-      : "";
+    if (typeof parsed?.result?.text !== "string") throw new Error("VOICE_INVALID_RESPONSE");
+    return parsed.result.text.trim();
   }
   const form = new FormData();
   const extension = mimeType.includes("wav") ? "wav" : mimeType.includes("mp4")
@@ -726,5 +724,6 @@ async function transcribeWith(
     throw new Error(`VOICE_TRANSCRIBE_FAILED:${response.status}`);
   }
   const parsed = (await response.json()) as { text?: unknown };
-  return typeof parsed.text === "string" ? parsed.text.trim() : "";
+  if (typeof parsed?.text !== "string") throw new Error("VOICE_INVALID_RESPONSE");
+  return parsed.text.trim();
 }

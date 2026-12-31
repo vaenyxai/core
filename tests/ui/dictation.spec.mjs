@@ -15,7 +15,7 @@ test("dictation on desktop and phone", async ({ page }, info) => {
   await page.route("**/v1/vision/status", (r) =>
     r.fulfill({ json: { connected: true, provider: "local-media" } }),
   );
-  test.setTimeout(55_000);
+  test.setTimeout(95_000);
   page.setDefaultTimeout(6500);
   await page.goto("/");
   await expect(
@@ -79,7 +79,8 @@ test("dictation on desktop and phone", async ({ page }, info) => {
   const draft = await box.evaluate((el) => {
     const sample = document.createElement("span");
     el.parentElement.append(sample);
-    sample.style.color = "color-mix(in srgb, var(--text) 68%, var(--text-muted))";
+    sample.style.color =
+      "color-mix(in srgb, var(--text) 68%, var(--text-muted))";
     sample.style.background = "var(--bg-raised)";
     const { color, backgroundColor } = getComputedStyle(sample);
     sample.remove();
@@ -139,6 +140,97 @@ test("dictation on desktop and phone", async ({ page }, info) => {
         "\n\n",
     }),
   );
+  // The browser holds only the recovery draft, scoped to its current chat.
+  const drafts = () =>
+    page.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const req = indexedDB.open("vaenyx-device-drafts");
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      try {
+        return await new Promise((resolve, reject) => {
+          const req = db.transaction("drafts").objectStore("drafts").getAll();
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      } finally {
+        db.close();
+      }
+    });
+  const learns = [];
+  page.on("request", (r) => {
+    if (
+      r.url().endsWith("/voice/terms") &&
+      r.postDataJSON()?.action === "learn"
+    )
+      learns.push(r.postDataJSON().pairs);
+  });
+  const edited = await box.inputValue();
+  await expect.poll(drafts).toMatchObject([{ kind: "new", text: edited }]);
+  const [before] = await drafts();
+  expect(before.attachments).toEqual([]);
+  expect(Object.keys(before).sort()).toEqual([
+    "attachmentOmittedNames",
+    "attachments",
+    "clientMessageId",
+    "deliveryState",
+    "key",
+    "kind",
+    "modeId",
+    "ownerId",
+    "projectId",
+    "scopeId",
+    "text",
+    "updatedAt",
+  ]);
+  const stream = "**/messages/stream";
+  let release;
+  const delayed = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    stream,
+    async (r) => {
+      await delayed;
+      await r.fulfill({
+        status: 502,
+        json: { error: "synthetic send failure" },
+      });
+    },
+    { times: 1 },
+  );
+  const sending = page.waitForRequest(stream);
+  await btn("Send").click();
+  const first = await sending;
+  const cid = first.url().split("/").at(-3);
+  expect(first.postDataJSON().clientMessageId).toBe(before.clientMessageId);
+  await expect.poll(drafts).toMatchObject([
+    {
+      kind: "conversation",
+      scopeId: cid,
+      text: edited,
+      deliveryState: "uncertain",
+      clientMessageId: before.clientMessageId,
+    },
+  ]);
+  await expect(box).toHaveValue("");
+  await expect(page.getByText(/Draft recovered/)).toHaveCount(0);
+  release();
+  await expect(page.getByText(/Draft recovered/)).toBeVisible();
+  await expect(box).toHaveValue(edited);
+  await expect(page.locator(".term-chip")).toHaveCount(1);
+  expect(learns).toEqual([]);
+  await expect.poll(drafts).toMatchObject([
+    {
+      kind: "conversation",
+      scopeId: cid,
+      text: edited,
+      clientMessageId: before.clientMessageId,
+      deliveryState: "editing",
+    },
+  ]);
+  const retry = page.waitForRequest(stream);
   const learned = page.waitForResponse(
     (r) =>
       r.url().endsWith("/voice/terms") &&
@@ -149,6 +241,15 @@ test("dictation on desktop and phone", async ({ page }, info) => {
   expect(await (await learned).json()).toEqual([
     { from: "Venix", to: "Vaenyx" },
   ]);
+  expect((await retry).postDataJSON().clientMessageId).toBe(
+    before.clientMessageId,
+  );
+  expect(learns).toHaveLength(1);
+  await expect.poll(drafts).toEqual([]);
+  await expect(box).toHaveValue("");
+  await expect(page.locator(".term-chip")).toHaveCount(0);
+  await page.waitForTimeout(450);
+  expect(await drafts()).toEqual([]);
   await btn("Personal Dictionary").click();
   await expect(page.locator(".dictation-panel")).toContainText(
     "Venix → Vaenyx",
@@ -168,6 +269,24 @@ test("dictation on desktop and phone", async ({ page }, info) => {
   await expect(btn("Voice input")).toBeVisible();
   await expect(box).toHaveValue("");
 
+  // A successful HTTP envelope without a transcript is not silence.
+  await page.route(
+    "**/v1/voice/transcribe**",
+    (r) => r.fulfill({ json: { audioId: "" } }),
+    { times: 1 },
+  );
+  await btn("Voice input").click();
+  await expect(btn("Pause")).toBeVisible();
+  await page.waitForTimeout(1100);
+  await btn("Stop Dictation").click();
+  await expect(btn("Retry")).toBeVisible();
+  await page.route("**/v1/voice/transcribe**", (r) =>
+    r.fulfill({ json: { text: "Retried words", audioId: "" } }),
+  );
+  await btn("Retry").click();
+  await expect(btn("Voice input")).toBeVisible();
+  await expect(box).toHaveValue("Retried words");
+  await box.fill("");
   // A blank stretch is skipped. A failed one leaves the earlier words usable.
   let calls = 0;
   await page.route("**/v1/voice/transcribe**", (r) => {
@@ -206,6 +325,52 @@ test("dictation on desktop and phone", async ({ page }, info) => {
   await page.reload();
   await expect(page.getByText("Draft recovered")).toBeVisible();
   await expect(box).toHaveValue("Kept words");
+  await expect(page.locator(".term-chip")).toHaveCount(0);
   await btn("Discard").click();
   await expect(box).toHaveValue("");
+  await expect.poll(drafts).toEqual([]);
+  expect(learns).toHaveLength(1);
+
+  // Drop the stream and the first status lookup. Reload must check the
+  // original id, clear an accepted draft and never replay the message.
+  let sends = 0;
+  const checks = [];
+  await page.route("**/messages/client/*", (r) => {
+    checks.push(r.request().url().split("/").at(-1));
+    return checks.length === 1
+      ? r.abort()
+      : r.fulfill({ json: { accepted: true } });
+  });
+  await page.route(stream, (r) => {
+    sends++;
+    return r.abort();
+  });
+  await page.route("**/v1/voice/transcribe**", (r) =>
+    r.fulfill({ json: { text: "Check receipt", audioId: "" } }),
+  );
+  await btn("Voice input").click();
+  await expect(btn("Pause")).toBeVisible();
+  await page.waitForTimeout(1100);
+  await btn("Stop Dictation").click();
+  await expect(btn("Voice input")).toBeVisible();
+  await expect(box).toHaveValue("Check receipt");
+  const lost = page.waitForRequest(stream);
+  await btn("Send").click();
+  const id = (await lost).postDataJSON().clientMessageId;
+  await expect(page.getByText(/Sending status is unknown/)).toBeVisible();
+  await expect(box).toHaveValue("Check receipt");
+  await expect.poll(drafts).toMatchObject([
+    {
+      kind: "conversation",
+      clientMessageId: id,
+      deliveryState: "uncertain",
+    },
+  ]);
+  await page.reload();
+  await expect.poll(() => checks).toEqual([id, id]);
+  await expect.poll(drafts).toEqual([]);
+  await expect(box).toHaveValue("");
+  await expect(page.getByText(/Draft recovered/)).toHaveCount(0);
+  expect(sends).toBe(1);
+  expect(learns).toHaveLength(1);
 });

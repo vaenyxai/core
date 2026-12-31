@@ -23,6 +23,7 @@ export async function requestLocalMedia(
   choice: EngineChoice,
   operation: "vision" | "transcribe" | "speak",
   payload: { text?: string; prompt?: string; mimeType?: string; data?: string },
+  allowSilentSegment = false,
 ): Promise<string> {
   if (!isLocalMedia(choice)) throw new Error("LOCAL_MEDIA_NOT_CONFIGURED");
   const model = choice.model!.trim();
@@ -59,10 +60,16 @@ export async function requestLocalMedia(
     model?: unknown;
     text?: unknown;
     wav?: unknown;
+    error?: unknown;
   };
   if (result?.model !== model) throw new Error("LOCAL_MEDIA_MODEL_MISMATCH");
   const value = operation === "speak" ? result.wav : result.text;
-  if (typeof value !== "string" || !value.trim())
+  if (operation === "transcribe" && result.error != null)
+    throw new Error("LOCAL_MEDIA_INVALID");
+  if (typeof value !== "string") throw new Error("LOCAL_MEDIA_EMPTY");
+  const text = value.trim();
+  // Only a verified model's explicit string can report silence.
+  if (!text && !(operation === "transcribe" && allowSilentSegment))
     throw new Error("LOCAL_MEDIA_EMPTY");
-  return value.trim();
+  return text;
 }

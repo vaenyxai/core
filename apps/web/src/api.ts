@@ -1999,10 +1999,10 @@ export async function transcribeAudio(
     audioId?: string;
     error?: string;
   };
-  if (!response.ok) {
-    throw new Error(body.error ?? "Transcription failed.");
+  if (!response.ok || typeof body?.text !== "string" || body.error != null) {
+    throw new Error(body?.error ?? "Transcription failed.");
   }
-  return { text: body.text ?? "", audioId: body.audioId ?? "" };
+  return { text: body.text, audioId: body.audioId ?? "" };
 }
 
 export function disableAppProfile(profileId: string): Promise<AppProfile> {

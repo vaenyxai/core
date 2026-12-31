@@ -106,7 +106,31 @@ export class Dictation {
       session: this.session,
     };
     this.fragments.push(f);
+    this.restoreProtectedWords();
     return f;
+  }
+  // A later fragment can reveal a private sentence or complete an ID.
+  // Roll back only untouched automatic words. Manual edits own their ranges.
+  private restoreProtectedWords() {
+    if (!this.marks.some((m) => m.automatic)) return;
+    const guard = speechGuard(this.text);
+    const restore = this.marks
+      .filter((m) => m.automatic && guard(m.start, m.end))
+      .sort((a, b) => b.start - a.start);
+    for (const mark of restore) {
+      const { start, end, from, fragment } = mark;
+      const delta = from.length - (end - start);
+      this.text = this.text.slice(0, start) + from + this.text.slice(end);
+      fragment.end += delta;
+      for (const f of this.fragments)
+        if (f !== fragment && f.start >= end) this.shift(f, delta);
+      for (const r of this.typed) if (r.start >= end) this.shift(r, delta);
+      for (const m of this.marks) if (m.start >= end) this.shift(m, delta);
+    }
+    if (restore.length) {
+      const removed = new Set(restore);
+      this.marks = this.marks.filter((m) => !removed.has(m));
+    }
   }
   private shift(range: Range, delta: number) {
     range.start += delta;
@@ -139,9 +163,10 @@ export class Dictation {
     // A second listen may confirm punctuation but never rewrite unfamiliar words.
     const plain = (s: string) => s.replace(/[，。！？,.!?\s]/gu, "");
     const careful =
-      protectedSpeech(input) || (!!heard && protectedSpeech(heard));
-    const verdict =
-      careful && heard && plain(heard) !== plain(input) ? "check" : undefined;
+      protectedSpeech(input) ||
+      (!!heard && protectedSpeech(heard)) ||
+      (!!heard && speechGuard(this.text)(f.start, f.end));
+    const verdict = heard && plain(heard) !== plain(input) ? "check" : undefined;
     const source =
       heard &&
       !careful &&
