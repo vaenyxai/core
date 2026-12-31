@@ -57,14 +57,25 @@ function Check-Service {
   return $status.version
 }
 $config = Join-Path $root "userdata\config"
-$listener = Get-NetTCPConnection -State Listen -LocalPort 3000 -LocalAddress 127.0.0.1 -ErrorAction Stop
-$proc = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $listener.OwningProcess)
-if (!$proc -or $proc.Name -ne "node.exe" -or !$proc.CommandLine -or
-    $proc.CommandLine.Replace("/","\") -notmatch 'apps\\server\\dist\\index\.js(?:["\s]|$)' -or
-    (Get-Content -LiteralPath (Join-Path $config "instance.lock.json") -Raw | ConvertFrom-Json).pid -ne $listener.OwningProcess) {
-  throw "Cannot verify this installation owns the running service."
+function Confirm-Service {
+  $listeners = @(Get-NetTCPConnection -State Listen -LocalPort 3000 -LocalAddress 127.0.0.1 -ErrorAction Stop)
+  if ($listeners.Count -ne 1) { throw "Expected one loopback listener." }
+  $id = $listeners[0].OwningProcess
+  $proc = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $id)
+  $owner = Get-Content -LiteralPath (Join-Path $config "instance.lock.json") -Raw | ConvertFrom-Json
+  if (!$proc -or $proc.Name -ne "node.exe" -or !$proc.CreationDate -or
+      $owner.version -ne 1 -or $owner.role -ne "server" -or $owner.pid -ne $id -or !$owner.createdAt) {
+    throw "Cannot associate the installed service lock with the listener."
+  }
+  $age = (([datetimeoffset]$owner.createdAt).UtcDateTime - $proc.CreationDate.ToUniversalTime()).TotalSeconds
+  if ($age -lt -1 -or $age -gt 120) { throw "Stale instance lock." }
+  if ($proc.CommandLine -and $proc.CommandLine.Replace("/","\") -notmatch 'apps\\server\\dist\\index\.js(?:["\s]|$)') {
+    throw "Unexpected service command."
+  }
+  if ((Check-Service) -ne $old) { throw "Installed and running versions differ." }
+  return $id
 }
-if ((Check-Service) -ne $old) { throw "Installed and running versions differ." }
+$initialId = Confirm-Service
 $pending = Join-Path $config "update-pending.json"
 function Assert-Idle {
   foreach ($name in @("update-pending.json","update-transaction.json","update-switch.json")) {
@@ -74,13 +85,19 @@ function Assert-Idle {
 Assert-Idle
 Push-Location $root
 try {
-  & node.exe scripts\backup.mjs *> $null
+  & node.exe --no-warnings scripts\backup.mjs *> $null
   if ($LASTEXITCODE) { throw "Backup failed. Service unchanged." }
   Write-Host "Backup verified."
+  Assert-Idle
+  if ((Confirm-Service) -ne $initialId) { throw "Service changed during backup." }
   & powershell.exe -NoProfile -File scripts\Vaenyx-Stop.ps1
   if ($LASTEXITCODE) { throw "Stop failed." }
   try {
     Assert-Idle
+    if ((Get-Process -Id $initialId -ErrorAction SilentlyContinue) -or
+        (Test-Path -LiteralPath (Join-Path $config "instance.lock.json"))) {
+      throw "Service not stopped cleanly."
+    }
     $data = ConvertTo-Json @{ version=$target; source=$payload }
     $tmp = Join-Path $config ([guid]::NewGuid().ToString("N") + ".tmp")
     [IO.File]::WriteAllText($tmp,$data,(New-Object Text.UTF8Encoding($false)))
