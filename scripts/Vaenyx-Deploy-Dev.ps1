@@ -3,7 +3,7 @@
 # Coding/tests happen in a worktree; this script is the only approved bridge
 # to the production checkout and port 3000.
 [CmdletBinding()]
-param()
+param([switch]$EnableBeta)
 
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -81,6 +81,11 @@ try {
   # A native pipeline waits on inherited output handles held by the background
   # service console. Start a detached, hidden launcher and wait only for that
   # launcher; health below still verifies the actual server before success.
+  $betaFailed = $false
+  if ($EnableBeta) {
+    & node.exe scripts\Vaenyx-Enable-Beta.mjs --confirm-beta
+    $betaFailed = $LASTEXITCODE -ne 0
+  }
   $launcher = Start-Process -FilePath $env:ComSpec -ArgumentList @(
     "/d", "/s", "/c", ('""{0}" --no-browser"' -f (Join-Path $root "Vaenyx-Start.cmd"))
   ) -WorkingDirectory $root -WindowStyle Hidden -PassThru
@@ -102,6 +107,7 @@ try {
     throw "Deployment changed tracked files; inspect the checkout before continuing."
   }
 
+  if ($betaFailed) { throw "DEV restarted but Beta enrolment failed." }
   Write-Host "DEV $version is running with database health ready." -ForegroundColor Green
 } catch {
   & powershell.exe -NoProfile -ExecutionPolicy Bypass -File `

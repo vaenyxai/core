@@ -1,5 +1,5 @@
 /* global document, window, navigator, localStorage, URL */
-import { phoneOrigin, approvalRequest, probe, loadConnections, writeConnections } from "./connection.mjs";
+import { cameraOrigin, phoneOrigin, approvalRequest, probe, loadConnections, writeConnections } from "./connection.mjs";
 import { installPhone } from "./phone.mjs";
 import version from "./version.mjs";
 import { openAiReport } from "./ai-report.mjs";
@@ -230,6 +230,7 @@ async function openWorkspace() {
     status(t("Could not open Vaenyx. Try again.", "无法打开 Vaenyx，请重试。"));
   } finally {
     workspaceOpen = false;
+    void consumeCameraLink();
     $("action").disabled = false;
   }
 }
@@ -354,7 +355,7 @@ $("scan").onclick = async () => {
   const ticket = serial;
   try {
     const ScanResult = await scanCode(scan);
-    if (ticket === serial) confirmAddress(ScanResult);
+    if (ticket === serial) confirmAddress(cameraOrigin(ScanResult) || ScanResult);
   } catch {
     status(t("No code scanned. Try again or enter the address.", "未完成扫码，可以重试或手动输入地址。"));
   } finally { $("scan").disabled = false; }
@@ -399,6 +400,7 @@ $("action").onclick = async () => {
   await openWorkspace();
 };
 document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) void consumeCameraLink();
   if (workspaceOpen || !current) return;
   if (document.hidden) {
     window.clearTimeout(timer);
@@ -414,7 +416,25 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("online", () => { if (current && current === saved && !ready && !document.hidden) void check(); });
 present(saved);
 if (storageError) status(t("Could not read your connections. Restart the app.", "无法读取已保存的连接，请重启应用。"));
-if (saved) {
+// A confirmed native link takes precedence over resuming the previous computer.
+// The native side consumes it once. Remote workspace pages have no bridge.
+let readingLink = false;
+async function consumeCameraLink() {
+  const plugin = plugins?.VaenyxWorkspace;
+  if (!plugin?.takeCameraLink || workspaceOpen || document.hidden || readingLink || saving || storageError) return false;
+  readingLink = true;
+  try {
+    const { origin } = await plugin.takeCameraLink();
+    if (!origin || phoneOrigin(origin) !== origin || origin.endsWith(":8443")) return false;
+    present(origin);
+    autoOpen = true;
+    void check();
+    return true;
+  } catch { return false; }
+  finally { readingLink = false; }
+}
+window.addEventListener("vaenyx-camera", () => { void consumeCameraLink(); });
+if (!await consumeCameraLink() && saved && current === saved) {
   autoOpen = true;
   void check();
 }

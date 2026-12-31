@@ -110,7 +110,7 @@ test("bridge always uses local code and Android cannot back up connection data",
   assert.match(readFileSync("ios/App/App/Info.plist", "utf8"), /NSCameraUsageDescription/);
 });
 
-async function mobileHarness({ paired, nativeStore, edition = "core", available = () => true, storage = new Map(), scanResult = () => site + ":8443" } = {}) {
+async function mobileHarness({ camera, paired, nativeStore, edition = "core", available = () => true, storage = new Map(), scanResult = () => site + ":8443" } = {}) {
   const ids = new Map();
   const createElement = () => ({
     setAttribute() {}, focus() {}, value: "", open: false, children: [],
@@ -150,7 +150,7 @@ async function mobileHarness({ paired, nativeStore, edition = "core", available 
             data: { product: "Vaenyx", edition: url.includes(":8443/") ? "lite" : edition,
               version: "0.4.14.26-dev", connectionMenu: true } };
         }},
-        VaenyxWorkspace: { ...nativeStore, open: (input) => new Promise((resolveOpen) => {
+        VaenyxWorkspace: { takeCameraLink: camera, ...nativeStore, open: (input) => new Promise((resolveOpen) => {
           opened.push(input);
           closeWorkspace = resolveOpen;
         }) },
@@ -461,3 +461,54 @@ for (const platform of ["ios", "android"]) {
     assert.deepEqual(read(), { active: site, hosts: [{ origin: site, edition: "core" }] });
   });
 }
+
+test("camera codes contain one canonical Full address and nothing else", async () => {
+  const { cameraOrigin } = await import("../src/connection.mjs");
+  const link = "vaenyx://add/gaming.example.ts.net";
+  assert.equal(cameraOrigin(link), "https://gaming.example.ts.net");
+  assert.equal(cameraOrigin(link + ":10000"), "https://gaming.example.ts.net:10000");
+  for (const suffix of ["/", ":8443", ":443", "?code=value", "#secret", "/approval", "@evil.ts.net", ".evil", "\n"]) {
+    assert.equal(cameraOrigin(link + suffix), null);
+  }
+  const app = await mobileHarness({scanResult: () => link});
+  await app.element("scan").onclick();
+  assert.equal(app.requests.length, 0);
+  app.element("cancel").onclick();
+  assert.equal(app.requests.length, 0);
+});
+
+for (const warm of [false, true]) {
+  test("confirmed system camera link preserves first PC, warm=" + warm, async () => {
+    const gaming = "https://gaming.example.ts.net";
+    let next = warm ? null : gaming;
+    const camera = async () => { const origin = next; next = null; return {origin}; };
+    const app = await mobileHarness({ paired: site, camera });
+    await flushMobile();
+    if (warm) {
+      assert.equal(app.opened[0].origin, site);
+      next = gaming;
+      app.close({manageConnection:true});
+      await flushMobile();
+    }
+    assert.equal(app.opened.at(-1).origin, gaming);
+    next = gaming;
+    app.close({manageConnection:true});
+    await flushMobile();
+    const record = JSON.parse(app.storage.get("vaenyx.connections.v2"));
+    assert.deepEqual(record.hosts.map(host => host.origin), [gaming, site]);
+    app.close({manageConnection:true});
+    await flushMobile();
+    app.element("saved-connections").children[0].onclick();
+    await flushMobile();
+    assert.equal(app.opened.at(-1).origin, site);
+  });
+}
+
+test("an offline camera target never replaces a saved PC", async () => {
+  const app = await mobileHarness({ paired: site, camera: async () => ({ origin:"https://offline.example.ts.net" }), available: () => false });
+  await flushMobile();
+  assert.equal(app.opened.length, 0);
+  const again = await mobileHarness({storage:app.storage});
+  await flushMobile();
+  assert.equal(again.opened[0].origin, site);
+});

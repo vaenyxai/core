@@ -16,6 +16,14 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 @CapacitorPlugin(name = "VaenyxWorkspace")
 public class WorkspacePlugin extends Plugin {
+    @PluginMethod
+    public void takeCameraLink(PluginCall call) {
+        JSObject result = new JSObject();
+        String origin = CameraLinkActivity.confirmed.getAndSet(null);
+        if (origin != null) result.put("origin", origin);
+        call.resolve(result);
+    }
+
     private SharedPreferences connections() {
         return getContext().getSharedPreferences("mobile_connections", Activity.MODE_PRIVATE);
     }

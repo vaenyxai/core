@@ -17309,6 +17309,24 @@ function BackupPanel() {
 // own encoder in qr.ts — the instance URL never touches an external QR or
 // short-link service.
 
+function ComputerQr({ url, zh }: { url: string; zh: boolean }) {
+  const [browser, setBrowser] = useState(false);
+  const match = /^https:\/\/([a-z0-9-]+\.[a-z0-9-]+\.ts\.net(?::10000)?)\/?$/.exec(url);
+  if (!match) return <PhoneQrCode url={url} />;
+  return <>
+    <div role="group" aria-label={zh ? "扫码方式" : "Scan With"}>
+      <button type="button" className={browser ? "secondary-button" : "primary-button"} aria-pressed={!browser} onClick={() => setBrowser(false)}>Vaenyx App</button>{" "}
+      <button type="button" className={browser ? "primary-button" : "secondary-button"} aria-pressed={browser} onClick={() => setBrowser(true)}>{zh ? "浏览器" : "Browser"}</button>
+    </div>
+    <PhoneQrCode key={String(browser)} url={browser ? url : "vaenyx://add/" + match[1]} />
+    <p className="settings-card-copy" aria-live="polite">{browser
+      ? (zh ? "只打开网页，不添加到 App。" : "Opens the website without adding a computer.")
+      : (zh ? "用相机扫码，在新版 Vaenyx 中核对地址并点连接。相机不识别时，用 App 扫浏览器码。" :
+          "Scan with your camera and confirm the address in the updated app. If unsupported, scan the Browser code inside Vaenyx.")}</p>
+    <code>{url}</code>
+  </>;
+}
+
 function PhoneQrCode({ url, label }: { url: string; label?: string }) {
   const qr = useMemo(() => {
     try {
@@ -17823,7 +17841,7 @@ function PhoneAccessPanel() {
           <h3 className="settings-subhead">
             {zh ? "用手机扫这个码" : "Scan This With The Phone"}
           </h3>
-          <PhoneQrCode url={status.phoneUrl} />
+          <ComputerQr url={status.phoneUrl} zh={zh} />
           {status.dnsWarning ? (
             <p className="settings-card-copy phone-step-fine">
               {status.dnsWarning}

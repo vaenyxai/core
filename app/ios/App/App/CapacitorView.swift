@@ -10,12 +10,54 @@ public struct CapacitorView: UIViewControllerRepresentable {
     public func updateUIViewController(_ vc: CAPBridgeViewController, context: Context) {}
 }
 
+@MainActor
+enum CameraLink {
+    fileprivate static weak var shell: CompanionController?
+    private static var pending: String?
+    fileprivate static var confirmed: String?
+
+    static func receive(_ url: URL) {
+        let prefix = "vaenyx://add/"
+        let raw = url.absoluteString
+        guard raw.hasPrefix(prefix) else { return }
+        let origin = "https://" + String(raw.dropFirst(prefix.count))
+        let label = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+        let pattern = "\\Ahttps://\(label)\\.\(label)\\.ts\\.net(?::10000)?\\z"
+        guard origin.range(of: pattern, options: .regularExpression) != nil else { return }
+        pending = String(origin)
+        show()
+    }
+
+    static func show() {
+        guard let shell, let origin = pending else { return }
+        let host = shell.presentedViewController ?? shell
+        guard host.viewIfLoaded?.window != nil, host.presentedViewController == nil,
+              host === shell || host is WorkspaceController else { return }
+        pending = nil
+        let zh = Locale.preferredLanguages.first?.hasPrefix("zh") == true
+        let alert = UIAlertController(title: zh ? "添加或切换电脑？" : "Add or switch computer?",
+            message: origin + "\n\n" + (zh ? "请核对电脑上的地址。原连接将保留。" :
+                "Match this address to your computer. Existing connections stay saved."), preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: zh ? "取消" : "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: zh ? "连接" : "Connect", style: .default) { _ in
+            confirmed = origin
+            if let workspace = host as? WorkspaceController {
+                workspace.manageConnection()
+            } else {
+                shell.bridge?.triggerWindowJSEvent(eventName: "vaenyx-camera")
+            }
+        })
+        host.present(alert, animated: true)
+    }
+}
+
 private final class CompanionController: CAPBridgeViewController {
     private var updateBanner: UIView?
     private var pendingWorkspace: (() -> Void)?
     private var appeared = false
 
     override func capacitorDidLoad() {
+        CameraLink.shell = self
         bridge?.registerPluginInstance(WorkspacePlugin())
         bridge?.registerPluginInstance(AppUpdatesPlugin())
     }
@@ -23,6 +65,7 @@ private final class CompanionController: CAPBridgeViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         appeared = true
+        CameraLink.show()
         if updateBanner == nil {
             updateBanner = AppUpdates.shared.mount(in: view)
             NotificationCenter.default.addObserver(self, selector: #selector(refreshUpdates),
@@ -55,7 +98,18 @@ private final class CompanionController: CAPBridgeViewController {
 final class WorkspacePlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "VaenyxWorkspace"
     let jsName = "VaenyxWorkspace"
-    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise)]
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "takeCameraLink", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func takeCameraLink(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let origin = CameraLink.confirmed
+            CameraLink.confirmed = nil
+            if let origin { call.resolve(["origin": origin]) }
+            else { call.resolve() }
+        }
+    }
 
     @objc func open(_ call: CAPPluginCall) {
         let label = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
@@ -210,7 +264,7 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
         browser.setMicrophoneCaptureState(.none, completionHandler: nil)
     }
 
-    @objc private func manageConnection() {
+    @objc fileprivate func manageConnection() {
         finishConnection(theme: nil)
     }
 

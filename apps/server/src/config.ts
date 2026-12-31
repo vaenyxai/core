@@ -217,7 +217,7 @@ export function loadConfig(): AppConfig {
     mode,
     updateProbe: process.env.VAENYX_UPDATE_PROBE === "1",
     port: readPort(process.env.VAENYX_PORT),
-    version: "0.4.17.3-dev",
+    version: "0.4.17.4-dev",
     webDistDirectory: resolve(
       serverRoot,
       process.env.VAENYX_WEB_DIST ?? "../web/dist",

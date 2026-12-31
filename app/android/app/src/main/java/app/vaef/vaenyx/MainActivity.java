@@ -11,6 +11,13 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
 
     @Override
+    public void onResume() {
+        super.onResume();
+        if (bridge != null && CameraLinkActivity.confirmed.get() != null)
+            bridge.triggerWindowJSEvent("vaenyx-camera");
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(WorkspacePlugin.class);
         registerPlugin(AppUpdatesPlugin.class);

@@ -8,6 +8,12 @@ export function phoneOrigin(raw) {
   return "https://" + match[1].toLowerCase() + "." + match[2].toLowerCase() + ".ts.net" + port;
 }
 
+export function cameraOrigin(link) {
+  if (typeof link !== "string" || !link.startsWith("vaenyx://add/")) return null;
+  const address = "https://" + link.slice("vaenyx://add/".length);
+  return phoneOrigin(address) === address && !address.endsWith(":8443") ? address : null;
+}
+
 // A separate short-lived approval QR may never add or switch a computer.
 // Only a canonical request on the already confirmed Full host is eligible.
 export function approvalRequest(raw, paired) {

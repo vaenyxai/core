@@ -12,6 +12,17 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
+        <activity android:name=".CameraLinkActivity" android:exported="true"
+            android:theme="@android:style/Theme.Material.Dialog.Alert"
+            android:excludeFromRecents="true" android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="vaenyx" android:host="add" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".WorkspaceActivity"
             android:exported="false"
