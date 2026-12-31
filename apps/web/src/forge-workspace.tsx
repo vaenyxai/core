@@ -23,7 +23,7 @@ function Switch({ forge, change, zh }: { forge: boolean; change: () => void; zh:
   );
 }
 
-export function ForgeEntry({ zh, blocked }: { zh: boolean; blocked: boolean }) {
+export function ForgeEntry({ zh, blocked, computer }: { zh: boolean; blocked: boolean; computer?: React.ReactNode }) {
   const [opened, setOpened] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [planning, setPlanning] = useState(false);
@@ -72,6 +72,7 @@ export function ForgeEntry({ zh, blocked }: { zh: boolean; blocked: boolean }) {
     <>
       {!blocked && (
         <div className="forge-entry">
+          {!opened && computer}
           <Switch forge={false} change={enter} zh={zh} />
         </div>
       )}
@@ -87,11 +88,8 @@ export function ForgeEntry({ zh, blocked }: { zh: boolean; blocked: boolean }) {
             else close();
           }}
         >
-          <div className="forge-bar">
-            <div className="forge-brand">
-              <img src="/vaenyx-mark.svg" alt="" />
-              Vaenyx
-            </div>
+          <div className="forge-bar" data-forge-draft={live.hasDraft} >
+            {opened && computer}
             <Switch forge change={close} zh={zh} />
             <small>{coding ? live.state === "ready" ? "Forge " + live.data?.version : live.t("Disconnected","未连接") : live.t("Planning Only","规划模式")}</small>
           </div>
@@ -201,7 +199,7 @@ function Workspace({ zh, panel, view }: { zh: boolean; panel: Panel; view: (pane
   );
   const list = zh ? "项目" : "Projects";
   return (
-    <div className="forge-body" data-panel={panel} data-collapsed={collapsed}>
+    <div className="forge-body" data-forge-draft={dirty} data-panel={panel} data-collapsed={collapsed}>
       <aside className="forge-projects">
         {back}
         <button className="forge-outline" onClick={() => addThread(thread.project)}>

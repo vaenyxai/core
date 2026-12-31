@@ -111,23 +111,68 @@ let autoOpen = false;
 let serial = 0;
 let delay = 5000;
 let timer;
-function renderChoices() {
+// Names stay in the companion. Never send another computer's details to a host.
+const nicknameKey = origin => "vaenyx.computerLabel." + origin;
+function nickname(origin) {
+  try { return localStorage.getItem(nicknameKey(origin))?.trim().slice(0,48) || ""; }
+  catch { return ""; }
+}
+const shortName = origin => nickname(origin) || new URL(origin).hostname.split(".")[0];
+const nicknameCaption = t("Name On This Phone", "本机显示名称");
+$("nickname").setAttribute("placeholder", nicknameCaption);
+$("nickname").setAttribute("aria-label", nicknameCaption);
+$("save-nickname").textContent = t("Save Name", "保存名称");
+$("nickname-form").onsubmit = event => {
+  event.preventDefault();
+  if (!current || workspaceOpen || saving || !hosts.some(x=>x.origin === current)) return;
+  const key = nicknameKey(current);
+  try {
+    const value = $("nickname").value.trim().slice(0,48);
+    if (value) localStorage.setItem(key,value);
+    else localStorage.removeItem(key);
+    renderChoices();
+    $("connection-details").open = false;
+    status(t("Name saved.", "名称已保存。"));
+  } catch { status(t("Name not saved.", "名称未能保存。")); }
+};
+let generation=0;
+function renderChoices(inspect = false) {
+  const round = ++generation;
   const container = current ? $("saved-connections") : $("saved-pair");
   $("saved-connections").replaceChildren();
   $("saved-pair").replaceChildren();
   const known = hosts.some(host => host.origin === current);
   $("computers").hidden = !known;
+  $("computer-name").hidden = !known || (!nickname(current) && hosts.length === 1);
+  $("computer-name").textContent = known ? shortName(current) : "";
+  $("nickname-form").hidden = !known;
+  $("nickname").value = known ? nickname(current) : "";
   $("other-computers").textContent = known && hosts.length > 1 ? t("Switch Computer", "切换电脑") : "";
   for (const host of hosts) {
     if (host.origin === current) continue;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "saved-host";
-    button.textContent = new URL(host.origin).host;
+    const caption = document.createElement("b");
+    caption.textContent = shortName(host.origin);
+    const address = document.createElement("small");
+    address.textContent = new URL(host.origin).host;
+    caption.append(address);
+    button.append(caption);
     const label = document.createElement("span");
     label.textContent = host.edition === "lite" ? "Lite" :
       host.edition === "core" ? t("Open ›", "打开 ›") : t("Connect", "连接");
     button.append(label);
+    if (inspect && host.edition === "core" && plugins.CapacitorHttp) {
+      label.textContent = t("Checking…", "检查中…");
+      void probe(host.origin, options => plugins.CapacitorHttp.request(options)).then(info => {
+        if (generation === round && info.edition === "core") {
+          label.textContent = t("Online", "在线") + " · v" + info.version + " ›";
+        } else if (generation === round) label.textContent = t("Check Again","重新检查");
+      }).catch(() => {
+        if (generation === round) label.textContent = t("Unreachable · Retry", "无法连接 · 重试");
+      });
+    }
     button.onclick = () => {
       if (workspaceOpen || saving || !hosts.some(item => item.origin === host.origin)) return;
       present(host.origin);
@@ -175,6 +220,7 @@ async function openWorkspace() {
       setTheme(result.theme);
       $("connection-details").open = false;
       $("title").textContent = t("Computers", "我的电脑");
+      renderChoices(true);
       $("action").textContent = t("Return to Vaenyx", "返回 Vaenyx");
     }
     else if (result?.unavailable) {
@@ -219,7 +265,8 @@ async function check() {
     $("title").textContent = phone ? "Vaenyx Lite" : "Vaenyx";
     const address = new URL(host.origin);
     $("host").textContent = hosts.length > 1 ? address.host : address.hostname.split(".")[0];
-    $("edition").textContent = host.edition === "legacy" ? t("Older Host", "旧主机") : "";
+    $("edition").textContent = host.edition === "legacy" ? t("Older Host", "旧主机") :
+      host.edition === "core" ? t("Connected", "已连接") + " · v" + host.version : "";
     $("action").hidden=phone;
     $("open-browser").hidden = phone || !plugins.Browser?.open;
     $("approve-app").hidden = host.edition !== "core" || !canScan || !plugins.Browser?.open;
@@ -330,6 +377,7 @@ $("reset").onclick = async () => {
     status(t("Unable to clear storage. Check device settings.", "无法清除地址，请检查设备设置。"));
     return;
   }
+  try { localStorage.removeItem(nicknameKey(current)); } catch { /* optional label */ }
   $("address").value = "";
   present(null);
 };

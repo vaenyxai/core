@@ -3436,27 +3436,6 @@ textarea::placeholder {
   text-align: left;
 }
 
-.phone-connection-link {
-  display: flex;
-  flex-wrap: wrap;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 10px;
-  margin-top: 10px;
-  min-height: var(--tap-min);
-  padding: 9px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--accent-soft);
-  color: var(--text);
-  text-decoration: none;
-  font-size: var(--fs-sm);
-}
-.phone-connection-link span { overflow-wrap: anywhere; }
-.phone-connection-link strong { color: var(--accent-text); }
-.phone-connection-link:focus-visible { outline: 2px solid var(--accent); }
-
 .workspace-content {
   width: min(100% - 48px, 1040px);
   margin: 0 auto;

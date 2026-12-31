@@ -352,7 +352,7 @@ test("Android restores the last confirmed host after WebView loss and never revi
   await flushMobile();
   assert.equal(again.requests.length, 0);
   assert.equal(again.element("saved-pair").children.length, 1);
-  assert.equal(again.element("saved-pair").children[0].textContent, new URL(site).host);
+  assert.equal(again.element("saved-pair").children[0].children[0].children[0].textContent, new URL(site).host);
 });
 
 test("Android waits for durable storage and does not open the workspace on failure", async () => {
@@ -427,6 +427,9 @@ for (const platform of ["ios", "android"]) {
     await flushMobile();
     assert.equal(storage.get("vaenyx.theme"), "ice");
     assert.equal(element("host").textContent, "gaming.example.ts.net");
+    element("nickname").value="Gaming PC";
+    element("nickname-form").onsubmit({preventDefault(){}});
+    assert.equal(element("computer-name").textContent,"Gaming PC");
     assert.equal(element("connection-details").open, false);
     element("saved-connections").children[0].onclick();
     await flushMobile();
@@ -438,12 +441,16 @@ for (const platform of ["ios", "android"]) {
     assert.equal(again.opened[0].origin, site);
     again.close({ manageConnection: true });
     await flushMobile();
-    again.element("saved-connections").children[0].onclick();
+    const other = again.element("saved-connections").children[0];
+    assert.equal(other.children[0].textContent,"Gaming PC");
+    assert.match(other.children[1].textContent,/Unreachable/);
+    other.onclick();
     await flushMobile();
     assert.equal(again.opened.length, 1);
     assert.match(again.element("status").textContent, /Offline/);
     assert.equal(read().active, site);
     await again.element("reset").onclick();
+    assert.equal(storage.has("vaenyx.computerLabel."+gaming),false);
     assert.deepEqual(read(), { active: site, hosts: [{ origin: site, edition: "core" }] });
   });
 }

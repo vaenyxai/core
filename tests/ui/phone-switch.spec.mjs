@@ -71,7 +71,13 @@ test("one companion switches between Full computers using the workspace palette"
     await expect(page.locator("html")).toHaveAttribute("data-theme", "ice");
     if (address === first) await page.locator("#add-computer").click();
   }
+  await expect(page.locator(".saved-host")).toContainText("在线 · v0.0.0.0-dev");
+  await page.locator("#connection-info").click();
+  await page.locator("#nickname").fill("Gaming PC");
+  await page.locator("#save-nickname").click();
+  await expect(page.locator("#computer-name")).toHaveText("Gaming PC");
   await page.locator(".saved-host").click();
+  await expect(page.locator(".saved-host")).toContainText("Gaming PC");
   await expect(page.locator("#host")).toHaveText("mini-pc.example.ts.net");
   await expect(page.locator("#title")).toHaveText("我的电脑");
   expect(await page.evaluate(() => window.openedHosts)).toEqual([

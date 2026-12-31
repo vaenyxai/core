@@ -46,3 +46,16 @@ main:has(#computers:not([hidden])) h1 { font-size:1.45rem }
 #answer { white-space:pre-wrap; text-align:start; overflow-wrap:anywhere; max-height:52dvh; overflow:auto }
 #status { color:var(--accent-text); font-size:.95rem }
 @media (prefers-reduced-motion: no-preference) { button { transition: transform .12s ease-out } }
+
+#computer-name { display:block; font-size:1.1rem; overflow-wrap:anywhere }
+#computer-name:not([hidden]) + #host { font-size:.82rem }
+#connection .edition { margin:3px auto 10px }
+#connection:has(#computers:not([hidden])) { margin-top:14px }
+#computers .saved-host, #saved-pair .saved-host { gap:8px; text-align:left }
+.saved-host b { min-width:0; font-weight:600 }
+.saved-host small { display:block; font-size:.76rem; font-weight:400; color:var(--soft) }
+.saved-host span { max-width:45%; text-align:right; overflow-wrap:anywhere; font-size:.8rem }
+.saved-host:active { background:var(--accent-soft); transform:scale(.98) }
+#nickname-form { display:flex; gap:6px; align-items:center }
+#nickname-form input { min-width:0; flex:1 }
+#nickname-form button { width:auto; padding-inline:10px }

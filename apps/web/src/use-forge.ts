@@ -264,6 +264,7 @@ export function useForge(active: boolean, zh: boolean) {
     rechecking,
     act,
     draft,
+    hasDraft: Object.values(drafts).some((text) => !!text),
     edit,
     t,
     page,

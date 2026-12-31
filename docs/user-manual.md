@@ -125,6 +125,7 @@ Read this inside the app: **Settings → Manual**.
 
 ## 2. Updating
 
+- **Page updates** — On launch, on return and regularly while visible, Vaenyx checks the version on the current computer. Tap the update banner to refresh after saving your work. Installing a release on a different computer does not change this page.
 - **Check for an update** — Settings → System → **Check for updates**. If the
   update server cannot be reached, you are told so within seconds ("couldn't
   reach the update server") and nothing is changed; try again later. A slow
@@ -898,7 +899,8 @@ Read this inside the app: **Settings → Manual**.
   phone within one minute. Only a local text model or your own supported API
   key can serve this connection. Leaving the phone app clears the session.
   Turn off phone access in Lite to revoke grants and stop its phone listener.
-- **Returning to Vaenyx** — After the first connection, the phone opens the saved computer directly. An expired session opens the computer's sign-in screen. Use the top-left menu for conversations, settings or **Switch Computer**. If the computer is unreachable, retry or open the connection settings to change it.
+- **Returning to Vaenyx** — After the first connection, the phone opens the saved computer directly. An expired session opens the computer's sign-in screen. Tap the computer name at the top of chat, Forge or sign-in, or swipe down on the name. Choose another saved computer. The phone app checks the selected address before opening it. In supported companion versions, Connection Settings also lets you name this connection on your phone. If the computer is unreachable, retry or open the connection settings to change it.
+- **Web browser** — Open the computer menu and choose **Add Computer**. Save the other computer’s HTTPS address from Phone Access. Check the displayed host before signing in. Shortcuts are local to each browser and site. Add the return shortcut separately. Other computers are checked when opened. In User Mode, **Rename** changes the current computer name across signed-in devices. Editing or removing a shortcut only changes this browser.
 - **Phone privacy and account deletion** — Open **Privacy Policy** or
   **Request Account Deletion** below the pairing controls. Both links work
   before pairing. In the Core workspace, the Community tab also links to
@@ -1159,7 +1161,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.17.1-dev** · last updated 2027-01-01.
+Manual for **v0.4.17.2-dev** · last updated 2027-01-01.
 Keep this file up to date whenever a feature changes.
 
 

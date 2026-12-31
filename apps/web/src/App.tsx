@@ -1,4 +1,6 @@
 import { syncBrowserTheme } from "./browser-theme";
+import { ComputerMenu, isPhoneWorkspace } from "./computer-menu";
+import { ComputerOnline, useComputerStatus, UpdateNotice, build as clientBuild } from "./computer-status";
 import { ForgeEntry } from "./forge-workspace";
 import {Dictation,limit} from "./dictation";
 import {useDictation,type VoiceDraft} from "./useDictation";
@@ -921,34 +923,6 @@ function SidebarDetails({
   );
 }
 
-const PHONE_CONNECTION_PATH = "/?phone-connection=1";
-
-function isPhoneWorkspace(): boolean {
-  return typeof navigator !== "undefined" && /\bVaenyxWorkspace\/2\b/.test(navigator.userAgent);
-}
-
-function PhoneComputerLink({ zh }: { zh: boolean }) {
-  if (!isPhoneWorkspace()) return null;
-  const host = window.location.host;
-  // Older companions intercept only the original, exact settings link.
-  const themed = navigator.userAgent.includes("VaenyxThemes/1");
-  const theme = document.documentElement.dataset.theme;
-  const hint = themed && VAENYX_THEMES.some((item) => item.id === theme)
-    ? "&theme=" + theme : "";
-  return (
-    <a className="phone-connection-link" href={PHONE_CONNECTION_PATH + hint}
-      onClick={(event) => {
-        if (document.querySelector('[data-dictating="true"],.family-talk-toggle[aria-pressed="true"],.mic-record-group,.mic-progress')) {
-          event.preventDefault();
-          showErrorToast(zh ? "请先结束语音输入。" : "Finish voice input first.");
-        }
-      }}>
-      <span>{host}</span>
-      <strong>{zh ? "切换电脑" : "Switch Computer"} ›</strong>
-    </a>
-  );
-}
-
 function AuthScreen({
   bootstrap,
   onAuthenticated,
@@ -1007,6 +981,7 @@ function AuthScreen({
   return (
     <main className="auth-shell">
       <section className="auth-card">
+        <div className="auth-computer"><ComputerMenu zh={lang === "zh"} /></div>
         <div className="brand auth-brand">
           <img
             alt="Vaenyx"
@@ -1106,7 +1081,6 @@ function AuthScreen({
             ? "Local-first / Owner-controlled"
             : "Sign in to the Vaenyx workspace on your computer"}
         </p>
-        <PhoneComputerLink zh={lang === "zh"} />
       </section>
     </main>
   );
@@ -27876,8 +27850,10 @@ function VaenyxWorkspace({
     return Number.isFinite(parsedWidth) ? clampSidebarWidth(parsedWidth) : 320;
   });
   const [resizingSidebar, setResizingSidebar] = useState(false);
-  const [updateAvailable, setUpdateAvailable] = useState(false);
-  const bootVersionRef = useRef<string | null>(systemStatus?.version ?? null);
+  const computer = <ComputerMenu zh={lang === "zh"} name={settings?.instanceName}
+    saveName={settings && !workspace.mode && !workspace.owner.modeId && screen === "ask-vaenyx"
+      ? async (instanceName) => setSettings(await updateSettings({ instanceName })) : undefined}
+  />;
 
   useEffect(() => {
     Promise.all([
@@ -27891,28 +27867,6 @@ function VaenyxWorkspace({
       fetchMemories().then(setMemories),
       fetchSettings().then(setSettings),
     ]).catch(() => undefined);
-  }, []);
-
-  // Capture the version this client booted with, then poll every 10s: if the
-  // server reports a different version, a new build is live -> offer a refresh.
-  useEffect(() => {
-    if (!bootVersionRef.current && systemStatus?.version) {
-      bootVersionRef.current = systemStatus.version;
-    }
-  }, [systemStatus]);
-
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      void fetchSystemStatus()
-        .then((status) => {
-          const boot = bootVersionRef.current;
-          if (boot && status.version && status.version !== boot) {
-            setUpdateAvailable(true);
-          }
-        })
-        .catch(() => undefined);
-    }, 10_000);
-    return () => window.clearInterval(id);
   }, []);
 
   // Presence heartbeat (Owner request): "someone is looking" = the page is
@@ -28847,20 +28801,7 @@ function VaenyxWorkspace({
           share={pendingShare}
         />
       ) : null}
-      {systemStatus?.version ? (
-        <span className="version-badge">v{systemStatus.version}</span>
-      ) : null}
-      {updateAvailable ? (
-        <button
-          className="update-banner"
-          onClick={() => void hardRefresh()}
-          type="button"
-        >
-          {lang === "zh"
-            ? "有新版本 —— 点一下刷新"
-            : "New version available — tap to refresh"}
-        </button>
-      ) : null}
+      <span className="version-badge">v{clientBuild}</span>
       <aside id="workspace-navigation" className={`sidebar ${mobileSidebarOpen ? "mobile-open" : ""}`}>
         <div className="brand sidebar-brand">
           <img
@@ -28879,7 +28820,6 @@ function VaenyxWorkspace({
           ) : null}
         </div>
 
-        <PhoneComputerLink zh={lang === "zh"} />
         <nav aria-label="Vaenyx navigation">
           <div
             aria-label="Create new Vaenyx work"
@@ -29007,7 +28947,10 @@ function VaenyxWorkspace({
           <span />
         </button>
         {!workspace.mode && !workspace.owner.modeId && (
-          <ForgeEntry key={workspace.owner.id} zh={lang === "zh"} blocked={!!pendingShare || screen !== "ask-vaenyx"} />
+          <ForgeEntry key={workspace.owner.id} zh={lang === "zh"} blocked={!!pendingShare || screen !== "ask-vaenyx"} computer={computer} />
+        )}
+        {(workspace.mode || workspace.owner.modeId || pendingShare || screen !== "ask-vaenyx") && (
+          <div className="pc-alone">{computer}</div>
         )}
         {screen === "ask-vaenyx" ? null : (
           <>
@@ -30217,6 +30160,14 @@ function InstallAcceptanceWizard({ onDone }: { onDone: () => void }) {
 }
 
 export function App() {
+  const {online,update} = useComputerStatus();
+  return <ComputerOnline.Provider value={online}>
+    <AppContent />
+    {update && <UpdateNotice version={update} refresh={hardRefresh} />}
+  </ComputerOnline.Provider>;
+}
+
+function AppContent() {
   const [bootstrap, setBootstrap] = useState<BootstrapStatus | null>(null);
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
