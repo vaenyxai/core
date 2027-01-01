@@ -110,7 +110,9 @@ Read this inside the app: **Settings → Manual**.
 - **Start it** — double-click the **Vaenyx** icon on the desktop (the
   installer puts it there), or `Vaenyx-Start.cmd` in the Vaenyx folder — same
   thing. It also starts by itself when the computer boots.
-- **Open it** — a browser at `http://127.0.0.1:3000` on that computer, or the
+  When you double-click, Chrome chooses the profile. If the launcher cannot
+  find Chrome, it opens your default browser.
+- **Open it** — a browser at `http://localhost:3000` on that computer, or the
   remote address on your phone (see _Using it away from the computer_).
 - **Stop it** — Settings → System → **Stop Vaenyx**. Or close the window that
   the launcher opened.
@@ -1157,7 +1159,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.17.4-dev** · last updated 2027-01-01.
+Manual for **v0.4.17.5-dev** · last updated 2027-01-02.
 Keep this file up to date whenever a feature changes.
 
 

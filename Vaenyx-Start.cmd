@@ -5,7 +5,6 @@ cd /d "%~dp0"
 if /I "%~1"=="--no-browser" set "VAENYX_NO_BROWSER=1"
 if /I "%~1"=="-NoBrowser" set "VAENYX_NO_BROWSER=1"
 set "VAENYX_URL=http://localhost:3000"
-if not defined VAENYX_CHROME_PROFILE_DIR set "VAENYX_CHROME_PROFILE_DIR=Profile 2"
 
 echo.
 echo Vaenyx Start
@@ -168,7 +167,7 @@ if defined VAENYX_NO_BROWSER exit /b 0
 set "VAENYX_CHROME_EXE=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
 if not exist "%VAENYX_CHROME_EXE%" set "VAENYX_CHROME_EXE=%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"
 if exist "%VAENYX_CHROME_EXE%" (
-  start "" "%VAENYX_CHROME_EXE%" --profile-directory="%VAENYX_CHROME_PROFILE_DIR%" "%VAENYX_URL%"
+  start "" "%VAENYX_CHROME_EXE%" "%VAENYX_URL%"
   exit /b 0
 )
 start "" "%VAENYX_URL%"
