@@ -132,9 +132,12 @@ final class WorkspacePlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 let workspace = WorkspaceController(
                     origin: origin, hasConnectionMenu: call.getBool("connectionMenu") == true
-                ) { theme in
-                    call.resolve(["manageConnection": true, "theme": theme ?? ""])
+                ) { theme, action, target in
+                    call.resolve(["manageConnection": true, "theme": theme ?? "",
+                                  "pickerAction": action, "target": target])
                 }
+                workspace.computers = call.getArray("computers", [String:Any].self) ?? []
+                workspace.activeAddress = address
                 workspace.modalPresentationStyle = .fullScreen
                 parent.present(workspace, animated: true)
             }
@@ -151,14 +154,17 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
     private let retry = UIButton(type: .system)
     private let connectionSettings = UIButton(type: .system)
     private let hasConnectionMenu: Bool
-    private let onConnectionSettings: (String?) -> Void
+    private let onConnectionSettings: (String?, String, String) -> Void
+    var computers: [[String:Any]] = []
+    var activeAddress = ""
+    private weak var picker: ComputerPicker?
     private var observation: NSKeyValueObservation?
     private var failed = false
     private var updateBanner: UIView?
     private let background = UIColor(red: 28 / 255, green: 27 / 255, blue: 25 / 255, alpha: 1)
     private var chinese: Bool { Locale.preferredLanguages.first?.hasPrefix("zh") == true }
 
-    init(origin: URL, hasConnectionMenu: Bool, onConnectionSettings: @escaping (String?) -> Void) {
+    init(origin: URL, hasConnectionMenu: Bool, onConnectionSettings: @escaping (String?, String, String) -> Void) {
         self.origin = origin
         self.hasConnectionMenu = hasConnectionMenu
         self.onConnectionSettings = onConnectionSettings
@@ -261,6 +267,7 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        picker?.closeMenu()
         browser.setMicrophoneCaptureState(.none, completionHandler: nil)
     }
 
@@ -268,10 +275,18 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
         finishConnection(theme: nil)
     }
 
-    private func finishConnection(theme: String?) {
+    fileprivate func showComputers(theme: String?) {
+        guard picker == nil, !isBeingDismissed, viewIfLoaded?.window != nil else { return }
+        picker = ComputerPicker(parent: view, current: activeAddress, computers: computers) {
+            [weak self] action, target in
+            self?.finishConnection(theme: theme, action: action, target: target)
+        }
+    }
+
+    private func finishConnection(theme: String?, action: String = "settings", target: String = "") {
         guard !isBeingDismissed else { return }
         let done = onConnectionSettings
-        dismiss(animated: true) { done(theme) }
+        dismiss(animated: action != "switch") { done(theme, action, target) }
     }
 
     @objc private func loadWorkspace() {
@@ -306,10 +321,10 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
                 decisionHandler(.cancel)
                 guard action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
                       action.targetFrame?.isMainFrame == true else { return }
-                if query == "phone-connection=1" { manageConnection(); return }
+                if query == "phone-connection=1" { showComputers(theme: nil); return }
                 let theme = String(query.dropFirst(prefix.count))
                 if (1...20).contains(theme.utf8.count), theme.utf8.allSatisfy({ (97...122).contains($0) }) {
-                    finishConnection(theme: theme)
+                    showComputers(theme: theme)
                 }
                 return
             }

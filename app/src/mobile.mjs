@@ -11,7 +11,7 @@ document.documentElement.lang = zh ? "zh" : "en";
 const cap = window.Capacitor;
 const plugins = cap?.isNativePlatform?.() ? cap.Plugins : {};
 const canScan = Boolean(plugins?.CapacitorBarcodeScanner);
-const setup = t("Scan the code in Phone Access on your computer.", "扫描电脑「手机访问」中的二维码。");
+const setup = t("In Phone Access, scan either the Vaenyx App or Browser code.", "请扫描「手机访问」中的 Vaenyx App 码或浏览器码。");
 // Only a colour preference crosses back from the isolated workspace.
 function setTheme(theme) {
   if (typeof theme !== "string" || !/^[a-z]{1,20}$/.test(theme)) return;
@@ -183,6 +183,7 @@ function renderChoices(inspect = false) {
   }
 }
 function present(origin) {
+  deferredSwitch = false;
   lite.clear();
   $("action").hidden=false;
   serial++;
@@ -209,16 +210,45 @@ function present(origin) {
   $("action").textContent = t("Connect", "连接");
   status("");
 }
+// Only the packaged companion and the native picker know the saved list.
+// The remote workspace may request a menu but can never supply a target.
+function pickerRows() {
+  return hosts.map(({origin, edition}) => ({
+    origin, name: hosts.some(x => x.origin !== origin && shortName(x.origin) === shortName(origin))
+      ? shortName(origin) + " · " + new URL(origin).host : shortName(origin), core: edition === "core",
+  }));
+}
+
+let deferredSwitch = false;
+function switchSaved(origin) {
+  if (!hosts.some(item => item.origin === origin) || origin === saved) return;
+  present(origin);
+  autoOpen = true;
+  if (document.hidden) deferredSwitch = true;
+  else void check();
+}
+
 async function openWorkspace() {
   if (workspaceOpen || document.hidden || !ready || !saved || current !== saved) return;
   workspaceOpen = true;
   autoOpen = false;
   $("action").disabled = true;
   try {
-    const result = await plugins.VaenyxWorkspace.open({ origin: saved, connectionMenu });
+    const computers = pickerRows();
+    const result = await plugins.VaenyxWorkspace.open({ origin: saved, connectionMenu, computers });
     if (result?.manageConnection) {
       setTheme(result.theme);
-      $("connection-details").open = false;
+      const action = result.pickerAction;
+      if (action === "switch" && computers.some(item => item.origin === result.target && item.origin !== saved)) {
+        workspaceOpen = false;
+        switchSaved(result.target);
+        return;
+      }
+      if (action === "add") {
+        beginPairing();
+        return;
+      }
+      $("connection-details").open = action === "settings";
       $("title").textContent = t("Computers", "我的电脑");
       renderChoices(true);
       $("action").textContent = t("Return to Vaenyx", "返回 Vaenyx");
@@ -231,13 +261,12 @@ async function openWorkspace() {
   } finally {
     workspaceOpen = false;
     void consumeCameraLink();
-    $("action").disabled = false;
+    $("action").disabled = pending || saving;
   }
 }
 
 async function check() {
   if (!current || pending || saving || workspaceOpen || document.hidden) return;
-  const returning = autoOpen && current === saved;
   const ticket = ++serial;
   window.clearTimeout(timer);
   pending = true;
@@ -246,8 +275,8 @@ async function check() {
   $("action").textContent = t("Checking…", "检查中…");
   $("open-browser").hidden = true;
   $("edition").textContent = "";
-  if (returning && hosts.length < 2) $("connection").hidden = true;
-  status(returning ? t("Connecting to your computer…", "正在连接你的电脑…") : "");
+  if (autoOpen && (hosts.length < 2 || current !== saved)) $("connection").hidden = true;
+  status(autoOpen ? t("Connecting to your computer…", "正在连接你的电脑…") : "");
   try {
     if (!plugins?.CapacitorHttp || !plugins?.VaenyxWorkspace?.open) throw Error("native");
     const host = await probe(current, options => plugins.CapacitorHttp.request(options));
@@ -355,16 +384,22 @@ $("scan").onclick = async () => {
   const ticket = serial;
   try {
     const ScanResult = await scanCode(scan);
-    if (ticket === serial) confirmAddress(cameraOrigin(ScanResult) || ScanResult);
+    if (ticket !== serial) return;
+    const address = cameraOrigin(ScanResult) || phoneOrigin(ScanResult);
+    if (address) confirmAddress(address);
+    else status(t("Scan a Vaenyx App or Browser code in Phone Access. App approval codes cannot add a computer.",
+      "请扫「手机访问」里的 Vaenyx App 码或浏览器码。App 授权码不能添加电脑。"));
   } catch {
     status(t("No code scanned. Try again or enter the address.", "未完成扫码，可以重试或手动输入地址。"));
   } finally { $("scan").disabled = false; }
 };
-$("add-computer").onclick = () => {
-  if (saving || workspaceOpen) return;
+function beginPairing() {
   $("address").value = "";
   $("manual").open = !canScan;
   present(null);
+}
+$("add-computer").onclick = () => {
+  if (!saving && !workspaceOpen) beginPairing();
 };
 $("reset").onclick = async () => {
   if (saving || workspaceOpen || !current) return;
@@ -402,8 +437,14 @@ $("action").onclick = async () => {
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void consumeCameraLink();
   if (workspaceOpen || !current) return;
+  if (!document.hidden && deferredSwitch) {
+    deferredSwitch = false;
+    void check();
+    return;
+  }
   if (document.hidden) {
     window.clearTimeout(timer);
+    if (pending && autoOpen && current !== saved) deferredSwitch = true;
     serial++;
     ready=pending=false;
     lite.clear();

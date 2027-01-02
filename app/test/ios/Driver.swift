@@ -76,14 +76,14 @@
                 try mark("retried")
             }
         }
-        func connect(_ port: String) async throws {
+        func connect(_ port: String, host: String = "home") async throws {
             retryCount = 0
             try await wait("input ready") {
                 UIApplication.shared.applicationState == .active && controller.view.window != nil
             }
             _ = try await shell.evaluateJavaScript("""
                 document.querySelector('#manual').open = true;
-                document.querySelector('#address').value = 'https://home.example.ts.net\(port)';
+                document.querySelector('#address').value = 'https://\(host).example.ts.net\(port)';
                 document.querySelector('#form').requestSubmit();
                 """)
             try await wait("confirm address") {
@@ -145,7 +145,7 @@
             // Exercise the real login even if native pairing fails. A separate
             // marker keeps the run red and excludes this image from store use.
             let local = WorkspaceController(origin: URL(string: "http://127.0.0.1:3196")!,
-                                            hasConnectionMenu: true) { _ in }
+                                            hasConnectionMenu: true) { _, _, _ in }
             local.modalPresentationStyle = .fullScreen
             controller.present(local, animated: false)
         }
@@ -194,6 +194,49 @@
                 """) as? Bool == true
         }
         try await capture("home")
+        func buttons(_ view: UIView) -> [UIButton] {
+            if let button = view as? UIButton { return [button] }
+            return view.subviews.flatMap { buttons($0) }
+        }
+        func menu(_ owner: WorkspaceController) throws -> ComputerPicker {
+            owner.showComputers(theme: nil)
+            guard let picker = owner.view.subviews.compactMap({ $0 as? ComputerPicker }).first else {
+                throw Failure.invalidFixture
+            }
+            return picker
+        }
+        if problems.isEmpty {
+            stage = "add from dropdown"
+            let first = try menu(workspace)
+            guard let add = buttons(first).first(where: { $0.currentTitle == "+ Add Computer" }) else {
+                throw Failure.invalidFixture
+            }
+            add.sendActions(for: .touchUpInside)
+            try await wait("pair again") {
+                guard controller.presentedViewController == nil else { return false }
+                return try await shell.evaluateJavaScript("!document.querySelector('#pair').hidden && !document.hidden") as? Bool == true
+            }
+            try await connect("", host: "gaming")
+            func active(_ name: String) -> WorkspaceController? {
+                guard let next = controller.presentedViewController as? WorkspaceController,
+                      next.activeAddress == "https://\(name).example.ts.net", !next.isBeingPresented,
+                      next.viewIfLoaded?.window != nil else { return nil }
+                return next
+            }
+            try await wait("second full") { active("gaming") != nil }
+            guard let second = active("gaming") else { throw Failure.invalidFixture }
+            let choices = try menu(second)
+            var target: UIButton?
+            try await wait("switch to saved computer") {
+                let rows = buttons(choices)
+                target = rows.first { $0.currentTitle?.contains("Online") == true }
+                return rows.count == 5 && rows.contains { $0.currentTitle?.contains("Current") == true }
+                    && target != nil && (target?.bounds.height ?? 0) >= 44
+            }
+            try await capture("computers")
+            target?.sendActions(for: .touchUpInside)
+            try await wait("back to first full") { active("home")?.computers.count == 3 }
+        }
         if !problems.isEmpty {
             stage = problems.joined(separator: ", ")
             throw Failure.invalidFixture

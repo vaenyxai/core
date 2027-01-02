@@ -51,6 +51,7 @@ public class WorkspaceActivity extends AppCompatActivity {
     private ProgressBar progress;
     private ValueCallback<Uri[]> filePicker;
     private boolean failed;
+    private ComputerPicker picker;
     private final WorkspaceMicrophone microphone = new WorkspaceMicrophone(this);
     private final ActivityResultLauncher<Intent> fileRequest = registerForActivityResult(
         new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -91,6 +92,7 @@ public class WorkspaceActivity extends AppCompatActivity {
             return;
         }
 
+        picker = new ComputerPicker(this, origin, getIntent().getStringExtra("computers"));
         EdgeToEdge.enable(this);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -168,8 +170,7 @@ public class WorkspaceActivity extends AppCompatActivity {
                     boolean themed = theme != null && theme.matches("[a-z]{1,20}")
                         && url.toString().equals(menu + "&theme=" + theme);
                     if ((plain || themed) && request.hasGesture() && !request.isRedirect()) {
-                        setResult(RESULT_OK, new Intent().putExtra("theme", theme));
-                        finish();
+                        picker.show(webView, theme);
                     }
                     return true;
                 }
@@ -298,6 +299,7 @@ public class WorkspaceActivity extends AppCompatActivity {
             filePicker.onReceiveValue(null);
             filePicker = null;
         }
+        if (picker != null) picker.dismiss();
         removeWorkspaceView();
         super.onDestroy();
     }

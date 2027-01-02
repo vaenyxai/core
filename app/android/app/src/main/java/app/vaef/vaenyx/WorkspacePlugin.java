@@ -85,6 +85,8 @@ public class WorkspacePlugin extends Plugin {
             try {
                 Intent intent = new Intent(getActivity(), WorkspaceActivity.class);
                 intent.putExtra(WorkspaceActivity.ORIGIN, origin);
+                JSONArray computers = call.getArray("computers");
+                if (computers != null) intent.putExtra("computers", computers.toString());
                 intent.putExtra(WorkspaceActivity.CONNECTION_MENU, Boolean.TRUE.equals(call.getBoolean("connectionMenu")));
                 startActivityForResult(call, intent, "workspaceClosed");
             } catch (RuntimeException error) {
@@ -102,6 +104,8 @@ public class WorkspacePlugin extends Plugin {
         Intent data = result.getData();
         if (result.getResultCode() == Activity.RESULT_OK && data != null) {
             outcome.put("theme", data.getStringExtra("theme"));
+            outcome.put("pickerAction", data.getStringExtra("pickerAction"));
+            outcome.put("target", data.getStringExtra("target"));
         }
         call.resolve(outcome);
     }

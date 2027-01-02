@@ -66,7 +66,7 @@ echo 'Simulator booted'
 sim install "$device" "$RUNNER_TEMP/sim/Build/Products/Debug-iphonesimulator/App.app"
 docs="$(sim get_app_container "$device" "$bundle" data)/Documents"
 SIMCTL_CHILD_VAENYX_TEST_PASSWORD="$(cat "$key")" sim launch "$device" "$bundle" -AppleLanguages '(en)' -AppleLocale en_AU
-for stage in lite home finished; do
+for stage in lite home computers finished; do
   echo "Waiting for $family $stage"
   for _ in {1..210}; do
     if [[ "$stage" == lite && -f "$docs/lite-failed" ]]; then
@@ -99,4 +99,4 @@ done
 if [[ -f "$docs/retried" ]]; then echo "$family used the Retry button"; fi
 sim shutdown "$device"
 device=""
-echo "$family passed Lite discovery, switching to Full and authenticated home."
+echo "$family passed Lite discovery, switching to Full and returning to a saved computer via the native dropdown."

@@ -210,7 +210,7 @@ test("confirmed Core host opens on the first tap and connection settings do not 
     assert.equal(element("connection-details").open, false);
     assert.equal(element("answer-options").hidden, true);
     assert.equal(element("report-answer").textContent, "Report Reply");
-    assert.deepEqual(opened, [{ origin: site, connectionMenu: true }]);
+    assert.deepEqual(opened, [{ origin: site, connectionMenu: true, computers: [{origin: site, name:"home",core:true}] }]);
     assert.equal(JSON.parse(storage.get("vaenyx.connections.v2")).active, site);
     assert.equal(externalPages.length, 2);
     document.hidden = true;
@@ -231,7 +231,7 @@ test("confirmed Core host opens on the first tap and connection settings do not 
 test("a saved Core hostname resumes automatically and Lite keeps its approval step", async () => {
   const core = await mobileHarness({ paired: site });
   await flushMobile();
-  assert.deepEqual(core.opened, [{ origin: site, connectionMenu: true }]);
+  assert.deepEqual(core.opened, [{ origin: site, connectionMenu: true, computers: [{origin: site, name:"home",core:true}] }]);
   core.close({ unavailable: true });
   await flushMobile();
   assert.match(core.element("status").textContent, /Could not open/);
@@ -276,7 +276,7 @@ test("a saved computer stays recoverable while offline and opens after retry", a
   online = true;
   const retrying = phone.element("action").onclick();
   await flushMobile();
-  assert.deepEqual(phone.opened, [{ origin: site, connectionMenu: true }]);
+  assert.deepEqual(phone.opened, [{ origin: site, connectionMenu: true, computers: [{origin: site, name:"home",core:true}] }]);
   phone.close({ manageConnection: true });
   await retrying;
 });
@@ -460,6 +460,79 @@ for (const platform of ["ios", "android"]) {
     assert.equal(storage.has("vaenyx.computerLabel."+gaming),false);
     assert.deepEqual(read(), { active: site, hosts: [{ origin: site, edition: "core" }] });
   });
+}
+
+
+for (const platform of ["android", "ios"]) {
+  for (const appCode of [true, false]) {
+    test(platform + " native menu preserves both computers after " + (appCode ? "App" : "Browser") + " scan", async () => {
+      const other = "https://gaming.example.ts.net:10000";
+      let code = appCode ? other.replace("https://", "vaenyx://add/") : other;
+      let durable;
+      const nativeStore = platform === "android" ? {
+        loadConnections: async () => ({record:durable}),
+        saveConnections: async ({record}) => { durable=record; },
+      } : undefined;
+      const storage = new Map([["vaenyx.computerLabel."+site,"Mini PC"],["vaenyx.computerLabel."+other,"Gaming PC"]]);
+      const read = () => JSON.parse(durable ?? storage.get("vaenyx.connections.v2"));
+      const phone = await mobileHarness({paired:site,nativeStore,storage,scanResult:()=>code});
+      const e = phone.element;
+      const select = async (pickerAction,target) => {
+        phone.close({manageConnection:true,pickerAction,target});
+        await flushMobile();
+      };
+      await flushMobile();
+      await select("add");
+      assert.equal(e("pair").hidden,false);
+      await e("scan").onclick();
+      assert.equal(e("host").textContent,other);
+      assert.deepEqual(phone.requests,[site+"/v1/companion"]);
+      void e("action").onclick();
+      await flushMobile();
+      assert.equal(read().active,other);
+      assert.deepEqual(phone.opened.at(-1).computers,[
+        {origin:other,name:"Gaming PC",core:true},{origin:site,name:"Mini PC",core:true}
+      ]);
+      await select("switch",site);
+      assert.equal(read().active,site);
+      phone.document.hidden=true;
+      await select("switch",other);
+      assert.equal(read().active,site);
+      phone.document.hidden=false;
+      phone.listeners.get("visibilitychange")();
+      await flushMobile();
+      assert.deepEqual(phone.opened.map(x=>x.origin),[site,other,site,other]);
+      assert.equal(read().active,other);
+      await select("add");
+      code = site+"/?connect="+"x".repeat(43);
+      await e("scan").onclick();
+      assert.match(e("status").textContent,/approval codes cannot add/);
+      assert.equal(e("pair").hidden,false);
+      assert.equal(read().active,other);
+      code = site;
+      await e("scan").onclick();
+      e("cancel").onclick();
+      assert.equal(read().active,other);
+      const next=await mobileHarness({storage,nativeStore,available:url=>!url.startsWith(site)});
+      await flushMobile();
+      assert.equal(next.opened[0].origin,other);
+      next.close({manageConnection:true,pickerAction:"switch",target:site});
+      await flushMobile();
+      assert.match(next.element("status").textContent,/Offline/);
+      assert.equal(read().active,other);
+      assert.equal(next.opened.length,1);
+      assert.equal(read().hosts.length,2);
+      for (const pickerAction of ["settings","switch"]) {
+        const copy = await mobileHarness({storage,nativeStore});
+        await flushMobile();
+        copy.close({manageConnection:true,pickerAction,target:"https://foreign.example.ts.net"});
+        await flushMobile();
+        assert.equal(copy.element("connection-details").open,pickerAction==="settings");
+        assert.equal(copy.requests.some(url=>url.includes("foreign")),false);
+        assert.equal(read().active,other);
+      }
+    });
+  }
 }
 
 test("camera codes contain one canonical Full address and nothing else", async () => {
