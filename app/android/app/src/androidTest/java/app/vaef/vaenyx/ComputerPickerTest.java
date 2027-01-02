@@ -42,11 +42,22 @@ public class ComputerPickerTest {
                 assertNotNull(web);
                 web.stopLoading();
                 web.setVisibility(View.VISIBLE);
-                web.loadDataWithBaseURL(current + "/", "<a style='position:fixed;inset:0' " +
-                    "href='/?phone-connection=1&theme=night'>Computers</a>", "text/html", "utf-8", null);
+                String name = current.equals(MINI) ? "Mini PC Office" : "Gaming PC Room";
+                String header = "<div class='app-shell'><div class='pc-trigger'><b" +
+                    (current.equals(MINI) ? " data-pc-name='" + name + "'>fallback" : ">" + name) +
+                    "</b></div></div>";
+                web.loadDataWithBaseURL(current + "/", header + "<a style='position:fixed;inset:0' " +
+                    "href='/?phone-connection=1&theme=night'>Computers</a>", "text/html", "utf-8", current + "/");
             });
-            Thread.sleep(900);
+            Thread.sleep(1000);
+            scenario.onActivity(activity -> {
+                var page = browser(activity.findViewById(android.R.id.content));
+                assertEquals(current + "/", page.getUrl());
+            });
             onView(isAssignableFrom(WebView.class)).perform(click());
+            Thread.sleep(600);
+            onView(withText(containsString(current.equals(MINI) ? "Mini PC Office" : "Gaming PC Room")))
+                .inRoot(isPlatformPopup()).check(matches(isDisplayed()));
             onView(withText(containsString("✓"))).inRoot(isPlatformPopup()).check(matches(isDisplayed()));
             onView(withText(containsString("Mini PC"))).inRoot(isPlatformPopup()).check(matches(isDisplayed()));
             onView(withText(containsString("Gaming PC"))).inRoot(isPlatformPopup()).check(matches(isDisplayed()));
@@ -56,6 +67,8 @@ public class ComputerPickerTest {
             assertEquals(action, result.getResultData().getStringExtra("pickerAction"));
             assertEquals(target, result.getResultData().getStringExtra("target"));
             assertEquals("night", result.getResultData().getStringExtra("theme"));
+            assertEquals(current.equals(MINI) ? "Mini PC Office" : "Gaming PC Room",
+                result.getResultData().getStringExtra("computerName"));
         }
     }
 

@@ -145,7 +145,7 @@
             // Exercise the real login even if native pairing fails. A separate
             // marker keeps the run red and excludes this image from store use.
             let local = WorkspaceController(origin: URL(string: "http://127.0.0.1:3196")!,
-                                            hasConnectionMenu: true) { _, _, _ in }
+                                            hasConnectionMenu: true) { _, _, _, _ in }
             local.modalPresentationStyle = .fullScreen
             controller.present(local, animated: false)
         }
@@ -207,7 +207,11 @@
         }
         if problems.isEmpty {
             stage = "add from dropdown"
+            _ = try await web.evaluateJavaScript("document.querySelector('.app-shell .pc-trigger b').dataset.pcName = 'Mini Office'")
             let first = try menu(workspace)
+            try await wait("signed-in computer name") {
+                buttons(first).contains { $0.currentTitle?.contains("Mini Office") == true }
+            }
             guard let add = buttons(first).first(where: { $0.currentTitle == "+ Add Computer" }) else {
                 throw Failure.invalidFixture
             }
@@ -230,7 +234,7 @@
             try await wait("switch to saved computer") {
                 let rows = buttons(choices)
                 target = rows.first { $0.currentTitle?.contains("Online") == true }
-                return rows.count == 5 && rows.contains { $0.currentTitle?.contains("Current") == true }
+                return target?.currentTitle?.contains("Mini Office") == true && rows.count == 5 && rows.contains { $0.currentTitle?.contains("Current") == true }
                     && target != nil && (target?.bounds.height ?? 0) >= 44
             }
             try await capture("computers")

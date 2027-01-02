@@ -132,9 +132,9 @@ final class WorkspacePlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 let workspace = WorkspaceController(
                     origin: origin, hasConnectionMenu: call.getBool("connectionMenu") == true
-                ) { theme, action, target in
+                ) { theme, action, target, computerName in
                     call.resolve(["manageConnection": true, "theme": theme ?? "",
-                                  "pickerAction": action, "target": target])
+                                  "pickerAction": action, "target": target, "computerName": computerName])
                 }
                 workspace.computers = call.getArray("computers", [String:Any].self) ?? []
                 workspace.activeAddress = address
@@ -154,17 +154,18 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
     private let retry = UIButton(type: .system)
     private let connectionSettings = UIButton(type: .system)
     private let hasConnectionMenu: Bool
-    private let onConnectionSettings: (String?, String, String) -> Void
+    private let onConnectionSettings: (String?, String, String, String) -> Void
     var computers: [[String:Any]] = []
     var activeAddress = ""
     private weak var picker: ComputerPicker?
+    private var computerName = ""
     private var observation: NSKeyValueObservation?
     private var failed = false
     private var updateBanner: UIView?
     private let background = UIColor(red: 28 / 255, green: 27 / 255, blue: 25 / 255, alpha: 1)
     private var chinese: Bool { Locale.preferredLanguages.first?.hasPrefix("zh") == true }
 
-    init(origin: URL, hasConnectionMenu: Bool, onConnectionSettings: @escaping (String?, String, String) -> Void) {
+    init(origin: URL, hasConnectionMenu: Bool, onConnectionSettings: @escaping (String?, String, String, String) -> Void) {
         self.origin = origin
         self.hasConnectionMenu = hasConnectionMenu
         self.onConnectionSettings = onConnectionSettings
@@ -281,12 +282,22 @@ private final class WorkspaceController: UIViewController, WKNavigationDelegate,
             [weak self] action, target in
             self?.finishConnection(theme: theme, action: action, target: target)
         }
+        // No credentials or list cross this boundary. Old PCs only have header text.
+        guard let page = browser.url, matchesOrigin(page), !failed else { return }
+        browser.evaluateJavaScript(#"(()=>{const b=document.querySelector('.app-shell .pc-trigger b');if(!b)return '';const n=(b.dataset.pcName??b.textContent).trim();return n.length<=100&&!/[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/.test(n)?n:''})()"#) { [weak self, weak menu = self.picker] result, _ in
+            guard let self, let menu, self.picker === menu, menu.superview != nil,
+                  let page = self.browser.url, self.matchesOrigin(page), !self.failed,
+                  let name = result as? String, !name.isEmpty, name.utf16.count <= 100 else { return }
+            self.computerName = name
+            menu.updateCurrent(name, address: self.activeAddress)
+        }
     }
 
     private func finishConnection(theme: String?, action: String = "settings", target: String = "") {
         guard !isBeingDismissed else { return }
         let done = onConnectionSettings
-        dismiss(animated: action != "switch") { done(theme, action, target) }
+        let name = computerName
+        dismiss(animated: action != "switch") { done(theme, action, target, name) }
     }
 
     @objc private func loadWorkspace() {

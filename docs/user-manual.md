@@ -894,8 +894,9 @@ Read this inside the app: **Settings → Manual**.
   phone within one minute. Only a local text model or your own supported API
   key can serve this connection. Leaving the phone app clears the session.
   Turn off phone access in Lite to revoke grants and stop its phone listener.
-- **Returning to Vaenyx** — After the first connection, the phone opens the saved computer directly. An expired session opens the computer's sign-in screen. Tap the computer name at the top of chat, Forge or sign-in, or swipe down on the name. Choose another saved computer. The phone app checks the selected address before opening it. In supported companion versions, Connection Settings also lets you name this connection on your phone. If the computer is unreachable, retry or open the connection settings to change it.
+- **Returning to Vaenyx** — After the first connection, the phone opens the saved computer directly. An expired session opens the computer's sign-in screen. Tap the computer name at the top of chat, Forge or sign-in, or swipe down on the name. Choose another saved computer. The phone app checks the selected address before opening it. If the computer is unreachable, retry or open the connection settings to change it.
 - **Vaenyx App** — scan the App code with your phone camera, open the updated app, compare the full address and tap **Connect**. Existing computers stay saved. Sign in separately on each computer. The system camera opens a **Browser** code as a website. If the camera does not support app links, use **Add Computer** in Vaenyx to scan the Browser code. Approval codes cannot add computers.
+- **Computer Name** — On each computer in User Mode, click the top-left computer name → **Rename** → **Save**. Or edit **Computer Name** at the top of **Settings → User Settings → Phone Access**. Sign in on the updated phone app and open the top-left menu. When you switch, the phone remembers the last name for offline use. Other entries refresh when you next open their workspace and menu. The address, sign-in and Windows computer name stay the same.
 - **Web browser** — Open the computer menu and choose **Add Computer**. Save the other computer’s HTTPS address from Phone Access. Check the displayed host before signing in. Shortcuts are local to each browser and site. Add the return shortcut separately. Other computers are checked when opened. In User Mode, **Rename** changes the current computer name across signed-in devices. Editing or removing a shortcut only changes this browser.
 - **Phone privacy and account deletion** — Open **Privacy Policy** or
   **Request Account Deletion** below the pairing controls. Both links work
@@ -1157,7 +1158,7 @@ countdown every visit.
 
 ---
 
-Manual for **v0.4.17.6-dev** · last updated 2027-01-02.
+Manual for **v0.4.17.7-dev** · last updated 2027-01-02.
 Keep this file up to date whenever a feature changes.
 
 

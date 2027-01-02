@@ -12,7 +12,7 @@ const cap = window.Capacitor;
 const plugins = cap?.isNativePlatform?.() ? cap.Plugins : {};
 const canScan = Boolean(plugins?.CapacitorBarcodeScanner);
 const setup = t("In Phone Access, scan either the Vaenyx App or Browser code.", "请扫描「手机访问」中的 Vaenyx App 码或浏览器码。");
-// Only a colour preference crosses back from the isolated workspace.
+// Validate presentation hints independently of the connection record.
 function setTheme(theme) {
   if (typeof theme !== "string" || !/^[a-z]{1,20}$/.test(theme)) return;
   document.documentElement.setAttribute?.("data-theme", theme);
@@ -114,27 +114,19 @@ let timer;
 // Names stay in the companion. Never send another computer's details to a host.
 const nicknameKey = origin => "vaenyx.computerLabel." + origin;
 function nickname(origin) {
-  try { return localStorage.getItem(nicknameKey(origin))?.trim().slice(0,48) || ""; }
+  try { return localStorage.getItem(nicknameKey(origin))?.trim().slice(0,100) || ""; }
   catch { return ""; }
 }
 const shortName = origin => nickname(origin) || new URL(origin).hostname.split(".")[0];
-const nicknameCaption = t("Name On This Phone", "本机显示名称");
-$("nickname").setAttribute("placeholder", nicknameCaption);
-$("nickname").setAttribute("aria-label", nicknameCaption);
-$("save-nickname").textContent = t("Save Name", "保存名称");
-$("nickname-form").onsubmit = event => {
-  event.preventDefault();
-  if (!current || workspaceOpen || saving || !hosts.some(x=>x.origin === current)) return;
-  const key = nicknameKey(current);
+$("name-help").textContent = t("Rename on the computer in Phone Access.", "请在电脑的「手机访问」中改名。");
+function rememberName(origin, value) {
+  if (typeof value !== "string" || !value.trim() || value.length > 100 ||
+      /[\p{Cc}\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/u.test(value)) return;
   try {
-    const value = $("nickname").value.trim().slice(0,48);
-    if (value) localStorage.setItem(key,value);
-    else localStorage.removeItem(key);
-    renderChoices();
-    $("connection-details").open = false;
-    status(t("Name saved.", "名称已保存。"));
-  } catch { status(t("Name not saved.", "名称未能保存。")); }
-};
+    if (value.trim() === "My Vaenyx") localStorage.removeItem(nicknameKey(origin));
+    else localStorage.setItem(nicknameKey(origin), value.trim());
+  } catch { /* Names are optional. Never change the connection on cache failure. */ }
+}
 let generation=0;
 function renderChoices(inspect = false) {
   const round = ++generation;
@@ -145,8 +137,7 @@ function renderChoices(inspect = false) {
   $("computers").hidden = !known;
   $("computer-name").hidden = !known || (!nickname(current) && hosts.length === 1);
   $("computer-name").textContent = known ? shortName(current) : "";
-  $("nickname-form").hidden = !known;
-  $("nickname").value = known ? nickname(current) : "";
+  $("name-help").hidden = !known;
   $("other-computers").textContent = known && hosts.length > 1 ? t("Switch Computer", "切换电脑") : "";
   for (const host of hosts) {
     if (host.origin === current) continue;
@@ -235,8 +226,12 @@ async function openWorkspace() {
   $("action").disabled = true;
   try {
     const computers = pickerRows();
-    const result = await plugins.VaenyxWorkspace.open({ origin: saved, connectionMenu, computers });
+    const opened = saved;
+    const result = await plugins.VaenyxWorkspace.open({ origin: opened, connectionMenu, computers });
     if (result?.manageConnection) {
+      if (hosts.some(h => h.origin === opened && h.edition === "core")) {
+        rememberName(opened, result.computerName);
+      }
       setTheme(result.theme);
       const action = result.pickerAction;
       if (action === "switch" && computers.some(item => item.origin === result.target && item.origin !== saved)) {

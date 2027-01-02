@@ -67,7 +67,7 @@ export function ComputerMenu({
   const face = (
     <>
       <i data-online={String(online)} aria-label={status} />
-      <b dir="auto">{label}</b>
+      <b dir="auto" data-pc-name={name}>{label}</b>
       <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
         <path
           d="m3 6 5 5 5-5"
@@ -169,7 +169,7 @@ export function ComputerMenu({
             <span>{location.host}</span>
           </div>
           {saveName && !edit && (
-            <button type="button" onClick={() => begin("rename")}>
+            <button className="pc-rename" type="button" onClick={() => begin("rename")}>
               {rename}
             </button>
           )}
@@ -274,7 +274,9 @@ export function ComputerMenu({
                 onChange={(e) => setTitle(e.target.value)}
               />
             </label>
-            {edit !== "rename" && (
+            {edit === "rename" ? (
+              <span>{t("This name appears on signed-in phones.", "已登录的手机会显示此名称。")}</span>
+            ) : (
               <span>
                 {t(
                   "Only this browser. Check the address before signing in.",

@@ -725,6 +725,7 @@ import {
 } from "../core/vaenyx-me.js";
 import {
   autoExamplesEnabled,
+  getComputerName,
   getInstanceSettings,
   setSharingPreference,
   updateInstanceSettings,
@@ -15980,6 +15981,15 @@ export async function registerGatewayRoutes(
       return listAuditEvents(context.database);
     },
   );
+
+  // Refresh just the signed-in header without probing model providers.
+  app.get("/v1/settings/computer-name", async (request, reply) => {
+    reply.header("Cache-Control", "private, no-store");
+    if (!requireOwner(request)) {
+      return reply.code(401).send({ error: "Owner login required." });
+    }
+    return { instanceName: getComputerName(context.database) };
+  });
 
   app.get(
     "/v1/settings",

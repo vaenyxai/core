@@ -17896,8 +17896,9 @@ function SettingsPanel({
   sessionMode: Mode | null;
 }) {
   const { lang, setLang, t } = useI18n();
-  const [instanceName, setInstanceName] = useState(settings.instanceName);
-  const [instanceSaved, setInstanceSaved] = useState(false);
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const instanceName = nameDraft ?? settings.instanceName;
+  const [savedName, setSavedName] = useState<string | null>(null);
   const [savingName, setSavingName] = useState(false);
   const [agentName, setAgentName] = useState(settings.agentName || "Vaenyx");
   const [saved, setSaved] = useState(false);
@@ -18488,34 +18489,33 @@ function SettingsPanel({
         <section className="settings-card" id="phone-access">
           <p className="eyebrow">{lang === "zh" ? "设备" : "Devices"}</p>
           <h2>{lang === "zh" ? "手机访问" : "Phone Access"}</h2>
-          <PhoneAccessPanel />
-          {!sessionMode && <details className="settings-card ai-more">
-            <summary>{lang === "zh" ? "这台 Vaenyx 的名称" : "This Vaenyx Computer"} · {settings.instanceName}</summary>
-            <form className="memory-form" onSubmit={(event) => {
+          {!sessionMode && !isPhoneWorkspace() &&
+            <form className="pc-name-form" onSubmit={(event) => {
               event.preventDefault();
               if (savingName || !instanceName.trim()) return;
               setSavingName(true);
               void updateSettings({ instanceName: instanceName.trim() }).then(updated => {
                 onUpdate(updated);
-                setInstanceName(updated.instanceName);
-                setInstanceSaved(true);
+                setNameDraft(null);
+                setSavedName(updated.instanceName);
               }).catch(() => {
-                setInstanceSaved(false);
+                setSavedName(null);
                 showErrorToast(lang === "zh" ? "未能保存名称，请重试。" : "Could not save the name. Try again.");
               }).finally(() => setSavingName(false));
             }}>
-              <label>{lang === "zh" ? "本机名称" : "Instance Name"}
+              <label>{lang === "zh" ? "电脑名称" : "Computer Name"}
                 <input disabled={savingName} maxLength={100} onChange={event => {
-                  setInstanceName(event.target.value);
-                  setInstanceSaved(false);
+                  setNameDraft(event.target.value);
+                  setSavedName(null);
                 }} required value={instanceName} />
               </label>
-              <p className="settings-card-copy">{lang === "zh" ? "不改变 App 连接或权限。助手的名字在用户设置里改。" : "Your app connections and permissions stay the same. Change the assistant name in User Settings."}</p>
               <button className="primary-button" disabled={savingName || !instanceName.trim()} type="submit">{lang === "zh" ? "保存" : "Save"}</button>
-              {instanceSaved && <p role="status">{lang === "zh" ? "已保存" : "Saved"}</p>}
-            </form>
-          </details>}
-
+              <p className="settings-card-copy" role="status">
+                {savedName === settings.instanceName && (lang === "zh" ? "已保存。 " : "Saved. ")}
+                {lang === "zh" ? "手机登录这台电脑后显示此名称，无需重新扫码。" : "Phones show this name after signing in. No need to scan again."}
+              </p>
+            </form>}
+          <PhoneAccessPanel />
         </section>
       ) : null}
       {activeTab === "ai" && <>
@@ -27731,7 +27731,7 @@ function VaenyxWorkspace({
   });
   const [resizingSidebar, setResizingSidebar] = useState(false);
   const computer = <ComputerMenu zh={lang === "zh"} name={settings?.instanceName}
-    saveName={settings && !workspace.mode && !workspace.owner.modeId && screen === "ask-vaenyx"
+    saveName={settings && !workspace.mode && !workspace.owner.modeId && !isPhoneWorkspace()
       ? async (instanceName) => setSettings(await updateSettings({ instanceName })) : undefined}
   />;
 
@@ -27747,6 +27747,36 @@ function VaenyxWorkspace({
       fetchMemories().then(setMemories),
       fetchSettings().then(setSettings),
     ]).catch(() => undefined);
+  }, []);
+
+  // Keep the signed-in phone header current without refreshing a chat or draft.
+  useEffect(() => {
+    if (!isPhoneWorkspace()) return;
+    let pending: AbortController | undefined;
+    const refresh = async () => {
+      pending?.abort();
+      if (document.hidden) return;
+      const controller = new AbortController();
+      pending = controller;
+      try {
+        const response = await fetch("/v1/settings/computer-name", {
+          cache: "no-store", redirect: "error", signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const { instanceName } = await response.json();
+        if (controller.signal.aborted || typeof instanceName !== "string") return;
+        setSettings(old => old && old.instanceName !== instanceName ? { ...old, instanceName } : old);
+      } catch { /* Keep the last known name while offline. */ }
+    };
+    const timer = window.setInterval(refresh, 15000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      pending?.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+    };
   }, []);
 
   // Presence heartbeat (Owner request): "someone is looking" = the page is

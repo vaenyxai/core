@@ -56,6 +56,5 @@ main:has(#computers:not([hidden])) h1 { font-size:1.45rem }
 .saved-host small { display:block; font-size:.76rem; font-weight:400; color:var(--soft) }
 .saved-host span { max-width:45%; text-align:right; overflow-wrap:anywhere; font-size:.8rem }
 .saved-host:active { background:var(--accent-soft); transform:scale(.98) }
-#nickname-form { display:flex; gap:6px; align-items:center }
-#nickname-form input { min-width:0; flex:1 }
-#nickname-form button { width:auto; padding-inline:10px }
+#name-help { color:var(--soft); font-size:.85rem }
+#computer-name, .saved-host b { overflow-wrap:anywhere }

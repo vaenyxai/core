@@ -6,6 +6,8 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.webkit.WebView;
+import android.net.Uri;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
@@ -61,7 +63,29 @@ final class ComputerPicker {
         if (popup != null) popup.dismiss();
     }
 
-    void show(View anchor, String theme) {
+    private String computerName;
+
+    // Read only the current signed-in header. Older PCs only have text.
+    private boolean sameHost(WebView page) {
+        String url = page.getUrl();
+        return url != null && WorkspaceActivity.isWorkspaceUrl(Uri.parse(url), current);
+    }
+
+    private void readName(WebView page, PopupWindow window, Button active) {
+        if (!sameHost(page)) return;
+        page.evaluateJavascript("(()=>{const b=document.querySelector('.app-shell .pc-trigger b');if(!b)return '';const n=(b.dataset.pcName??b.textContent).trim();return n.length<=100&&!/[\\x00-\\x1f\\x7f-\\x9f\\u061c\\u200e\\u200f\\u2028-\\u202e\\u2066-\\u2069]/.test(n)?n:''})()", encoded -> {
+            if (popup != window || !sameHost(page) || encoded == null) return;
+            try {
+                Object value = new org.json.JSONTokener(encoded).nextValue();
+                if (!(value instanceof String name) || name.isEmpty() || name.length() > 100) return;
+                computerName = name;
+                String label = name.equals("My Vaenyx") ? Uri.parse(current).getHost().split("[.]")[0] : name;
+                active.setText(label + (zh ? "    ✓ 当前" : "    ✓ Current") + "\n" + current.substring(8));
+            } catch (JSONException ignored) { /* Keep the last known name. */ }
+        });
+    }
+
+    void show(WebView anchor, String theme) {
         if (popup != null || owner.isFinishing() || owner.isDestroyed()) return;
         ScrollView scroll = new ScrollView(owner);
         LinearLayout list = new LinearLayout(owner);
@@ -96,6 +120,7 @@ final class ComputerPicker {
             if (current.equals(origin)) {
                 Button active = row(list, title + (zh ? "    ✓ 当前" : "    ✓ Current"));
                 active.setTextColor(accent);
+                readName(anchor, window, active);
                 active.setOnClickListener(v -> dismiss());
                 continue;
             }
@@ -128,6 +153,9 @@ final class ComputerPicker {
         scroll.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(limit, View.MeasureSpec.AT_MOST));
         window.setHeight(scroll.getMeasuredHeight());
+        scroll.getChildAt(0).addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (popup == window && b - t != ob - ot) window.update(width, Math.min(limit, b - t));
+        });
         int[] position = new int[2];
         anchor.getLocationInWindow(position);
         window.showAtLocation(anchor, Gravity.TOP | Gravity.LEFT, position[0]+dp(10), position[1]+dp(56));
@@ -137,7 +165,7 @@ final class ComputerPicker {
         if (popup == null || owner.isFinishing()) return;
         dismiss();
         owner.setResult(Activity.RESULT_OK, new Intent().putExtra("theme", theme)
-            .putExtra("pickerAction", action).putExtra("target", origin));
+            .putExtra("computerName", computerName).putExtra("pickerAction", action).putExtra("target", origin));
         owner.finish();
     }
 

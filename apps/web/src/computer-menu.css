@@ -77,3 +77,9 @@ body .build-notice .update-banner {z-index:10000;min-height:44px;font-size:var(-
 .pc-confirm button {border:1px solid var(--border);border-radius:12px;padding:0 14px;min-height:44px;color:var(--text);background:transparent;margin-right:8px}
 .pc-confirm button:first-of-type {background:var(--accent);color:var(--on-accent)}
 @media(max-width:560px){.pc-list{width:min(328px,100vw - 38px);left:clamp(8px,var(--pc-left),max(8px,100vw - 358px))}}
+
+.pc-list .pc-row .pc-rename {border:1px solid var(--border);background:var(--accent-soft)}
+.pc-name-form {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin:12px 0 20px}
+.pc-name-form label {display:grid;gap:6px;min-width:0}
+.pc-name-form input {min-height:44px;min-width:0;width:100%;box-sizing:border-box}
+.pc-name-form p {grid-column:1/-1;margin:0}

@@ -429,13 +429,12 @@ for (const platform of ["ios", "android"]) {
     const opening = element("action").onclick();
     await flushMobile();
     assert.deepEqual(phone.opened.map(x => x.origin), [site, gaming]);
-    phone.close({ manageConnection: true, theme: "ice#invalid" });
+    phone.close({ manageConnection: true, theme: "ice#invalid", computerName:"Gaming PC" });
     await opening;
     await flushMobile();
     assert.equal(storage.get("vaenyx.theme"), "ice");
     assert.equal(element("host").textContent, "gaming.example.ts.net");
-    element("nickname").value="Gaming PC";
-    element("nickname-form").onsubmit({preventDefault(){}});
+    assert.equal(storage.get("vaenyx.computerLabel."+gaming),"Gaming PC");
     assert.equal(element("computer-name").textContent,"Gaming PC");
     assert.equal(element("connection-details").open, false);
     element("saved-connections").children[0].onclick();
@@ -477,8 +476,8 @@ for (const platform of ["android", "ios"]) {
       const read = () => JSON.parse(durable ?? storage.get("vaenyx.connections.v2"));
       const phone = await mobileHarness({paired:site,nativeStore,storage,scanResult:()=>code});
       const e = phone.element;
-      const select = async (pickerAction,target) => {
-        phone.close({manageConnection:true,pickerAction,target});
+      const select = async (pickerAction,target,computerName) => {
+        phone.close({manageConnection:true,pickerAction,target,computerName});
         await flushMobile();
       };
       await flushMobile();
@@ -493,10 +492,13 @@ for (const platform of ["android", "ios"]) {
       assert.deepEqual(phone.opened.at(-1).computers,[
         {origin:other,name:"Gaming PC",core:true},{origin:site,name:"Mini PC",core:true}
       ]);
-      await select("switch",site);
+      await select("switch",site,"Office");
       assert.equal(read().active,site);
+      assert.equal(phone.opened.at(-1).computers.find(c=>c.origin===other).name,"Office");
+      assert.equal(phone.opened.at(-1).computers.find(c=>c.origin===site).name,"Mini PC");
       phone.document.hidden=true;
-      await select("switch",other);
+      await select("switch",other,"invalid\u202ePC");
+      assert.equal(storage.get("vaenyx.computerLabel."+site),"Mini PC");
       assert.equal(read().active,site);
       phone.document.hidden=false;
       phone.listeners.get("visibilitychange")();

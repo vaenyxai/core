@@ -103,6 +103,7 @@ public class WorkspacePlugin extends Plugin {
         outcome.put("unavailable", result.getResultCode() == WorkspaceActivity.RESULT_UNAVAILABLE);
         Intent data = result.getData();
         if (result.getResultCode() == Activity.RESULT_OK && data != null) {
+            outcome.put("computerName", data.getStringExtra("computerName"));
             outcome.put("theme", data.getStringExtra("theme"));
             outcome.put("pickerAction", data.getStringExtra("pickerAction"));
             outcome.put("target", data.getStringExtra("target"));

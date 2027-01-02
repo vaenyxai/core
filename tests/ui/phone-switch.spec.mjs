@@ -59,7 +59,7 @@ test("one companion switches between Full computers using the workspace palette"
         VaenyxWorkspace: {
           open: async ({ origin }) => {
             window.openedHosts.push(origin);
-            return { manageConnection: true, theme: "ice" };
+            return { manageConnection: true, theme: "ice", computerName: origin.includes("gaming-") ? "Gaming PC" : "Mini PC" };
           },
         },
       },
@@ -121,8 +121,7 @@ test("one companion switches between Full computers using the workspace palette"
     "在线 · v0.0.0.0-dev",
   );
   await page.locator("#connection-info").click();
-  await page.locator("#nickname").fill("Gaming PC");
-  await page.locator("#save-nickname").click();
+  await expect(page.locator("#name-help")).toContainText("电脑");
   await expect(page.locator("#computer-name")).toHaveText("Gaming PC");
   await page.locator(".saved-host").click();
   await expect(page.locator(".saved-host")).toContainText("Gaming PC");

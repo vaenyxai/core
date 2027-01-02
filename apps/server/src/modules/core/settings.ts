@@ -16,6 +16,10 @@ function getSetting(
   return row?.value ?? fallback;
 }
 
+export function getComputerName(database: DatabaseHandle): string {
+  return getSetting(database, "instance_name", "My Vaenyx");
+}
+
 export function getInstanceSettings(
   config: AppConfig,
   database: DatabaseHandle,
@@ -23,7 +27,7 @@ export function getInstanceSettings(
   const codex = getCodexStatus();
 
   return {
-    instanceName: getSetting(database, "instance_name", "My Vaenyx"),
+    instanceName: getComputerName(database),
     agentName: getSetting(database, "agent_name", "Vaenyx"),
     version: config.version,
     mode: config.mode,

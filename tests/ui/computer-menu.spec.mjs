@@ -24,7 +24,9 @@ test("the page knows its build and switches only to saved HTTPS hosts", async ({
         })
       : r.continue(),
   );
+  const nameURL = "/v1/settings/computer-name";
   await page.goto("/");
+  expect((await page.request.get(nameURL)).status()).toBe(401);
   const banner = page.locator(".update-banner");
   const trigger = page.locator(".pc-trigger:visible");
   const list = page.locator(".pc-list:visible");
@@ -80,6 +82,43 @@ test("the page knows its build and switches only to saved HTTPS hosts", async ({
   await btn("Save").click();
   await page.reload();
   await expect(trigger).toContainText("Mini PC");
+  const nameResponse = await page.request.get(new URL(nameURL, page.url()).href);
+  expect(nameResponse.headers()["cache-control"]).toContain("no-store");
+  expect(await nameResponse.json()).toEqual({ instanceName: "Mini PC" });
+  expect(await (await page.request.get("/v1/companion")).json()).not.toHaveProperty("instanceName");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator(".sidebar-settings-button").click();
+  await page.locator(".library-subtabs").getByText("User Settings", {exact:true}).click();
+  const field = page.locator("#phone-access .pc-name-form input");
+  await expect(field).toBeVisible();
+  await expect(field).toHaveValue("Mini PC");
+  await field.fill("Studio");
+  await page.locator(".pc-name-form button").click();
+  await expect(trigger).toContainText("Studio");
+  await trigger.click();
+  await list.getByRole("button", {name:"Rename"}).click();
+  await list.getByLabel("Computer Name").fill("Mini PC");
+  await list.getByRole("button", {name:"Save"}).click();
+  await expect(field).toHaveValue("Mini PC");
+  await page.keyboard.press("Escape");
+  await page.locator(".admin-back").click();
+  const phone = await page.context().browser().newPage({
+    storageState: await page.context().storageState(),
+    userAgent: "Mozilla/5.0 VaenyxWorkspace/2 VaenyxThemes/1",
+    viewport: { width: 390, height: 844 },
+  });
+  await phone.goto(page.url());
+  const phoneHeader = phone.locator(".app-shell .phone-connection-link:visible b");
+  await expect(phoneHeader).toHaveText("Mini PC");
+  await trigger.click();
+  await btn("Rename").click();
+  await list.getByLabel("Computer Name").fill("Office");
+  await btn("Save").click();
+  await expect(trigger).toContainText("Office");
+  await phone.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(phoneHeader).toHaveAttribute("data-pc-name","Office");
+  await phone.close();
+  await page.keyboard.press("Escape");
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 850 });
     await trigger.click();

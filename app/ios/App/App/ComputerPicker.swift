@@ -71,6 +71,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
                 let button = row(name + (zh ? "    ✓ 当前" : "    ✓ Current")) { [weak self] _ in self?.closeMenu() }
                 button.setTitleColor(UIColor(red: 131/255, green: 213/255, blue: 183/255, alpha: 1), for: .normal)
                 button.accessibilityTraits.insert(.selected)
+                currentButton = button
             } else if item["core"] as? Bool == true {
                 let button = row(name) { [weak self] button in
                     if button.tag == 1 { self?.finish("switch", address) }
@@ -84,6 +85,14 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
         _ = row(zh ? "＋ 添加电脑" : "+ Add Computer") { [weak self] _ in self?.finish("add") }
         _ = row(zh ? "连接设置" : "Connection Settings") { [weak self] _ in self?.finish("settings") }
         UIAccessibility.post(notification: .screenChanged, argument: list.arrangedSubviews.first)
+    }
+
+    private weak var currentButton: UIButton?
+
+    func updateCurrent(_ name: String, address: String) {
+        guard let url = URL(string: address), let host = url.host else { return }
+        let label = name == "My Vaenyx" ? String(host.prefix { $0 != "." }) : name
+        currentButton?.setTitle(label + (zh ? "    ✓ 当前" : "    ✓ Current") + "\n" + String(address.dropFirst(8)), for: .normal)
     }
 
     required init?(coder: NSCoder) { return nil }
