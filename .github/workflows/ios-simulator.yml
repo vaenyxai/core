@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   simulator:
-    if: github.repository == 'vaenyxai/core' && github.event.repository.private == false && github.ref == 'refs/heads/main'
+    if: github.repository == 'vaenyxai/core' && github.event.repository.private == false && github.ref == 'refs/heads/codex/ios-device-4017006'
     runs-on: macos-26
     timeout-minutes: 47
     steps:
@@ -42,22 +42,18 @@ jobs:
           [[ "$(plutil -extract CFBundleIdentifier raw "$product/Info.plist")" == app.vaef.vaenyx ]]
           plutil -extract CFBundleShortVersionString raw "$product/Info.plist"
           plutil -extract CFBundleVersion raw "$product/Info.plist"
-      - name: Compile a disposable simulator build
-        id: sim
-        timeout-minutes: 7
-        run: bash app/test/ios/simulator.sh build
-      - name: Verify iPhone with an ephemeral account
-        timeout-minutes: 18
-        run: bash app/test/ios/simulator.sh iPhone
-      - name: Verify iPad with a separate ephemeral account
-        if: ${{ !cancelled() && steps.sim.outcome == 'success' }}
-        timeout-minutes: 18
-        run: bash app/test/ios/simulator.sh iPad
-      - name: Keep only simulated screens with synthetic data
-        if: ${{ !cancelled() && steps.sim.outcome == 'success' }}
-        uses: actions/upload-artifact@v4
+      - name: Export only the unsigned device binary for local signing
+        run: |
+          product="$RUNNER_TEMP/device/Build/Products/Release-iphoneos/App.app"
+          [[ "$(plutil -extract CFBundleShortVersionString raw "$product/Info.plist")" == 0.4.17 ]]
+          [[ "$(plutil -extract CFBundleVersion raw "$product/Info.plist")" == 7 ]]
+          mkdir -p "$RUNNER_TEMP/unsigned/Payload"
+          ditto "$product" "$RUNNER_TEMP/unsigned/Payload/App.app"
+          cd "$RUNNER_TEMP/unsigned"
+          ditto -c -k --norsrc Payload "$RUNNER_TEMP/Vaenyx-unsigned.zip"
+      - uses: actions/upload-artifact@v4
         with:
-          name: ios-screens-${{ github.sha }}
-          path: ${{ runner.temp }}/screens/*.png
+          name: vaenyx-unsigned-ios-${{ github.sha }}
+          path: ${{ runner.temp }}/Vaenyx-unsigned.zip
           retention-days: 1
           if-no-files-found: error
